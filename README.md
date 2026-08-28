@@ -1,7 +1,7 @@
 # Airline Route Exit Research
 
 This project builds research datasets from U.S. Bureau of Transportation
-Statistics (BTS) data. It contains two related pipelines:
+Statistics (BTS) data. It contains four related pipelines:
 
 1. `expand_ulcc_dataset.py` creates a quarterly panel around ultra-low-cost
    carrier (ULCC) exits for staggered difference-in-differences analysis.
@@ -10,6 +10,9 @@ Statistics (BTS) data. It contains two related pipelines:
 3. `collect_airline_business_model_data.py` and
    `score_airline_business_models.py` recreate the six-index airline
    business-model spectrum developed by Lohmann and Koo (2013).
+4. `src.dataset_builder.final_pipeline` combines quarterly On-Time, T-100,
+   DB1B, route-exit, and business-model data into a research-ready flight
+   panel with merge diagnostics.
 
 The commands are lightweight entry points. Their implementations live under
 `src`, with separate files for data loading, analysis, downloads,
@@ -92,6 +95,79 @@ python3 -m pip install -r requirements.txt
 
 Run commands from the project directory. By default, raw files are stored under
 `data/raw` and generated results are written under `output`.
+
+## Research-ready quarterly flight panel
+
+The final dataset builder uses Marketing Carrier On-Time records as its
+route-quarter-carrier observation universe and merges in T-100 operating
+outcomes, DB1B nonstop fares, monthly route-exit events, and airline
+business-model categories.
+
+Run the complete local build from the project directory:
+
+```bash
+python3 -u -m src.dataset_builder.final_pipeline
+```
+
+The build uses existing local files and does not download data by default. It
+expects complete monthly Marketing Carrier On-Time files for 2021-2025, annual
+T-100 files for 2021-2025, DB1B Market files through 2025 Q2, and the business
+model output at `output/business_model_spectrum/spectrum_summary.csv`.
+
+### Aligning the carrier definitions
+
+On-Time and DB1B identify the marketing or ticketing airline, while T-100
+identifies the physical operator. This distinction matters for regional
+affiliates operated on behalf of American, Alaska, Delta, and United. The
+builder creates an exact route-quarter operator-to-marketing-carrier crosswalk
+from On-Time records before merging T-100.
+
+If an operator serves more than one marketing carrier on the same route in a
+quarter, T-100 totals are allocated using performed-flight shares. Scheduled
+shares are used only when all corresponding flights were cancelled. The final
+columns `t100_direct_departures`, `t100_crosswalk_departures`,
+`t100_unmapped_departures`, `t100_source_rows`, and
+`t100_attribution_method` preserve the attribution provenance.
+
+DB1B is restricted to one-coupon markets so its fares describe the same
+nonstop airport pairs as T-100 and On-Time. `avg_fare` is weighted by DB1B
+passengers. The indicators `t100_matched`, `db1b_matched`, and
+`db1b_in_coverage` distinguish true merge gaps from structurally unavailable
+fare data after 2025 Q2.
+
+### Outputs and diagnostics
+
+The primary workbook is `output/initial_flights.xlsx`. It contains 2021 Q1
+through 2025 Q4 observations and is written through a temporary file so an
+interrupted build does not replace a valid workbook.
+
+Audit files are written under `output/dataset_builder`:
+
+- `diagnostics.json` summarizes row counts, uniqueness, source-match rates,
+  carrier coverage, affected events, and T-100 attribution methods.
+- `merge_coverage_by_carrier.csv` and `merge_coverage_by_quarter.csv` report
+  source coverage at useful review levels.
+- `affected_observations.csv` contains every observed flight-panel row labeled
+  as affected by an exit.
+- `affected_event_summary.csv` provides one compact row per matched exit event.
+
+The `affected` indicator begins in the exit quarter and ends before the return
+quarter. The final dataset is an observed-service panel, not a balanced
+carrier-route panel: an exiting carrier normally has no rows after service
+ceases. Consequently, affected observations generally represent the partial
+exit quarter and do not create synthetic zero-service observations during the
+subsequent absence. Use the balanced panel produced by
+`expand_ulcc_dataset.py` for event-time difference-in-differences analysis.
+
+Carrier types are merged from the spectrum output. Complete LCC-side scores
+map to `lcc`, complete FSNC-side scores map to `legacy`, partial scores map to
+`hybrid`, and unmatched carriers remain explicitly `unclassified`.
+
+Run the dataset-builder regression tests with:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
 
 ## Quarterly ULCC exit panel
 

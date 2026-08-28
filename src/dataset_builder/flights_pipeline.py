@@ -3,7 +3,18 @@ from pathlib import Path
 import zipfile
 
 
-BASE_DIR = Path("/Users/evancillie/Documents/Econ Research/data/raw/")
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_RAW_DATA_DIR = PROJECT_ROOT / "data" / "raw"
+DEFAULT_OUTPUT_PATH = PROJECT_ROOT / "output" / "combined_flight_data.xlsx"
+
+MERGE_KEYS = [
+    "route",
+    "airport_1",
+    "airport_2",
+    "year",
+    "quarter",
+    "carrier",
+]
 
 
 # ---------------------------------------------------------------------
@@ -44,6 +55,10 @@ ONTIME_ALIASES = {
         "IATA_Code_Marketing_Airline",
         "MKT_UNIQUE_CARRIER",
     ),
+    "operating_carrier": (
+        "IATA_Code_Operating_Airline",
+        "OP_UNIQUE_CARRIER",
+    ),
     "origin": ("Origin", "ORIGIN"),
     "dest": ("Dest", "DEST"),
     "cancelled": ("Cancelled", "CANCELLED"),
@@ -53,7 +68,9 @@ ONTIME_ALIASES = {
 
 
 
-def flight_pipeline() -> pd.DataFrame:
+def flight_pipeline(
+    raw_data_dir: str | Path = DEFAULT_RAW_DATA_DIR,
+) -> pd.DataFrame:
     """
     Load, clean, aggregate, and merge T100, DB1B, and On-Time data.
 
@@ -64,17 +81,26 @@ def flight_pipeline() -> pd.DataFrame:
             Combined route-quarter-carrier dataset.
     """
     
-    print("Loading DB1B data...")
-    db1b_df = load_db1b()
-    print(f"DB1B cleaned: {db1b_df.shape}")
-    
+    raw_data_dir = Path(raw_data_dir)
+
     print("Loading On-Time data...")
-    ontime_df = load_ontime()
+    ontime_df, carrier_crosswalk = load_ontime(
+        raw_data_dir,
+        return_crosswalk=True,
+    )
     print(f"On-Time cleaned: {ontime_df.shape}")
 
     print("Loading T100 data...")
-    t100_df = load_t100()
+    t100_operating = load_t100(raw_data_dir)
+    t100_df = attribute_t100_to_marketing(
+        t100_operating,
+        carrier_crosswalk,
+    )
     print(f"T100 cleaned: {t100_df.shape}")
+
+    print("Loading DB1B data...")
+    db1b_df = load_db1b(raw_data_dir)
+    print(f"DB1B cleaned: {db1b_df.shape}")
 
     print("Merging datasets...")
 
@@ -106,34 +132,44 @@ def merge_datasets(
         pd.DataFrame:
             Combined route-quarter-carrier dataset.
     """
-    merge_keys = [
-        "route",
-        "airport_1",
-        "airport_2",
-        "year",
-        "quarter",
-        "carrier",
-    ]
-
     merged_df = pd.merge(
         ontime_df,
         t100_df,
         how="left",
-        on=merge_keys,
+        on=MERGE_KEYS,
         validate="one_to_one",
+        indicator="_t100_merge",
+    )
+
+    merged_df["t100_matched"] = (
+        merged_df.pop("_t100_merge").eq("both").astype("int8")
     )
 
     merged_df = pd.merge(
         merged_df,
         db1b_df,
         how="left",
-        on=merge_keys,
+        on=MERGE_KEYS,
         validate="one_to_one",
+        indicator="_db1b_merge",
     )
+
+    merged_df["db1b_matched"] = (
+        merged_df.pop("_db1b_merge").eq("both").astype("int8")
+    )
+    merged_df["db1b_in_coverage"] = (
+        (merged_df["year"] < 2025)
+        | (
+            (merged_df["year"] == 2025)
+            & (merged_df["quarter"] <= 2)
+        )
+    ).astype("int8")
 
     return merged_df
 
-def load_t100() -> pd.DataFrame:
+def load_t100(
+    raw_data_dir: str | Path = DEFAULT_RAW_DATA_DIR,
+) -> pd.DataFrame:
     """
     Load, clean, and combine annual T100 Domestic Segment files.
 
@@ -143,11 +179,12 @@ def load_t100() -> pd.DataFrame:
         pd.DataFrame:
             Combined route-quarter-carrier T100 data.
     """
+    raw_data_dir = Path(raw_data_dir)
     cleaned_dfs = []
 
     for year in range(2021, 2026):
         path = (
-            BASE_DIR
+            raw_data_dir
             / "t100"
             / f"T100_Domestic_Segment_{year}.zip"
         )
@@ -227,7 +264,131 @@ def clean_t100(df: pd.DataFrame) -> pd.DataFrame:
 
     return route_quarter_carrier
 
-def load_db1b() -> pd.DataFrame:
+
+def attribute_t100_to_marketing(
+    t100_df: pd.DataFrame,
+    carrier_crosswalk: pd.DataFrame,
+) -> pd.DataFrame:
+    """Attribute operating-carrier T-100 totals to marketing carriers.
+
+    BTS T-100 identifies the physical operator while the On-Time and DB1B
+    sources identify the marketing or ticketing airline. Regional affiliates
+    therefore need to be mapped to the brand that marketed their flights.
+    When one operator serves multiple brands on the same route-quarter, T-100
+    totals are allocated using each brand's share of performed On-Time flights
+    (or scheduled flights when every flight was cancelled).
+    """
+    operating_keys = [
+        "route",
+        "airport_1",
+        "airport_2",
+        "year",
+        "quarter",
+        "operating_carrier",
+    ]
+    totals = [
+        "departures",
+        "scheduled_departures",
+        "seats",
+        "t100_passengers",
+    ]
+
+    t100 = t100_df.rename(columns={"carrier": "operating_carrier"})
+    attributed = t100.merge(
+        carrier_crosswalk,
+        on=operating_keys,
+        how="left",
+        validate="one_to_many",
+    )
+
+    matched = attributed["marketing_carrier"].notna()
+    attributed["carrier"] = attributed["marketing_carrier"].fillna(
+        attributed["operating_carrier"]
+    )
+    attributed["attribution_share"] = attributed[
+        "attribution_share"
+    ].fillna(1.0)
+
+    for column in totals:
+        attributed[column] = (
+            attributed[column] * attributed["attribution_share"]
+        )
+
+    direct = matched & (
+        attributed["operating_carrier"] == attributed["carrier"]
+    )
+    crosswalk = matched & ~direct
+    unmatched = ~matched
+    attributed["t100_direct_departures"] = attributed[
+        "departures"
+    ].where(direct, 0.0)
+    attributed["t100_crosswalk_departures"] = attributed[
+        "departures"
+    ].where(crosswalk, 0.0)
+    attributed["t100_unmapped_departures"] = attributed[
+        "departures"
+    ].where(unmatched, 0.0)
+
+    # Distance and payload are means rather than totals. Weight them by
+    # performed departures, falling back to scheduled departures for rows
+    # with no performed service.
+    metric_weight = attributed["departures"].where(
+        attributed["departures"] > 0,
+        attributed["scheduled_departures"],
+    )
+    attributed["_metric_weight"] = metric_weight
+    for column in ["t100_distance", "payload"]:
+        attributed[f"_{column}_weighted"] = (
+            attributed[column] * metric_weight
+        )
+
+    grouped = (
+        attributed.groupby(
+            MERGE_KEYS,
+            as_index=False,
+            observed=True,
+        )
+        .agg(
+            departures=("departures", "sum"),
+            scheduled_departures=("scheduled_departures", "sum"),
+            seats=("seats", "sum"),
+            t100_passengers=("t100_passengers", "sum"),
+            _metric_weight=("_metric_weight", "sum"),
+            _t100_distance_weighted=("_t100_distance_weighted", "sum"),
+            _payload_weighted=("_payload_weighted", "sum"),
+            t100_direct_departures=("t100_direct_departures", "sum"),
+            t100_crosswalk_departures=("t100_crosswalk_departures", "sum"),
+            t100_unmapped_departures=("t100_unmapped_departures", "sum"),
+            t100_source_rows=("operating_carrier", "size"),
+        )
+    )
+
+    denominator = grouped["_metric_weight"].replace(0, pd.NA)
+    grouped["t100_distance"] = (
+        grouped.pop("_t100_distance_weighted") / denominator
+    )
+    grouped["payload"] = grouped.pop("_payload_weighted") / denominator
+    grouped.drop(columns="_metric_weight", inplace=True)
+
+    has_direct = grouped["t100_direct_departures"] > 0
+    has_crosswalk = grouped["t100_crosswalk_departures"] > 0
+    has_unmapped = grouped["t100_unmapped_departures"] > 0
+    grouped["t100_attribution_method"] = "direct"
+    grouped.loc[has_crosswalk & ~has_direct, "t100_attribution_method"] = (
+        "operator_crosswalk"
+    )
+    grouped.loc[has_crosswalk & has_direct, "t100_attribution_method"] = (
+        "mixed"
+    )
+    grouped.loc[has_unmapped, "t100_attribution_method"] = (
+        "unmapped_operator"
+    )
+
+    return grouped
+
+def load_db1b(
+    raw_data_dir: str | Path = DEFAULT_RAW_DATA_DIR,
+) -> pd.DataFrame:
     """
     Load, clean, and combine quarterly DB1B Market files.
 
@@ -237,6 +398,7 @@ def load_db1b() -> pd.DataFrame:
         pd.DataFrame:
             Combined route-quarter-carrier DB1B data.
     """
+    raw_data_dir = Path(raw_data_dir)
     cleaned_dfs = []
 
     for year in range(2021, 2026):
@@ -244,7 +406,7 @@ def load_db1b() -> pd.DataFrame:
 
         for quarter in range(1, max_quarter + 1):
             path = (
-                BASE_DIR
+                raw_data_dir
                 / "db1b"
                 / f"DB1BMarket_{year}Q{quarter}.zip"
             )
@@ -271,8 +433,8 @@ def clean_db1b(df: pd.DataFrame) -> pd.DataFrame:
     """
     Aggregate DB1B Market data to route-quarter-ticketing-carrier level.
 
-    Uses ticketing carrier as the airline brand and computes a
-    passenger-weighted average market fare.
+    Keeps nonstop markets, uses ticketing carrier as the airline brand,
+    and computes a passenger-weighted average market fare.
 
     Args:
         df:
@@ -282,11 +444,13 @@ def clean_db1b(df: pd.DataFrame) -> pd.DataFrame:
         pd.DataFrame:
             Aggregated DB1B data.
     """
-    df = df.copy()
+    # T-100 and On-Time describe nonstop airport-pair service. Restrict DB1B
+    # to one-coupon markets so connecting itineraries do not create multiple
+    # rows for the route-quarter-carrier merge key.
+    df = df.loc[df["MktCoupons"].eq(1)].copy()
 
     df["airport_1"] = df[["Origin", "Dest"]].min(axis=1)
     df["airport_2"] = df[["Origin", "Dest"]].max(axis=1)
-    df["nonstop"] = (df["MktCoupons"] == 1).astype("int8")
 
     df["route"] = (
         df["airport_1"]
@@ -308,7 +472,6 @@ def clean_db1b(df: pd.DataFrame) -> pd.DataFrame:
                 "Year",
                 "Quarter",
                 "TkCarrier",
-                "MktCoupons"
             ],
             as_index=False,
             observed=True,
@@ -322,7 +485,7 @@ def clean_db1b(df: pd.DataFrame) -> pd.DataFrame:
 
     route_quarter_carrier["avg_fare"] = (
         route_quarter_carrier["fare_weighted"]
-        / route_quarter_carrier["db1b_passengers"]
+        / route_quarter_carrier["db1b_passengers"].replace(0, pd.NA)
     )
 
     route_quarter_carrier.drop(
@@ -346,7 +509,11 @@ def clean_db1b(df: pd.DataFrame) -> pd.DataFrame:
 # On-Time Performance
 # ---------------------------------------------------------------------
 
-def load_ontime() -> pd.DataFrame:
+def load_ontime(
+    raw_data_dir: str | Path = DEFAULT_RAW_DATA_DIR,
+    *,
+    return_crosswalk: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, pd.DataFrame]:
     """
     Load, clean, and combine monthly On-Time Performance files.
 
@@ -357,14 +524,15 @@ def load_ontime() -> pd.DataFrame:
         pd.DataFrame:
             Combined route-quarter-marketing-carrier On-Time data.
     """
+    raw_data_dir = Path(raw_data_dir)
     cleaned_dfs = []
 
     for year in range(2021, 2026):
-        max_month = 2 if year == 2025 else 12
-
-        for month in range(1, max_month + 1):
+        # On-Time data is available for every month through 2025. DB1B ends
+        # at 2025 Q2, but that should not truncate the other flight sources.
+        for month in range(1, 13):
             path = (
-                BASE_DIR
+                raw_data_dir
                 / "marketing_on_time"
                 / f"Marketing_Carrier_On_Time_{year}_{month}.zip"
             )
@@ -372,7 +540,7 @@ def load_ontime() -> pd.DataFrame:
             print(f"  Loading On-Time {year}-{month:02d}...")
 
             raw_df = load_ontime_file(path)
-            cleaned_df = clean_ontime(raw_df)
+            cleaned_df = clean_ontime_detail(raw_df)
 
             cleaned_dfs.append(cleaned_df)
 
@@ -383,18 +551,10 @@ def load_ontime() -> pd.DataFrame:
         ignore_index=True,
     )
 
-    # Monthly files may create multiple observations for the same
-    # route-quarter-carrier, so aggregate once more after concatenation.
+    detail_keys = MERGE_KEYS + ["operating_carrier"]
     combined_df = (
         combined_df.groupby(
-            [
-                "route",
-                "airport_1",
-                "airport_2",
-                "year",
-                "quarter",
-                "carrier",
-            ],
+            detail_keys,
             as_index=False,
             observed=True,
         )
@@ -404,8 +564,12 @@ def load_ontime() -> pd.DataFrame:
             cancellations=("cancellations", "sum"),
         )
     )
+    marketing_df = aggregate_ontime_marketing(combined_df)
+    carrier_crosswalk = build_carrier_crosswalk(combined_df)
 
-    return combined_df
+    if return_crosswalk:
+        return marketing_df, carrier_crosswalk
+    return marketing_df
 
 
 def load_ontime_file(
@@ -516,11 +680,11 @@ def load_ontime_file(
     return df
 
 
-def clean_ontime(
+def clean_ontime_detail(
     df: pd.DataFrame,
 ) -> pd.DataFrame:
     """
-    Aggregate On-Time data to route-quarter-marketing-carrier level.
+    Aggregate On-Time data by route, quarter, marketing carrier, and operator.
 
     Uses the marketing carrier so regional branded service is assigned
     to the major airline brand. Cancelled flights do not count as
@@ -571,6 +735,7 @@ def clean_ontime(
                 "year",
                 "quarter",
                 "carrier",
+                "operating_carrier",
             ],
             as_index=False,
             observed=True,
@@ -583,6 +748,68 @@ def clean_ontime(
     )
 
     return route_quarter_carrier
+
+
+def aggregate_ontime_marketing(
+    detail_df: pd.DataFrame,
+) -> pd.DataFrame:
+    """Collapse operator detail to the marketing-carrier merge key."""
+    return (
+        detail_df.groupby(
+            MERGE_KEYS,
+            as_index=False,
+            observed=True,
+        )
+        .agg(
+            scheduled_flights=("scheduled_flights", "sum"),
+            performed_flights=("performed_flights", "sum"),
+            cancellations=("cancellations", "sum"),
+        )
+    )
+
+
+def build_carrier_crosswalk(
+    detail_df: pd.DataFrame,
+) -> pd.DataFrame:
+    """Build route-quarter operator-to-marketing attribution shares."""
+    operating_keys = [
+        "route",
+        "airport_1",
+        "airport_2",
+        "year",
+        "quarter",
+        "operating_carrier",
+    ]
+    crosswalk = detail_df.rename(
+        columns={"carrier": "marketing_carrier"}
+    ).copy()
+    crosswalk["attribution_flights"] = crosswalk["performed_flights"]
+
+    performed_total = crosswalk.groupby(
+        operating_keys,
+        observed=True,
+    )["performed_flights"].transform("sum")
+    no_performed_service = performed_total.eq(0)
+    crosswalk.loc[no_performed_service, "attribution_flights"] = (
+        crosswalk.loc[no_performed_service, "scheduled_flights"]
+    )
+    attribution_total = crosswalk.groupby(
+        operating_keys,
+        observed=True,
+    )["attribution_flights"].transform("sum")
+    crosswalk["attribution_share"] = (
+        crosswalk["attribution_flights"]
+        / attribution_total.replace(0, pd.NA)
+    ).fillna(1.0)
+
+    return crosswalk[
+        operating_keys + ["marketing_carrier", "attribution_share"]
+    ]
+
+
+def clean_ontime(df: pd.DataFrame) -> pd.DataFrame:
+    """Aggregate a raw On-Time frame to marketing-carrier level."""
+    return aggregate_ontime_marketing(clean_ontime_detail(df))
 
 
 # ---------------------------------------------------------------------
@@ -679,8 +906,5 @@ def unzip_to_df(
 
 if __name__ == "__main__":
     df = flight_pipeline()
-    df.to_excel(
-    "/Users/evancillie/Documents/Econ Research/output/combined_flight_data.xlsx",
-    index=False,
-)
-    
+    DEFAULT_OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    df.to_excel(DEFAULT_OUTPUT_PATH, index=False)

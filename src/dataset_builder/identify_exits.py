@@ -1,45 +1,55 @@
+"""Match route-quarter flight observations to monthly route-exit events."""
+
+from pathlib import Path
+
 import pandas as pd
 
 from src.route_exits.cli import run_analysis
 
 
-def match_flights_exit(flights: pd.DataFrame) -> pd.DataFrame:
-    """
-    Match flights with identified exits based on specified criteria.
-    Args:
-        flights (pd.DataFrame): DataFrame containing flight data.
-    Returns:
-        pd.DataFrame: DataFrame containing matched flights and exits.
-    """
-    exits = exits_pipeline() 
-    exits = year_month_to_year_quater(exits, "exit_start_month")
-    exits = exits.rename(columns={"year_quarter": "year_quarter_exit"})
-    exits = year_month_to_year_quater(exits, "return_month")
-    exits = exits.rename(columns={"year_quarter": "year_quarter_return"})
-    drop_cols = [
-    "airport_1",
-    "airport_2",
-    "city_1",
-    "city_2",
-    "first_observed_service_month",
-    "last_service_month",
-    "one_year_absence_verified_through",
-    "absence_observed_through",
-    "sample_start_month",
-    "sample_end_month",
-    ]
-    exits = exits.drop(columns=drop_cols)
-    return label_effected_routes(flights, exits)
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-def label_effected_routes(
+EXIT_DETAIL_COLUMNS = [
+    "airline",
+    "exit_start_month",
+    "return_month",
+    "year_quarter_exit",
+    "year_quarter_return",
+    "exit_status",
+    "observed_absence_months",
+    "active_months_in_prior_12",
+    "departures_in_prior_12",
+    "seats_in_prior_12",
+    "passengers_in_prior_12",
+    "competing_airline_count_at_exit",
+    "competing_airlines_at_exit",
+    "competing_departures_at_exit",
+    "continued_by_other_airline_after_exit",
+    "continuous_other_airline_service_months",
+    "continuous_other_airline_service_through",
+    "other_airline_continuation_status",
+    "airlines_during_continuous_service",
+]
+
+
+def match_flights_exit(
+    flights: pd.DataFrame,
+    exits: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Attach exit details and an affected-period indicator to flights."""
+    if exits is None:
+        exits = exits_pipeline()
+    return label_affected_routes(flights, exits)
+
+
+def label_affected_routes(
     flights: pd.DataFrame,
     exits: pd.DataFrame,
 ) -> pd.DataFrame:
-
+    """Flag quarters from an exit through the quarter before a return."""
     flights = flights.copy()
     exits = exits.copy()
 
-    # Build flight quarter
     flights["year_quarter"] = pd.PeriodIndex(
         flights["year"].astype(int).astype(str)
         + "Q"
@@ -47,61 +57,32 @@ def label_effected_routes(
         freq="Q",
     )
 
-    # Completely ignore the existing quarter columns
-    exits = exits.drop(
-        columns=["year_quarter_exit", "year_quarter_return"],
-        errors="ignore",
-    )
-
-    # Rebuild them from the month columns
     exits["year_quarter_exit"] = pd.to_datetime(
         exits["exit_start_month"],
-        format="%Y-%m",
         errors="coerce",
     ).dt.to_period("Q")
-
     exits["year_quarter_return"] = pd.to_datetime(
         exits["return_month"],
-        format="%Y-%m",
         errors="coerce",
     ).dt.to_period("Q")
 
-    exit_cols = [
+    available_columns = [
         "route",
         "carrier",
-        "airline",
-        "exit_start_month",
-        "return_month",
-        "year_quarter_exit",
-        "year_quarter_return",
-        "exit_status",
-        "observed_absence_months",
-        "active_months_in_prior_12",
-        "departures_in_prior_12",
-        "seats_in_prior_12",
-        "passengers_in_prior_12",
-        "competing_airline_count_at_exit",
-        "competing_airlines_at_exit",
-        "competing_departures_at_exit",
-        "continued_by_other_airline_after_exit",
-        "continuous_other_airline_service_months",
-        "continuous_other_airline_service_through",
-        "other_airline_continuation_status",
-        "airlines_during_continuous_service",
+        *[column for column in EXIT_DETAIL_COLUMNS if column in exits.columns],
     ]
-
     before = len(flights)
-
     flights = flights.merge(
-        exits[exit_cols],
+        exits[available_columns],
         on=["route", "carrier"],
         how="left",
         validate="many_to_one",
     )
 
-    assert len(flights) == before
+    if len(flights) != before:
+        raise AssertionError("Exit matching changed the number of flight rows")
 
-    flights["effected"] = (
+    flights["affected"] = (
         flights["year_quarter_exit"].notna()
         & (flights["year_quarter"] >= flights["year_quarter_exit"])
         & (
@@ -112,42 +93,47 @@ def label_effected_routes(
 
     return flights
 
-def year_month_to_year_quater(df, year_month_col):
-    dates = pd.to_datetime(
-        df[year_month_col],
-        format="%Y-%m",
-        errors="coerce"
-    )
 
-    df["year"] = dates.dt.year.astype("Int64")
-    df["quarter"] = dates.dt.quarter.astype("Int64")
-    df["year_quarter"] = dates.dt.to_period("Q")
+def year_month_to_year_quarter(
+    df: pd.DataFrame,
+    year_month_col: str,
+) -> pd.DataFrame:
+    """Add year, quarter, and quarterly Period columns from a month field."""
+    result = df.copy()
+    dates = pd.to_datetime(result[year_month_col], errors="coerce")
+    result["year"] = dates.dt.year.astype("Int64")
+    result["quarter"] = dates.dt.quarter.astype("Int64")
+    result["year_quarter"] = dates.dt.to_period("Q")
+    return result
 
-    return df
-    
-def exits_pipeline() -> pd.DataFrame:
-    """
-    Run the exits pipeline to identify airline route exits based on specified criteria.
-    Returns:
-        pd.DataFrame: DataFrame containing the identified exits.
-    """
-    
-    events = run_analysis([
-        "--t100", "data/raw/t100",
-        "--carrier-level", "marketing",
-        "--marketing-data", "data/raw/marketing_on_time",
-        "--download-marketing-data",
-        "--min-absence-months", "12",
-        "--min-active-departures", "1",
-        "--min-active-months-before-exit", "12",
-        "--min-performed-flights-before-exit", "10",
-        "--service-classes", "F",
-    ])
 
-    return events
+def exits_pipeline(*, download: bool = False) -> pd.DataFrame:
+    """Run the deterministic monthly exit analysis from local raw files."""
+    args = [
+        "--t100",
+        str(PROJECT_ROOT / "data" / "raw" / "t100"),
+        "--carrier-level",
+        "marketing",
+        "--marketing-data",
+        str(PROJECT_ROOT / "data" / "raw" / "marketing_on_time"),
+        "--min-absence-months",
+        "12",
+        "--min-active-departures",
+        "1",
+        "--min-active-months-before-exit",
+        "12",
+        "--min-performed-flights-before-exit",
+        "10",
+        "--service-classes",
+        "F",
+    ]
+    if download:
+        args.append("--download-marketing-data")
+    return run_analysis(args)
+
 
 if __name__ == "__main__":
-    flights = pd.read_excel("/Users/evancillie/Documents/Econ Research/output/combined_flight_data.xlsx")
-    matched_flights = match_flights_exit(flights)
-    
-    
+    input_path = PROJECT_ROOT / "output" / "combined_flight_data.xlsx"
+    output_path = PROJECT_ROOT / "output" / "flights_with_exits.xlsx"
+    matched_flights = match_flights_exit(pd.read_excel(input_path))
+    matched_flights.to_excel(output_path, index=False)
