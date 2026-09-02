@@ -46,11 +46,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--start-quarter", help="Optional first quarter, e.g. 2019Q1.")
     parser.add_argument("--end-quarter", help="Optional last quarter, e.g. 2025Q4.")
     parser.add_argument("--min-pre-quarters", type=int, default=4)
-    parser.add_argument("--min-post-quarters", type=int, default=4)
+    parser.add_argument("--min-post-quarters", type=int, default=5)
     parser.add_argument(
         "--min-pre-active-quarters",
         type=int,
-        default=3,
+        default=4,
         help="Required active quarters within the pre-exit window.",
     )
     parser.add_argument(
@@ -62,13 +62,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--max-gap-quarters",
         type=int,
-        default=1,
+        default=0,
         help="Maximum inactive quarters allowed inside the pre-exit window.",
     )
     parser.add_argument(
         "--require-other-service-quarters",
         type=int,
-        default=3,
+        default=5,
         help="Post-exit quarters in which another carrier must serve the market.",
     )
     parser.add_argument("--fare-min", type=float, default=20)

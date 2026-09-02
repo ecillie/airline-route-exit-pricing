@@ -180,10 +180,11 @@ outcomes, treatment timing, and relative event time.
 A carrier-market is classified as a candidate exit when:
 
 - the carrier is Frontier (`F9`), Spirit (`NK`), or Allegiant (`G4`);
-- it was active in at least three of the previous four quarters;
+- it was active in each of the previous four quarters;
 - it operated at least 12 departures during that pre-exit window;
-- it records no service during the next four quarters; and
-- another carrier continues serving the market for at least three quarters.
+- it records no service during the event quarter and four following quarters;
+  and
+- another carrier continues serving the market throughout those five quarters.
 
 Markets are undirected airport pairs. For example, `ALB-MCO` and `MCO-ALB` are
 treated as the same market. All thresholds and carrier codes can be changed with
@@ -240,6 +241,87 @@ Results are written to `output/expanded_dataset` by default:
 The analysis panel retains never-treated and not-yet-treated markets.
 `treatment_cohort` records the first qualifying ULCC exit in each market, while
 `relative_quarter` measures event time around that exit.
+
+### Build an automated control group
+
+Match each first-treated market to routes that had the same ULCC carrier, met
+the same pre-exit activity thresholds, retained the ULCC and another carrier,
+and remained untreated throughout the comparison window:
+
+```bash
+python3 match_ulcc_controls.py \
+  --controls-per-treated 1 \
+  --pre-event-quarters 4 \
+  --post-event-quarters 4
+```
+
+Every matched stack is a balanced nine-quarter window: event times -4, -3, -2,
+-1, 0, +1, +2, +3, and +4. The treated ULCC must be active in all four pre-event
+quarters and absent in the event quarter and all four post-event quarters. Its
+control ULCC must remain active throughout all nine quarters. Both treated and
+control markets must have a panel observation in every quarter. Matching uses
+only pre-exit operations, fares, distance, competition, and trends. Controls
+may be reused across events. The command writes the following files under
+`output/expanded_dataset/control_matching`:
+
+- `matched_control_pairs.csv` — selected controls, ranks, distances, and weights;
+- `stacked_event_study_panel.csv` — a regression-ready cohort-stacked panel;
+- `covariate_balance.csv` — standardized differences before and after matching;
+- `matching_audit.csv` — eligible and selected control counts for every exit;
+- `matching_features.csv` and `diagnostics.json` — reproducibility details.
+
+The two period arguments define the fixed event window. Use an optional
+`--max-distance` caliper after inspecting the initial distance and balance
+diagnostics; events with no control inside the caliper remain explicitly
+unmatched.
+
+The primary default uses the single closest control because it produces better
+pretreatment balance in the current sample. Estimates using three or five
+controls per event should be reported as sensitivity checks rather than treated
+as interchangeable with the primary specification.
+
+### Run robustness checks selectively
+
+The robustness runner requires an explicit list of checks, so it never launches
+the spillover build or multiple regressions merely by being invoked. Install the
+analysis dependencies once with `python3 -m pip install -r requirements.txt`.
+
+Run the direct-outcome event study and its joint parallel-trends test:
+
+```bash
+python3 run_ulcc_robustness_checks.py \
+  --checks event-study parallel-trends \
+  --outcomes log_average_fare
+```
+
+Run the event-quarter exclusion comparison without rebuilding the spillover
+panel:
+
+```bash
+python3 run_ulcc_robustness_checks.py \
+  --checks drop-event \
+  --outcomes log_average_fare log1p_t100_passengers
+```
+
+Run the more expensive demand-substitution check separately. It aggregates all
+other routes sharing either endpoint with each treated and matched-control
+route, excluding the anchor route itself:
+
+```bash
+python3 run_ulcc_robustness_checks.py \
+  --checks spillover \
+  --spillover-outcomes \
+    log1p_spillover_t100_passengers \
+    log1p_spillover_departures
+```
+
+The default common event window is quarters -4 through +4, with -1 omitted as
+the reference period. Change it explicitly with `--min-event-time` and
+`--max-event-time`. Results are written to
+`output/expanded_dataset/robustness_checks`. The parallel-trends output tests
+the joint null that every included pretreatment lead is zero. The drop-event
+output reports otherwise identical average-post specifications with and without
+quarter zero.
 
 ### Build the airport-location table
 
