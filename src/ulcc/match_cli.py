@@ -54,6 +54,31 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         help="Optional standardized-distance caliper; omitted by default.",
     )
+    parser.add_argument(
+        "--balance-tolerance",
+        type=float,
+        default=0.05,
+        help=(
+            "Maximum absolute standardized mean difference imposed during "
+            "global one-to-one matching (default: 0.05)."
+        ),
+    )
+    parser.add_argument(
+        "--disable-global-balance",
+        action="store_true",
+        help="Use independent nearest matches without aggregate constraints.",
+    )
+    parser.add_argument(
+        "--max-control-reuse",
+        type=int,
+        default=1,
+        help="Maximum events assigned the same control market (default: 1).",
+    )
+    parser.add_argument(
+        "--allow-unlimited-control-reuse",
+        action="store_true",
+        help="Do not constrain reuse of a control market across events.",
+    )
     parser.add_argument("--min-pre-quarters", type=int, default=4)
     parser.add_argument("--min-post-quarters", type=int, default=5)
     parser.add_argument("--min-pre-active-quarters", type=int, default=4)
@@ -78,6 +103,18 @@ def main(argv: list[str] | None = None) -> int:
         pre_event_quarters=args.pre_event_quarters,
         post_event_quarters=args.post_event_quarters,
         max_distance=args.max_distance,
+        balance_tolerance=(
+            None
+            if args.disable_global_balance or args.controls_per_treated != 1
+            else args.balance_tolerance
+        ),
+        max_control_reuse=(
+            None
+            if args.disable_global_balance
+            or args.allow_unlimited_control_reuse
+            or args.controls_per_treated != 1
+            else args.max_control_reuse
+        ),
     )
     carrier_market, panel, events = read_pipeline_outputs(args.input_dir)
     pairs, features, audit = select_risk_set_controls(

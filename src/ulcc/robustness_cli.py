@@ -14,12 +14,22 @@ from .robustness import (
     build_spillover_panel,
     estimate_drop_event_period,
     estimate_event_study,
+    estimate_specification_stability,
     plot_event_study,
+    plot_specification_stability,
     read_stacked_panel,
+    summarize_specification_stability,
 )
 
 
-CHECKS = ("parallel-trends", "event-study", "spillover", "drop-event")
+CHECKS = (
+    "parallel-trends",
+    "event-study",
+    "spillover",
+    "drop-event",
+    "specification-stability",
+    "all",
+)
 SPILLOVER_OUTCOMES = (
     "log1p_spillover_t100_passengers",
     "log1p_spillover_departures",
@@ -67,6 +77,12 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def resolve_checks(requested: list[str]) -> set[str]:
+    if "all" in requested:
+        return set(CHECKS).difference({"all"})
+    return set(requested)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     settings = EventStudySettings(
@@ -75,9 +91,16 @@ def main(argv: list[str] | None = None) -> int:
         reference_period=args.reference_period,
     )
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    planned = set(args.checks)
+    planned = resolve_checks(args.checks)
     needs_direct_panel = bool(
-        planned.intersection({"parallel-trends", "event-study", "drop-event"})
+        planned.intersection(
+            {
+                "parallel-trends",
+                "event-study",
+                "drop-event",
+                "specification-stability",
+            }
+        )
     )
     direct_panel = read_stacked_panel(args.stacked_panel) if needs_direct_panel else None
     manifest: dict = {
@@ -122,6 +145,35 @@ def main(argv: list[str] | None = None) -> int:
         path = args.output_dir / "drop_event_period_comparison.csv"
         pd.concat(tables, ignore_index=True).to_csv(path, index=False)
         manifest["files"].append(str(path))
+
+    if "specification-stability" in planned:
+        stability_dir = args.output_dir / "specification_stability"
+        stability_dir.mkdir(parents=True, exist_ok=True)
+        stability_tables = []
+        for outcome in args.outcomes:
+            stability = estimate_specification_stability(
+                direct_panel, outcome, settings
+            )
+            stability_tables.append(stability)
+            table_path = (
+                stability_dir / f"specification_stability_{outcome}.csv"
+            )
+            stability.to_csv(table_path, index=False)
+            manifest["files"].append(str(table_path))
+            plot_path = (
+                stability_dir / f"specification_stability_{outcome}.png"
+            )
+            plot_specification_stability(
+                stability,
+                plot_path,
+                title=f"ULCC exit specification stability: {outcome}",
+            )
+            manifest["files"].append(str(plot_path))
+        summary_path = stability_dir / "specification_stability_summary.csv"
+        summarize_specification_stability(
+            pd.concat(stability_tables, ignore_index=True)
+        ).to_csv(summary_path, index=False)
+        manifest["files"].append(str(summary_path))
 
     if "spillover" in planned:
         spillover_panel = build_spillover_panel(

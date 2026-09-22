@@ -15,6 +15,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy.optimize import Bounds, LinearConstraint, milp
+from scipy.sparse import csr_matrix, lil_matrix, vstack
 
 from .config import ExitRules
 
@@ -30,24 +32,36 @@ MATCH_FEATURES = (
     "departure_trend",
     "fare_trend",
     "fare_missing",
+    "pre_log_fare_level",
+    "fare_change_m4_m3",
+    "fare_change_m3_m2",
+    "fare_change_m2_m1",
 )
 
 # Traffic is the strongest observed separator between exiting and continuing
-# ULCC markets in this sample. These prespecified distance weights prioritize
+# ULCC markets in this sample. These distance weights prioritize
 # overlap in market scale while still requiring similarity in fares,
-# competition, distance, and trends. The weights affect control selection only;
-# every feature remains visible in the balance output.
+# competition, distance, and trends. The four added fare-trajectory features
+# compare the complete strictly pretreatment path rather than only its mean
+# and linear slope. The weights affect control selection only; every feature
+# remains visible in the balance output.
 MATCH_FEATURE_WEIGHTS = {
     "log_pre_departures": 20.0,
     "log_pre_seats": 20.0,
     "log_pre_passengers": 20.0,
-    "pre_passenger_hhi": 5.0,
-    "route_distance": 2.0,
+    "pre_passenger_hhi": 10.0,
+    "route_distance": 10.0,
     "log_pre_average_fare": 2.0,
     "pre_active_carriers": 2.0,
     "departure_trend": 2.0,
-    "fare_trend": 2.0,
+    "fare_trend": 10.0,
     "fare_missing": 1.0,
+    # Event-study identification depends on comparable pre-exit fare paths, so
+    # prioritize overlap in the level and each quarter-to-quarter change.
+    "pre_log_fare_level": 150.0,
+    "fare_change_m4_m3": 150.0,
+    "fare_change_m3_m2": 150.0,
+    "fare_change_m2_m1": 150.0,
 }
 
 
@@ -60,6 +74,8 @@ class MatchSettings:
     post_event_quarters: int = 4
     max_distance: float | None = None
     require_same_carrier: bool = True
+    balance_tolerance: float | None = 0.05
+    max_control_reuse: int | None = 1
 
 
 def _as_quarters(frame: pd.DataFrame) -> pd.DataFrame:
@@ -193,6 +209,13 @@ def _pre_features(
         )
     ).reset_index()
     features = features.merge(trends, on="market", how="left", validate="one_to_one")
+    fare_path = pre.pivot(
+        index="market", columns="relative_pre_period", values="log_fare"
+    ).reindex(columns=range(-pre_periods, 0))
+    fare_path.columns = [f"fare_m{abs(int(value))}" for value in fare_path.columns]
+    features = features.merge(
+        fare_path.reset_index(), on="market", how="left", validate="one_to_one"
+    )
     features["log_pre_departures"] = np.log1p(
         features.pop("pre_departures").clip(lower=0)
     )
@@ -206,6 +229,15 @@ def _pre_features(
         features.pop("pre_average_fare").where(lambda value: value > 0)
     )
     features["fare_missing"] = features["pre_fare_quarters"].eq(0).astype(float)
+    fare_columns = [f"fare_m{value}" for value in range(pre_periods, 0, -1)]
+    features["pre_log_fare_level"] = features[fare_columns].mean(axis=1)
+    for older, newer, name in (
+        ("fare_m4", "fare_m3", "fare_change_m4_m3"),
+        ("fare_m3", "fare_m2", "fare_change_m3_m2"),
+        ("fare_m2", "fare_m1", "fare_change_m2_m1"),
+    ):
+        features[name] = features[newer] - features[older]
+    features = features.drop(columns=fare_columns)
     return features
 
 
@@ -302,6 +334,143 @@ def _standardized_distance(
     )
 
 
+def _select_globally_balanced_controls(
+    risk_sets: list[dict],
+    balance_tolerance: float | None,
+    controls_per_treated: int = 1,
+    max_control_reuse: int | None = 1,
+) -> dict[str, pd.DataFrame]:
+    """Minimize total match distance subject to aggregate mean balance.
+
+    Each risk set contributes exactly one control. Balance constraints use a
+    fixed, event-weighted eligible-pool scale so the optimization remains a
+    mixed-integer linear program. No post-treatment outcomes enter either the
+    objective or the constraints.
+    """
+    if not risk_sets:
+        return {}
+    if balance_tolerance is None and max_control_reuse is None:
+        selected: dict[str, pd.DataFrame] = {}
+        for risk_set in risk_sets:
+            selected[str(risk_set["stack_id"])] = (
+                risk_set["ranked"].head(controls_per_treated).copy()
+            )
+        return selected
+    if balance_tolerance is not None and not 0 < balance_tolerance < 1:
+        raise ValueError("balance_tolerance must lie strictly between 0 and 1.")
+    if max_control_reuse is not None and max_control_reuse < 1:
+        raise ValueError("max_control_reuse must be at least 1.")
+
+    features = list(MATCH_FEATURES)
+    candidate_tables: list[pd.DataFrame] = []
+    treated_rows: list[pd.Series] = []
+    eligible_tables: list[pd.DataFrame] = []
+    for risk_number, risk_set in enumerate(risk_sets):
+        candidates = risk_set["ranked"].copy()
+        candidates["_risk_number"] = risk_number
+        candidates["_stack_id"] = str(risk_set["stack_id"])
+        candidate_tables.append(candidates)
+        if balance_tolerance is not None:
+            treated = risk_set["treated_feature"].copy()
+            treated["_risk_number"] = risk_number
+            treated_rows.append(treated)
+            eligible = risk_set["eligible_features"].copy()
+            eligible["_risk_number"] = risk_number
+            eligible["_eligible_weight"] = 1.0 / len(eligible)
+            eligible_tables.append(eligible)
+
+    candidates = pd.concat(candidate_tables, ignore_index=True)
+
+    risk_count = len(risk_sets)
+    candidate_count = len(candidates)
+    assignment = lil_matrix((risk_count, candidate_count), dtype=float)
+    for candidate_number, risk_number in enumerate(
+        candidates["_risk_number"].to_numpy(dtype=int)
+    ):
+        assignment[risk_number, candidate_number] = 1.0
+    constraint_parts = [assignment.tocsr()]
+    lower_parts = [np.ones(risk_count)]
+    upper_parts = [np.ones(risk_count)]
+
+    if balance_tolerance is not None:
+        treated = pd.DataFrame(treated_rows).set_index("_risk_number")
+        eligible = pd.concat(eligible_tables, ignore_index=True)
+        combined = pd.concat(
+            [treated.reset_index()[features], eligible[features]], ignore_index=True
+        )
+        medians = combined.median(numeric_only=True).reindex(features).fillna(0)
+        treated_values = treated[features].fillna(medians).to_numpy(dtype=float)
+        eligible_values = eligible[features].fillna(medians).to_numpy(dtype=float)
+        eligible_weights = eligible["_eligible_weight"].to_numpy(dtype=float)
+        treated_sd = treated_values.std(axis=0, ddof=0)
+        eligible_mean = np.average(
+            eligible_values, axis=0, weights=eligible_weights
+        )
+        eligible_sd = np.sqrt(
+            np.average(
+                (eligible_values - eligible_mean) ** 2,
+                axis=0,
+                weights=eligible_weights,
+            )
+        )
+        balance_scale = np.sqrt((treated_sd**2 + eligible_sd**2) / 2)
+        balance_scale = np.where(
+            np.isfinite(balance_scale) & (balance_scale > 0), balance_scale, 1.0
+        )
+        candidate_values = candidates[features].fillna(medians).to_numpy(dtype=float)
+        candidate_treated = treated_values[
+            candidates["_risk_number"].to_numpy(dtype=int)
+        ]
+        standardized_differences = (
+            candidate_values - candidate_treated
+        ) / balance_scale
+        constraint_parts.append(csr_matrix(standardized_differences.T))
+        lower_parts.append(
+            np.full(len(features), -balance_tolerance * risk_count)
+        )
+        upper_parts.append(
+            np.full(len(features), balance_tolerance * risk_count)
+        )
+
+    if max_control_reuse is not None:
+        control_markets = sorted(candidates["market"].astype(str).unique())
+        control_numbers = {
+            market: number for number, market in enumerate(control_markets)
+        }
+        reuse = lil_matrix((len(control_markets), candidate_count), dtype=float)
+        for candidate_number, market in enumerate(candidates["market"].astype(str)):
+            reuse[control_numbers[market], candidate_number] = 1.0
+        constraint_parts.append(reuse.tocsr())
+        lower_parts.append(np.zeros(len(control_markets)))
+        upper_parts.append(np.full(len(control_markets), max_control_reuse))
+
+    constraint_matrix = vstack(constraint_parts, format="csr")
+    lower = np.concatenate(lower_parts)
+    upper = np.concatenate(upper_parts)
+    objective = candidates["match_distance"].to_numpy(dtype=float) ** 2
+    result = milp(
+        objective,
+        integrality=np.ones(candidate_count),
+        bounds=Bounds(0, 1),
+        constraints=LinearConstraint(constraint_matrix, lower, upper),
+    )
+    if not result.success:
+        raise ValueError(
+            "No one-control-per-event match satisfies the requested aggregate "
+            "balance, reuse, and distance constraints. Relax "
+            "--balance-tolerance, --max-control-reuse, or --max-distance. "
+            f"Solver message: {result.message}"
+        )
+
+    selected = candidates.loc[result.x > 0.5].copy()
+    if len(selected) != risk_count:
+        raise RuntimeError("The balance optimizer did not select one control per event.")
+    return {
+        str(stack_id): group.drop(columns=["_risk_number", "_stack_id"])
+        for stack_id, group in selected.groupby("_stack_id", sort=False)
+    }
+
+
 def select_risk_set_controls(
     carrier_market: pd.DataFrame,
     panel: pd.DataFrame,
@@ -316,6 +485,15 @@ def select_risk_set_controls(
     """
     if settings.controls_per_treated < 1:
         raise ValueError("controls_per_treated must be at least 1.")
+    if (
+        settings.balance_tolerance is not None
+        or settings.max_control_reuse is not None
+    ) and settings.controls_per_treated != 1:
+        raise ValueError(
+            "Aggregate matching constraints currently require exactly one "
+            "control per treated event. Set balance_tolerance=None and "
+            "max_control_reuse=None for multi-control sensitivity checks."
+        )
     if settings.pre_event_quarters != 4 or settings.post_event_quarters != 4:
         raise ValueError(
             "This design requires exactly four pre-event and four post-event "
@@ -328,6 +506,7 @@ def select_risk_set_controls(
     pairs: list[dict] = []
     feature_rows: list[pd.DataFrame] = []
     audits: list[dict] = []
+    risk_sets: list[dict] = []
 
     for event in event_windows.sort_values(
         ["cohort", "exiting_carrier", "event_id"]
@@ -448,19 +627,54 @@ def select_risk_set_controls(
         ranked = eligible_features.assign(match_distance=distances).sort_values(
             ["match_distance", "market"]
         )
+        minimum_eligible_distance = float(ranked["match_distance"].min())
         if settings.max_distance is not None:
             ranked = ranked.loc[ranked["match_distance"].le(settings.max_distance)]
-        selected = ranked.head(settings.controls_per_treated)
-        if selected.empty:
+        if ranked.empty:
             audits.append(
                 {
                     **audit_base,
                     "eligible_controls": int(len(eligible_features)),
                     "selected_controls": 0,
+                    "minimum_eligible_distance": minimum_eligible_distance,
                     "status": "no_controls_within_caliper",
                 }
             )
             continue
+
+        risk_sets.append(
+            {
+                "stack_id": str(event.event_id),
+                "event": event,
+                "cohort": cohort,
+                "carrier": carrier,
+                "pre_length": pre_length,
+                "absence_length": absence_length,
+                "expected_window_rows": expected_window_rows,
+                "treated_feature": treated_feature,
+                "eligible_features": eligible_features,
+                "ranked": ranked,
+                "minimum_eligible_distance": minimum_eligible_distance,
+                "audit_base": audit_base,
+            }
+        )
+
+    selected_controls = _select_globally_balanced_controls(
+        risk_sets,
+        settings.balance_tolerance,
+        settings.controls_per_treated,
+        settings.max_control_reuse,
+    )
+    for risk_set in risk_sets:
+        event = risk_set["event"]
+        cohort = risk_set["cohort"]
+        carrier = risk_set["carrier"]
+        pre_length = risk_set["pre_length"]
+        absence_length = risk_set["absence_length"]
+        expected_window_rows = risk_set["expected_window_rows"]
+        treated_feature = risk_set["treated_feature"]
+        eligible_features = risk_set["eligible_features"]
+        selected = selected_controls[risk_set["stack_id"]]
         control_weight = 1.0 / len(selected)
         for rank, control in enumerate(selected.itertuples(index=False), start=1):
             pairs.append(
@@ -509,9 +723,19 @@ def select_risk_set_controls(
         feature_rows.extend([treated_long, control_long, eligible_long])
         audits.append(
             {
-                **audit_base,
+                **risk_set["audit_base"],
                 "eligible_controls": int(len(eligible_features)),
                 "selected_controls": int(len(selected)),
+                "minimum_eligible_distance": risk_set[
+                    "minimum_eligible_distance"
+                ],
+                "selected_mean_distance": float(selected["match_distance"].mean()),
+                "selected_maximum_distance": float(
+                    selected["match_distance"].max()
+                ),
+                "selected_control_markets": "|".join(
+                    selected["market"].astype(str)
+                ),
                 "status": "matched",
             }
         )
@@ -665,6 +889,10 @@ def matching_summary(
             {"no_eligible_controls_or_features", "no_controls_within_caliper"}
         ).sum()
     )
+    closest_distances = pd.to_numeric(
+        audit.get("minimum_eligible_distance", pd.Series(dtype=float)),
+        errors="coerce",
+    ).dropna()
     return {
         "input_first_treatment_events": int(len(audit)),
         "eligible_treatment_events": int(
@@ -681,6 +909,27 @@ def matching_summary(
             excluded_incomplete_window
         ),
         "matched_pairs": int(len(pairs)),
+        "mean_match_distance": (
+            float(pairs["match_distance"].mean()) if not pairs.empty else None
+        ),
+        "maximum_match_distance": (
+            float(pairs["match_distance"].max()) if not pairs.empty else None
+        ),
+        "maximum_control_reuse_observed": (
+            int(pairs["control_market"].value_counts().max())
+            if not pairs.empty
+            else None
+        ),
+        "minimum_eligible_distance_quantiles": (
+            {
+                "p50": float(closest_distances.quantile(0.50)),
+                "p90": float(closest_distances.quantile(0.90)),
+                "p95": float(closest_distances.quantile(0.95)),
+                "maximum": float(closest_distances.max()),
+            }
+            if not closest_distances.empty
+            else None
+        ),
         "unique_control_markets": (
             int(pairs["control_market"].nunique()) if not pairs.empty else 0
         ),
@@ -694,6 +943,20 @@ def matching_summary(
         "match_settings": asdict(settings),
         "matching_features": list(MATCH_FEATURES),
         "matching_feature_weights": MATCH_FEATURE_WEIGHTS,
+        "matching_method": (
+            "globally_balanced_integer_program_without_replacement"
+            if settings.balance_tolerance is not None
+            and settings.max_control_reuse == 1
+            else (
+                "globally_balanced_integer_program"
+                if settings.balance_tolerance is not None
+                else (
+                    "minimum_distance_integer_program_with_reuse_cap"
+                    if settings.max_control_reuse is not None
+                    else "independent_nearest_neighbor"
+                )
+            )
+        ),
         "matched_pre_presence_range": (
             [
                 int(pairs["pre_presence_quarters"].min()),
@@ -717,7 +980,31 @@ def matching_summary(
             else "acceptable"
         ),
         "notes": {
-            "replacement": "Controls may be reused across treated events.",
+            "replacement": (
+                "Control markets are not reused across treated events."
+                if settings.max_control_reuse == 1
+                else (
+                    "Each control market may be assigned to at most "
+                    f"{settings.max_control_reuse} treated events."
+                    if settings.max_control_reuse is not None
+                    else "Controls may be reused across treated events."
+                )
+            ),
+            "selection": (
+                "The primary one-to-one controls minimize total squared "
+                "within-risk-set distance subject to aggregate pretreatment "
+                "balance constraints."
+                if settings.balance_tolerance is not None
+                else "Controls are selected independently by within-risk-set distance."
+            ),
+            "balance_constraint": (
+                "The optimizer bounds each event-weighted mean difference "
+                "using the pretreatment treated/eligible pooled scale; the "
+                "reported post-match SMD recomputes its denominator on the "
+                "selected sample."
+                if settings.balance_tolerance is not None
+                else "No aggregate balance constraint is imposed."
+            ),
             "clean_control_window": (
                 "Controls remain untreated and the matched ULCC remains active "
                 "through the complete nine-quarter event window."

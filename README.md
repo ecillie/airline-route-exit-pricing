@@ -260,9 +260,12 @@ Every matched stack is a balanced nine-quarter window: event times -4, -3, -2,
 quarters and absent in the event quarter and all four post-event quarters. Its
 control ULCC must remain active throughout all nine quarters. Both treated and
 control markets must have a panel observation in every quarter. Matching uses
-only pre-exit operations, fares, distance, competition, and trends. Controls
-may be reused across events. The command writes the following files under
-`output/expanded_dataset/control_matching`:
+only pre-exit operations, fares, distance, competition, and trends. For
+airfare, the match distance also prioritizes the complete four-quarter
+pre-exit fare path: its log-fare level and each quarter-to-quarter change.
+The primary match does not reuse a control market across events. Independent
+and multi-control sensitivity matches may reuse controls. The command writes
+the following files under `output/expanded_dataset/control_matching`:
 
 - `matched_control_pairs.csv` — selected controls, ranks, distances, and weights;
 - `stacked_event_study_panel.csv` — a regression-ready cohort-stacked panel;
@@ -275,10 +278,24 @@ The two period arguments define the fixed event window. Use an optional
 diagnostics; events with no control inside the caliper remain explicitly
 unmatched.
 
-The primary default uses the single closest control because it produces better
-pretreatment balance in the current sample. Estimates using three or five
-controls per event should be reported as sensitivity checks rather than treated
-as interchangeable with the primary specification.
+For the primary one-control design, controls are selected jointly to minimize
+total within-risk-set distance while constraining every matching feature's
+event-weighted mean difference to 0.05 of its pretreatment treated/eligible
+pooled standard deviation. The reported post-match SMD can differ slightly
+because it recomputes the pooled denominator on the selected controls. Use
+`--balance-tolerance` to change the constraint. The optimizer uses only
+pretreatment features and never uses the parallel-trends p-value or a
+post-treatment outcome. `--disable-global-balance` restores independent
+nearest-neighbor selection for sensitivity analysis. `--max-control-reuse`
+relaxes the primary no-reuse constraint to a finite cap, while
+`--allow-unlimited-control-reuse` removes it. Multi-control matches also use
+independent selection.
+
+The primary default uses one jointly selected control per event because it
+produces better pretreatment balance in the current sample. Estimates using
+three or five independently selected controls per event should be reported as
+sensitivity checks rather than treated as interchangeable with the primary
+specification.
 
 ### Run robustness checks selectively
 
@@ -302,6 +319,19 @@ python3 run_ulcc_robustness_checks.py \
   --checks drop-event \
   --outcomes log_average_fare log1p_t100_passengers
 ```
+
+Test whether the airfare estimate is stable across progressively richer
+matched-panel regression specifications:
+
+```bash
+python3 run_ulcc_robustness_checks.py \
+  --checks specification-stability \
+  --outcomes log_average_fare
+```
+
+Detailed estimates, a cross-specification summary, and a confidence-interval
+figure are written under
+`output/expanded_dataset/robustness_checks/specification_stability`.
 
 Run the more expensive demand-substitution check separately. It aggregates all
 other routes sharing either endpoint with each treated and matched-control
