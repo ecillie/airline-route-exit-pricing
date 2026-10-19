@@ -1,0 +1,128 @@
+[
+  {
+    "dataclass_parameters": "_DataclassParams(init=True,repr=True,eq=True,order=False,unsafe_hash=False,frozen=True)",
+    "fields": [
+      "name",
+      "index",
+      "higher_is_fsnc",
+      "source",
+      "description",
+      "implementation_status"
+    ],
+    "match_args": [
+      "name",
+      "index",
+      "higher_is_fsnc",
+      "source",
+      "description",
+      "implementation_status"
+    ],
+    "name": "MetricSpec",
+    "path": "src/business_model/config.py",
+    "signature": "(name: 'str', index: 'str', higher_is_fsnc: 'bool', source: 'str', description: 'str', implementation_status: 'str' = 'direct') -> None"
+  },
+  {
+    "dataclass_parameters": "_DataclassParams(init=True,repr=True,eq=True,order=False,unsafe_hash=False,frozen=True)",
+    "fields": [
+      "key",
+      "form_code",
+      "table_parameter",
+      "subdirectory",
+      "filename",
+      "fields",
+      "required_aliases",
+      "monthly"
+    ],
+    "match_args": [
+      "key",
+      "form_code",
+      "table_parameter",
+      "subdirectory",
+      "filename",
+      "fields",
+      "required_aliases",
+      "monthly"
+    ],
+    "name": "DownloadSpec",
+    "path": "src/business_model/download.py",
+    "signature": "(key: 'str', form_code: 'str', table_parameter: 'str', subdirectory: 'str', filename: 'str', fields: 'tuple[str, ...]', required_aliases: 'tuple[tuple[str, ...], ...]', monthly: 'bool' = False) -> None"
+  },
+  {
+    "dataclass_parameters": "_DataclassParams(init=True,repr=True,eq=True,order=False,unsafe_hash=False,frozen=True)",
+    "fields": [
+      "metric_scores",
+      "carrier_year_indices",
+      "carrier_scores"
+    ],
+    "match_args": [
+      "metric_scores",
+      "carrier_year_indices",
+      "carrier_scores"
+    ],
+    "name": "ScoreResults",
+    "path": "src/business_model/scoring.py",
+    "signature": "(metric_scores: 'pd.DataFrame', carrier_year_indices: 'pd.DataFrame', carrier_scores: 'pd.DataFrame') -> None"
+  },
+  {
+    "dataclass_parameters": "_DataclassParams(init=True,repr=True,eq=True,order=False,unsafe_hash=False,frozen=True)",
+    "fields": [
+      "min_pre_quarters",
+      "min_post_quarters",
+      "min_pre_departures",
+      "min_pre_active_quarters",
+      "max_gap_quarters",
+      "require_other_service_quarters"
+    ],
+    "match_args": [
+      "min_pre_quarters",
+      "min_post_quarters",
+      "min_pre_departures",
+      "min_pre_active_quarters",
+      "max_gap_quarters",
+      "require_other_service_quarters"
+    ],
+    "name": "ExitRules",
+    "path": "src/ulcc/config.py",
+    "signature": "(min_pre_quarters: 'int', min_post_quarters: 'int', min_pre_departures: 'float', min_pre_active_quarters: 'int', max_gap_quarters: 'int', require_other_service_quarters: 'int') -> None"
+  },
+  {
+    "dataclass_parameters": "_DataclassParams(init=True,repr=True,eq=True,order=False,unsafe_hash=False,frozen=True)",
+    "fields": [
+      "controls_per_treated",
+      "pre_event_quarters",
+      "post_event_quarters",
+      "max_distance",
+      "require_same_carrier",
+      "balance_tolerance",
+      "max_control_reuse"
+    ],
+    "match_args": [
+      "controls_per_treated",
+      "pre_event_quarters",
+      "post_event_quarters",
+      "max_distance",
+      "require_same_carrier",
+      "balance_tolerance",
+      "max_control_reuse"
+    ],
+    "name": "MatchSettings",
+    "path": "src/ulcc/control_matching.py",
+    "signature": "(controls_per_treated: 'int' = 1, pre_event_quarters: 'int' = 4, post_event_quarters: 'int' = 4, max_distance: 'float | None' = None, require_same_carrier: 'bool' = True, balance_tolerance: 'float | None' = 0.05, max_control_reuse: 'int | None' = 1) -> None"
+  },
+  {
+    "dataclass_parameters": "_DataclassParams(init=True,repr=True,eq=True,order=False,unsafe_hash=False,frozen=True)",
+    "fields": [
+      "min_event_time",
+      "max_event_time",
+      "reference_period"
+    ],
+    "match_args": [
+      "min_event_time",
+      "max_event_time",
+      "reference_period"
+    ],
+    "name": "EventStudySettings",
+    "path": "src/ulcc/robustness.py",
+    "signature": "(min_event_time: 'int' = -4, max_event_time: 'int' = 4, reference_period: 'int' = -1) -> None"
+  }
+]

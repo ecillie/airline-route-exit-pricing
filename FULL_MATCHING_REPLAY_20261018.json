@@ -1,0 +1,626 @@
+{
+  "date": "2026-10-18",
+  "reference": "planning/phase6/validation/matching/prepare.json",
+  "isolated_root": "/private/tmp/airline-research-full-replay-20261018",
+  "python_311_successful_cases": [
+    "primary",
+    "caliper",
+    "independent",
+    "three",
+    "five",
+    "reuse2",
+    "unlimited"
+  ],
+  "invalid_window": {
+    "type": "ValueError",
+    "message": "This design requires exactly four pre-event and four post-event quarters around event quarter zero."
+  },
+  "exports": [
+    {
+      "path": "caliper/covariate_balance.csv",
+      "expected_sha256": "692e22b28c3efdebbf641bb30f602847733e4200ddb37701bc694e57fb8275b3",
+      "actual_sha256": "692e22b28c3efdebbf641bb30f602847733e4200ddb37701bc694e57fb8275b3",
+      "expected_bytes": 2105,
+      "actual_bytes": 2105
+    },
+    {
+      "path": "caliper/diagnostics.json",
+      "expected_sha256": "524b703f2ba7d07c6a8af455332798a35e5fd83dc4c1f780f05add540b87188e",
+      "actual_sha256": "524b703f2ba7d07c6a8af455332798a35e5fd83dc4c1f780f05add540b87188e",
+      "expected_bytes": 3052,
+      "actual_bytes": 3052
+    },
+    {
+      "path": "caliper/matched_control_pairs.csv",
+      "expected_sha256": "f052cb53c55e4e4bcfd531714581991e01fe7b178ce1c9176498ca6b0c04a75a",
+      "actual_sha256": "f052cb53c55e4e4bcfd531714581991e01fe7b178ce1c9176498ca6b0c04a75a",
+      "expected_bytes": 9505,
+      "actual_bytes": 9505
+    },
+    {
+      "path": "caliper/matching_audit.csv",
+      "expected_sha256": "551ab2d41acdf79e1179382cb95ced8b8d07d9bb33cb524df967d9cd29476a56",
+      "actual_sha256": "551ab2d41acdf79e1179382cb95ced8b8d07d9bb33cb524df967d9cd29476a56",
+      "expected_bytes": 11551,
+      "actual_bytes": 11551
+    },
+    {
+      "path": "caliper/matching_features.csv",
+      "expected_sha256": "2cbfd0ca13c0aab2c230f8d8fe214af950439f5bf295f9f26e5fa9662b54e094",
+      "actual_sha256": "2cbfd0ca13c0aab2c230f8d8fe214af950439f5bf295f9f26e5fa9662b54e094",
+      "expected_bytes": 3980216,
+      "actual_bytes": 3980216
+    },
+    {
+      "path": "caliper/stacked_event_study_panel.csv",
+      "expected_sha256": "3db92c06b61c726c621ba98f6ef0b1516d1985d17e314e644e1ce51ed2abbd63",
+      "actual_sha256": "3db92c06b61c726c621ba98f6ef0b1516d1985d17e314e644e1ce51ed2abbd63",
+      "expected_bytes": 378711,
+      "actual_bytes": 378711
+    },
+    {
+      "path": "five/covariate_balance.csv",
+      "expected_sha256": "4e4fb3d14e14d335f3a547ac0c7334da4f995c077a69871e15173ed25c497335",
+      "actual_sha256": "4e4fb3d14e14d335f3a547ac0c7334da4f995c077a69871e15173ed25c497335",
+      "expected_bytes": 2095,
+      "actual_bytes": 2095
+    },
+    {
+      "path": "five/diagnostics.json",
+      "expected_sha256": "4c85e236431fc20f9b6570b2e9483612ca121c4e880ab08d93e98771e708e8c3",
+      "actual_sha256": "4c85e236431fc20f9b6570b2e9483612ca121c4e880ab08d93e98771e708e8c3",
+      "expected_bytes": 2803,
+      "actual_bytes": 2803
+    },
+    {
+      "path": "five/matched_control_pairs.csv",
+      "expected_sha256": "02f69cb96e9f5520bc720bdcc7673092b2b04e231567fe1cfa4a945e2ea52618",
+      "actual_sha256": "02f69cb96e9f5520bc720bdcc7673092b2b04e231567fe1cfa4a945e2ea52618",
+      "expected_bytes": 47416,
+      "actual_bytes": 47416
+    },
+    {
+      "path": "five/matching_audit.csv",
+      "expected_sha256": "913e1e3c69a7c90c51ed3661393458c42523bc052e0c71ee7972490af49d4e54",
+      "actual_sha256": "913e1e3c69a7c90c51ed3661393458c42523bc052e0c71ee7972490af49d4e54",
+      "expected_bytes": 14382,
+      "actual_bytes": 14382
+    },
+    {
+      "path": "five/matching_features.csv",
+      "expected_sha256": "b9e223e830290806df70185ac8f9c2c8f1ac905c827ea9851c0e603915dbf10a",
+      "actual_sha256": "b9e223e830290806df70185ac8f9c2c8f1ac905c827ea9851c0e603915dbf10a",
+      "expected_bytes": 4203487,
+      "actual_bytes": 4203487
+    },
+    {
+      "path": "five/stacked_event_study_panel.csv",
+      "expected_sha256": "059e85a974c4a7bee9c3a9df5f4b45f1535e17bc592fe90e72a6cea8119e5f45",
+      "actual_sha256": "059e85a974c4a7bee9c3a9df5f4b45f1535e17bc592fe90e72a6cea8119e5f45",
+      "expected_bytes": 1114614,
+      "actual_bytes": 1114614
+    },
+    {
+      "path": "independent/covariate_balance.csv",
+      "expected_sha256": "8b995c8d7eac5d622fe63e260b2dabfac470af5f519107b58dc1d6078e7eeddd",
+      "actual_sha256": "8b995c8d7eac5d622fe63e260b2dabfac470af5f519107b58dc1d6078e7eeddd",
+      "expected_bytes": 2083,
+      "actual_bytes": 2083
+    },
+    {
+      "path": "independent/diagnostics.json",
+      "expected_sha256": "85d585c0e1eb77a88cb2263ec355d82ed9deef663717619537227a6dd6e8cbfe",
+      "actual_sha256": "85d585c0e1eb77a88cb2263ec355d82ed9deef663717619537227a6dd6e8cbfe",
+      "expected_bytes": 2800,
+      "actual_bytes": 2800
+    },
+    {
+      "path": "independent/matched_control_pairs.csv",
+      "expected_sha256": "a4ca5ef8301c5e973e96610b0b68a7bfeec7877e5a2269fdd2a399610358ae7e",
+      "actual_sha256": "a4ca5ef8301c5e973e96610b0b68a7bfeec7877e5a2269fdd2a399610358ae7e",
+      "expected_bytes": 9732,
+      "actual_bytes": 9732
+    },
+    {
+      "path": "independent/matching_audit.csv",
+      "expected_sha256": "9ec3f919c9d3f20d0a49948fced4621df8b5b69781dd75ad6383e0e3e2c13827",
+      "actual_sha256": "9ec3f919c9d3f20d0a49948fced4621df8b5b69781dd75ad6383e0e3e2c13827",
+      "expected_bytes": 11619,
+      "actual_bytes": 11619
+    },
+    {
+      "path": "independent/matching_features.csv",
+      "expected_sha256": "8c38e45bca0ff2ad08fd3c7ce015532bac03b53cc9500693189ba964bef549b9",
+      "actual_sha256": "8c38e45bca0ff2ad08fd3c7ce015532bac03b53cc9500693189ba964bef549b9",
+      "expected_bytes": 4088069,
+      "actual_bytes": 4088069
+    },
+    {
+      "path": "independent/stacked_event_study_panel.csv",
+      "expected_sha256": "461b42354b99492e5b5ddbc5ad1947388a4c473d073b81bc44a95e7d3de42f76",
+      "actual_sha256": "461b42354b99492e5b5ddbc5ad1947388a4c473d073b81bc44a95e7d3de42f76",
+      "expected_bytes": 387351,
+      "actual_bytes": 387351
+    },
+    {
+      "path": "primary/covariate_balance.csv",
+      "expected_sha256": "d73cd209902b8e1a1a217953fb9dce5b7cb45cfafeb3041b62b11e2d45796279",
+      "actual_sha256": "d73cd209902b8e1a1a217953fb9dce5b7cb45cfafeb3041b62b11e2d45796279",
+      "expected_bytes": 2109,
+      "actual_bytes": 2109
+    },
+    {
+      "path": "primary/diagnostics.json",
+      "expected_sha256": "71f9e2ace7fef075ad1631b88745c1f9e08f3863a513f8e1f8ebb2c6ddf51ae9",
+      "actual_sha256": "71f9e2ace7fef075ad1631b88745c1f9e08f3863a513f8e1f8ebb2c6ddf51ae9",
+      "expected_bytes": 3052,
+      "actual_bytes": 3052
+    },
+    {
+      "path": "primary/matched_control_pairs.csv",
+      "expected_sha256": "1dc61acbed519e5cf88376f9011769ceee6265f6338d5732e3046f724ab81fed",
+      "actual_sha256": "1dc61acbed519e5cf88376f9011769ceee6265f6338d5732e3046f724ab81fed",
+      "expected_bytes": 9723,
+      "actual_bytes": 9723
+    },
+    {
+      "path": "primary/matching_audit.csv",
+      "expected_sha256": "9fb5344e5d51e071917d7b2deef05ddcc77c3bdf9c5db421ae4ab505deeb7013",
+      "actual_sha256": "9fb5344e5d51e071917d7b2deef05ddcc77c3bdf9c5db421ae4ab505deeb7013",
+      "expected_bytes": 11601,
+      "actual_bytes": 11601
+    },
+    {
+      "path": "primary/matching_features.csv",
+      "expected_sha256": "19a79f6630b84edc2478908a9f8fa951b749d925781ffbd1c61362169cd42037",
+      "actual_sha256": "19a79f6630b84edc2478908a9f8fa951b749d925781ffbd1c61362169cd42037",
+      "expected_bytes": 4088032,
+      "actual_bytes": 4088032
+    },
+    {
+      "path": "primary/stacked_event_study_panel.csv",
+      "expected_sha256": "83c35ea050e51c34bd2aed93ad231d5581ee8163b327af22fd87e6b5126e8764",
+      "actual_sha256": "83c35ea050e51c34bd2aed93ad231d5581ee8163b327af22fd87e6b5126e8764",
+      "expected_bytes": 387345,
+      "actual_bytes": 387345
+    },
+    {
+      "path": "reuse2/covariate_balance.csv",
+      "expected_sha256": "e5ead7bc947504e32bf1216d19b5d5d4dc382f58a3ce7c376072c9619cbccb51",
+      "actual_sha256": "e5ead7bc947504e32bf1216d19b5d5d4dc382f58a3ce7c376072c9619cbccb51",
+      "expected_bytes": 2089,
+      "actual_bytes": 2089
+    },
+    {
+      "path": "reuse2/diagnostics.json",
+      "expected_sha256": "de22ad6723d722c390ba370fa46da66b12e201f32c0fc26acee63e55204ca819",
+      "actual_sha256": "de22ad6723d722c390ba370fa46da66b12e201f32c0fc26acee63e55204ca819",
+      "expected_bytes": 3036,
+      "actual_bytes": 3036
+    },
+    {
+      "path": "reuse2/matched_control_pairs.csv",
+      "expected_sha256": "b84021afad33c0cf1eda47ed46da064c68752d98a1b2b9d10e88dac7ba6e085f",
+      "actual_sha256": "b84021afad33c0cf1eda47ed46da064c68752d98a1b2b9d10e88dac7ba6e085f",
+      "expected_bytes": 9723,
+      "actual_bytes": 9723
+    },
+    {
+      "path": "reuse2/matching_audit.csv",
+      "expected_sha256": "4d69131ea99caf62e3c388390f76da0a7c862d48848922179128b0693deb54bc",
+      "actual_sha256": "4d69131ea99caf62e3c388390f76da0a7c862d48848922179128b0693deb54bc",
+      "expected_bytes": 11601,
+      "actual_bytes": 11601
+    },
+    {
+      "path": "reuse2/matching_features.csv",
+      "expected_sha256": "6ca69552dbbf9bad01eaa9ce588d7054136150aab833eb4bebfb91f4415691f3",
+      "actual_sha256": "6ca69552dbbf9bad01eaa9ce588d7054136150aab833eb4bebfb91f4415691f3",
+      "expected_bytes": 4087999,
+      "actual_bytes": 4087999
+    },
+    {
+      "path": "reuse2/stacked_event_study_panel.csv",
+      "expected_sha256": "7df8944f5ab672a0773169f97576d831672b73d4e2f6d14485672b84119a7475",
+      "actual_sha256": "7df8944f5ab672a0773169f97576d831672b73d4e2f6d14485672b84119a7475",
+      "expected_bytes": 387027,
+      "actual_bytes": 387027
+    },
+    {
+      "path": "three/covariate_balance.csv",
+      "expected_sha256": "0369c83f0a503994b96a82d0fc148ece395cf34295882b7137ef85b3eb344fb2",
+      "actual_sha256": "0369c83f0a503994b96a82d0fc148ece395cf34295882b7137ef85b3eb344fb2",
+      "expected_bytes": 2094,
+      "actual_bytes": 2094
+    },
+    {
+      "path": "three/diagnostics.json",
+      "expected_sha256": "98418004dcdcc4c01b2ed66271a5b0e737f6670d9caaa294515dd93e22e88584",
+      "actual_sha256": "98418004dcdcc4c01b2ed66271a5b0e737f6670d9caaa294515dd93e22e88584",
+      "expected_bytes": 2803,
+      "actual_bytes": 2803
+    },
+    {
+      "path": "three/matched_control_pairs.csv",
+      "expected_sha256": "32a2d78b002b4659c5e42b0b1e79c8fbd84c550bf0241670fff80096c15acee8",
+      "actual_sha256": "32a2d78b002b4659c5e42b0b1e79c8fbd84c550bf0241670fff80096c15acee8",
+      "expected_bytes": 32491,
+      "actual_bytes": 32491
+    },
+    {
+      "path": "three/matching_audit.csv",
+      "expected_sha256": "3c0cd85b05ccea9d8abfabb3af36f5bdc6eeb9c8beba621f59d0dab3691607dc",
+      "actual_sha256": "3c0cd85b05ccea9d8abfabb3af36f5bdc6eeb9c8beba621f59d0dab3691607dc",
+      "expected_bytes": 12988,
+      "actual_bytes": 12988
+    },
+    {
+      "path": "three/matching_features.csv",
+      "expected_sha256": "6def22c2655b01895df4bcdbaea5ce2360c2db9cdec5586508553a900d74168e",
+      "actual_sha256": "6def22c2655b01895df4bcdbaea5ce2360c2db9cdec5586508553a900d74168e",
+      "expected_bytes": 4149662,
+      "actual_bytes": 4149662
+    },
+    {
+      "path": "three/stacked_event_study_panel.csv",
+      "expected_sha256": "9ccbfc15cb308eb7bf7daa560d6f23ed53d8fecc29dd6109f9d92604f58b581a",
+      "actual_sha256": "9ccbfc15cb308eb7bf7daa560d6f23ed53d8fecc29dd6109f9d92604f58b581a",
+      "expected_bytes": 785681,
+      "actual_bytes": 785681
+    },
+    {
+      "path": "unlimited/covariate_balance.csv",
+      "expected_sha256": "37c92946da4d4fa501fb4fc59b2e39c59de8a66e1d9137e03a4fd2e70e858938",
+      "actual_sha256": "37c92946da4d4fa501fb4fc59b2e39c59de8a66e1d9137e03a4fd2e70e858938",
+      "expected_bytes": 2104,
+      "actual_bytes": 2104
+    },
+    {
+      "path": "unlimited/diagnostics.json",
+      "expected_sha256": "6c082187840f028c5060da6fd67fa3e90220e3cfb67300c62232366314dde623",
+      "actual_sha256": "6c082187840f028c5060da6fd67fa3e90220e3cfb67300c62232366314dde623",
+      "expected_bytes": 3028,
+      "actual_bytes": 3028
+    },
+    {
+      "path": "unlimited/matched_control_pairs.csv",
+      "expected_sha256": "e4a29581a785f33fd633c52f190068567cee45220aee20ef691d1a484390ff22",
+      "actual_sha256": "e4a29581a785f33fd633c52f190068567cee45220aee20ef691d1a484390ff22",
+      "expected_bytes": 9721,
+      "actual_bytes": 9721
+    },
+    {
+      "path": "unlimited/matching_audit.csv",
+      "expected_sha256": "24a86574fcfce370d7487dfa5aad662f500743c1305c36649fb4a3fab4f5c52f",
+      "actual_sha256": "24a86574fcfce370d7487dfa5aad662f500743c1305c36649fb4a3fab4f5c52f",
+      "expected_bytes": 11597,
+      "actual_bytes": 11597
+    },
+    {
+      "path": "unlimited/matching_features.csv",
+      "expected_sha256": "c6166b52274424f190eecd6ed9c6d4a551145aca94225d2cebe5adad71603b03",
+      "actual_sha256": "c6166b52274424f190eecd6ed9c6d4a551145aca94225d2cebe5adad71603b03",
+      "expected_bytes": 4088017,
+      "actual_bytes": 4088017
+    },
+    {
+      "path": "unlimited/stacked_event_study_panel.csv",
+      "expected_sha256": "65614bdbc18c0ce3945510c031118ef14f0935d372b6d896af3098e8c40497fb",
+      "actual_sha256": "65614bdbc18c0ce3945510c031118ef14f0935d372b6d896af3098e8c40497fb",
+      "expected_bytes": 386949,
+      "actual_bytes": 386949
+    }
+  ],
+  "python_314": {
+    "version": "3.14.8",
+    "successful_cases": [
+      "primary",
+      "caliper",
+      "independent",
+      "three",
+      "five",
+      "reuse2",
+      "unlimited"
+    ],
+    "exports": [
+      {
+        "path": "caliper/covariate_balance.csv",
+        "expected_sha256": "692e22b28c3efdebbf641bb30f602847733e4200ddb37701bc694e57fb8275b3",
+        "actual_sha256": "692e22b28c3efdebbf641bb30f602847733e4200ddb37701bc694e57fb8275b3",
+        "expected_bytes": 2105,
+        "actual_bytes": 2105
+      },
+      {
+        "path": "caliper/diagnostics.json",
+        "expected_sha256": "524b703f2ba7d07c6a8af455332798a35e5fd83dc4c1f780f05add540b87188e",
+        "actual_sha256": "524b703f2ba7d07c6a8af455332798a35e5fd83dc4c1f780f05add540b87188e",
+        "expected_bytes": 3052,
+        "actual_bytes": 3052
+      },
+      {
+        "path": "caliper/matched_control_pairs.csv",
+        "expected_sha256": "f052cb53c55e4e4bcfd531714581991e01fe7b178ce1c9176498ca6b0c04a75a",
+        "actual_sha256": "f052cb53c55e4e4bcfd531714581991e01fe7b178ce1c9176498ca6b0c04a75a",
+        "expected_bytes": 9505,
+        "actual_bytes": 9505
+      },
+      {
+        "path": "caliper/matching_audit.csv",
+        "expected_sha256": "551ab2d41acdf79e1179382cb95ced8b8d07d9bb33cb524df967d9cd29476a56",
+        "actual_sha256": "551ab2d41acdf79e1179382cb95ced8b8d07d9bb33cb524df967d9cd29476a56",
+        "expected_bytes": 11551,
+        "actual_bytes": 11551
+      },
+      {
+        "path": "caliper/matching_features.csv",
+        "expected_sha256": "2cbfd0ca13c0aab2c230f8d8fe214af950439f5bf295f9f26e5fa9662b54e094",
+        "actual_sha256": "2cbfd0ca13c0aab2c230f8d8fe214af950439f5bf295f9f26e5fa9662b54e094",
+        "expected_bytes": 3980216,
+        "actual_bytes": 3980216
+      },
+      {
+        "path": "caliper/stacked_event_study_panel.csv",
+        "expected_sha256": "3db92c06b61c726c621ba98f6ef0b1516d1985d17e314e644e1ce51ed2abbd63",
+        "actual_sha256": "3db92c06b61c726c621ba98f6ef0b1516d1985d17e314e644e1ce51ed2abbd63",
+        "expected_bytes": 378711,
+        "actual_bytes": 378711
+      },
+      {
+        "path": "five/covariate_balance.csv",
+        "expected_sha256": "4e4fb3d14e14d335f3a547ac0c7334da4f995c077a69871e15173ed25c497335",
+        "actual_sha256": "4e4fb3d14e14d335f3a547ac0c7334da4f995c077a69871e15173ed25c497335",
+        "expected_bytes": 2095,
+        "actual_bytes": 2095
+      },
+      {
+        "path": "five/diagnostics.json",
+        "expected_sha256": "4c85e236431fc20f9b6570b2e9483612ca121c4e880ab08d93e98771e708e8c3",
+        "actual_sha256": "4c85e236431fc20f9b6570b2e9483612ca121c4e880ab08d93e98771e708e8c3",
+        "expected_bytes": 2803,
+        "actual_bytes": 2803
+      },
+      {
+        "path": "five/matched_control_pairs.csv",
+        "expected_sha256": "02f69cb96e9f5520bc720bdcc7673092b2b04e231567fe1cfa4a945e2ea52618",
+        "actual_sha256": "02f69cb96e9f5520bc720bdcc7673092b2b04e231567fe1cfa4a945e2ea52618",
+        "expected_bytes": 47416,
+        "actual_bytes": 47416
+      },
+      {
+        "path": "five/matching_audit.csv",
+        "expected_sha256": "913e1e3c69a7c90c51ed3661393458c42523bc052e0c71ee7972490af49d4e54",
+        "actual_sha256": "913e1e3c69a7c90c51ed3661393458c42523bc052e0c71ee7972490af49d4e54",
+        "expected_bytes": 14382,
+        "actual_bytes": 14382
+      },
+      {
+        "path": "five/matching_features.csv",
+        "expected_sha256": "b9e223e830290806df70185ac8f9c2c8f1ac905c827ea9851c0e603915dbf10a",
+        "actual_sha256": "b9e223e830290806df70185ac8f9c2c8f1ac905c827ea9851c0e603915dbf10a",
+        "expected_bytes": 4203487,
+        "actual_bytes": 4203487
+      },
+      {
+        "path": "five/stacked_event_study_panel.csv",
+        "expected_sha256": "059e85a974c4a7bee9c3a9df5f4b45f1535e17bc592fe90e72a6cea8119e5f45",
+        "actual_sha256": "059e85a974c4a7bee9c3a9df5f4b45f1535e17bc592fe90e72a6cea8119e5f45",
+        "expected_bytes": 1114614,
+        "actual_bytes": 1114614
+      },
+      {
+        "path": "independent/covariate_balance.csv",
+        "expected_sha256": "8b995c8d7eac5d622fe63e260b2dabfac470af5f519107b58dc1d6078e7eeddd",
+        "actual_sha256": "8b995c8d7eac5d622fe63e260b2dabfac470af5f519107b58dc1d6078e7eeddd",
+        "expected_bytes": 2083,
+        "actual_bytes": 2083
+      },
+      {
+        "path": "independent/diagnostics.json",
+        "expected_sha256": "85d585c0e1eb77a88cb2263ec355d82ed9deef663717619537227a6dd6e8cbfe",
+        "actual_sha256": "85d585c0e1eb77a88cb2263ec355d82ed9deef663717619537227a6dd6e8cbfe",
+        "expected_bytes": 2800,
+        "actual_bytes": 2800
+      },
+      {
+        "path": "independent/matched_control_pairs.csv",
+        "expected_sha256": "a4ca5ef8301c5e973e96610b0b68a7bfeec7877e5a2269fdd2a399610358ae7e",
+        "actual_sha256": "a4ca5ef8301c5e973e96610b0b68a7bfeec7877e5a2269fdd2a399610358ae7e",
+        "expected_bytes": 9732,
+        "actual_bytes": 9732
+      },
+      {
+        "path": "independent/matching_audit.csv",
+        "expected_sha256": "9ec3f919c9d3f20d0a49948fced4621df8b5b69781dd75ad6383e0e3e2c13827",
+        "actual_sha256": "9ec3f919c9d3f20d0a49948fced4621df8b5b69781dd75ad6383e0e3e2c13827",
+        "expected_bytes": 11619,
+        "actual_bytes": 11619
+      },
+      {
+        "path": "independent/matching_features.csv",
+        "expected_sha256": "8c38e45bca0ff2ad08fd3c7ce015532bac03b53cc9500693189ba964bef549b9",
+        "actual_sha256": "8c38e45bca0ff2ad08fd3c7ce015532bac03b53cc9500693189ba964bef549b9",
+        "expected_bytes": 4088069,
+        "actual_bytes": 4088069
+      },
+      {
+        "path": "independent/stacked_event_study_panel.csv",
+        "expected_sha256": "461b42354b99492e5b5ddbc5ad1947388a4c473d073b81bc44a95e7d3de42f76",
+        "actual_sha256": "461b42354b99492e5b5ddbc5ad1947388a4c473d073b81bc44a95e7d3de42f76",
+        "expected_bytes": 387351,
+        "actual_bytes": 387351
+      },
+      {
+        "path": "primary/covariate_balance.csv",
+        "expected_sha256": "d73cd209902b8e1a1a217953fb9dce5b7cb45cfafeb3041b62b11e2d45796279",
+        "actual_sha256": "d73cd209902b8e1a1a217953fb9dce5b7cb45cfafeb3041b62b11e2d45796279",
+        "expected_bytes": 2109,
+        "actual_bytes": 2109
+      },
+      {
+        "path": "primary/diagnostics.json",
+        "expected_sha256": "71f9e2ace7fef075ad1631b88745c1f9e08f3863a513f8e1f8ebb2c6ddf51ae9",
+        "actual_sha256": "71f9e2ace7fef075ad1631b88745c1f9e08f3863a513f8e1f8ebb2c6ddf51ae9",
+        "expected_bytes": 3052,
+        "actual_bytes": 3052
+      },
+      {
+        "path": "primary/matched_control_pairs.csv",
+        "expected_sha256": "1dc61acbed519e5cf88376f9011769ceee6265f6338d5732e3046f724ab81fed",
+        "actual_sha256": "1dc61acbed519e5cf88376f9011769ceee6265f6338d5732e3046f724ab81fed",
+        "expected_bytes": 9723,
+        "actual_bytes": 9723
+      },
+      {
+        "path": "primary/matching_audit.csv",
+        "expected_sha256": "9fb5344e5d51e071917d7b2deef05ddcc77c3bdf9c5db421ae4ab505deeb7013",
+        "actual_sha256": "9fb5344e5d51e071917d7b2deef05ddcc77c3bdf9c5db421ae4ab505deeb7013",
+        "expected_bytes": 11601,
+        "actual_bytes": 11601
+      },
+      {
+        "path": "primary/matching_features.csv",
+        "expected_sha256": "19a79f6630b84edc2478908a9f8fa951b749d925781ffbd1c61362169cd42037",
+        "actual_sha256": "19a79f6630b84edc2478908a9f8fa951b749d925781ffbd1c61362169cd42037",
+        "expected_bytes": 4088032,
+        "actual_bytes": 4088032
+      },
+      {
+        "path": "primary/stacked_event_study_panel.csv",
+        "expected_sha256": "83c35ea050e51c34bd2aed93ad231d5581ee8163b327af22fd87e6b5126e8764",
+        "actual_sha256": "83c35ea050e51c34bd2aed93ad231d5581ee8163b327af22fd87e6b5126e8764",
+        "expected_bytes": 387345,
+        "actual_bytes": 387345
+      },
+      {
+        "path": "reuse2/covariate_balance.csv",
+        "expected_sha256": "e5ead7bc947504e32bf1216d19b5d5d4dc382f58a3ce7c376072c9619cbccb51",
+        "actual_sha256": "e5ead7bc947504e32bf1216d19b5d5d4dc382f58a3ce7c376072c9619cbccb51",
+        "expected_bytes": 2089,
+        "actual_bytes": 2089
+      },
+      {
+        "path": "reuse2/diagnostics.json",
+        "expected_sha256": "de22ad6723d722c390ba370fa46da66b12e201f32c0fc26acee63e55204ca819",
+        "actual_sha256": "de22ad6723d722c390ba370fa46da66b12e201f32c0fc26acee63e55204ca819",
+        "expected_bytes": 3036,
+        "actual_bytes": 3036
+      },
+      {
+        "path": "reuse2/matched_control_pairs.csv",
+        "expected_sha256": "b84021afad33c0cf1eda47ed46da064c68752d98a1b2b9d10e88dac7ba6e085f",
+        "actual_sha256": "b84021afad33c0cf1eda47ed46da064c68752d98a1b2b9d10e88dac7ba6e085f",
+        "expected_bytes": 9723,
+        "actual_bytes": 9723
+      },
+      {
+        "path": "reuse2/matching_audit.csv",
+        "expected_sha256": "4d69131ea99caf62e3c388390f76da0a7c862d48848922179128b0693deb54bc",
+        "actual_sha256": "4d69131ea99caf62e3c388390f76da0a7c862d48848922179128b0693deb54bc",
+        "expected_bytes": 11601,
+        "actual_bytes": 11601
+      },
+      {
+        "path": "reuse2/matching_features.csv",
+        "expected_sha256": "6ca69552dbbf9bad01eaa9ce588d7054136150aab833eb4bebfb91f4415691f3",
+        "actual_sha256": "6ca69552dbbf9bad01eaa9ce588d7054136150aab833eb4bebfb91f4415691f3",
+        "expected_bytes": 4087999,
+        "actual_bytes": 4087999
+      },
+      {
+        "path": "reuse2/stacked_event_study_panel.csv",
+        "expected_sha256": "7df8944f5ab672a0773169f97576d831672b73d4e2f6d14485672b84119a7475",
+        "actual_sha256": "7df8944f5ab672a0773169f97576d831672b73d4e2f6d14485672b84119a7475",
+        "expected_bytes": 387027,
+        "actual_bytes": 387027
+      },
+      {
+        "path": "three/covariate_balance.csv",
+        "expected_sha256": "0369c83f0a503994b96a82d0fc148ece395cf34295882b7137ef85b3eb344fb2",
+        "actual_sha256": "0369c83f0a503994b96a82d0fc148ece395cf34295882b7137ef85b3eb344fb2",
+        "expected_bytes": 2094,
+        "actual_bytes": 2094
+      },
+      {
+        "path": "three/diagnostics.json",
+        "expected_sha256": "98418004dcdcc4c01b2ed66271a5b0e737f6670d9caaa294515dd93e22e88584",
+        "actual_sha256": "98418004dcdcc4c01b2ed66271a5b0e737f6670d9caaa294515dd93e22e88584",
+        "expected_bytes": 2803,
+        "actual_bytes": 2803
+      },
+      {
+        "path": "three/matched_control_pairs.csv",
+        "expected_sha256": "32a2d78b002b4659c5e42b0b1e79c8fbd84c550bf0241670fff80096c15acee8",
+        "actual_sha256": "32a2d78b002b4659c5e42b0b1e79c8fbd84c550bf0241670fff80096c15acee8",
+        "expected_bytes": 32491,
+        "actual_bytes": 32491
+      },
+      {
+        "path": "three/matching_audit.csv",
+        "expected_sha256": "3c0cd85b05ccea9d8abfabb3af36f5bdc6eeb9c8beba621f59d0dab3691607dc",
+        "actual_sha256": "3c0cd85b05ccea9d8abfabb3af36f5bdc6eeb9c8beba621f59d0dab3691607dc",
+        "expected_bytes": 12988,
+        "actual_bytes": 12988
+      },
+      {
+        "path": "three/matching_features.csv",
+        "expected_sha256": "6def22c2655b01895df4bcdbaea5ce2360c2db9cdec5586508553a900d74168e",
+        "actual_sha256": "6def22c2655b01895df4bcdbaea5ce2360c2db9cdec5586508553a900d74168e",
+        "expected_bytes": 4149662,
+        "actual_bytes": 4149662
+      },
+      {
+        "path": "three/stacked_event_study_panel.csv",
+        "expected_sha256": "9ccbfc15cb308eb7bf7daa560d6f23ed53d8fecc29dd6109f9d92604f58b581a",
+        "actual_sha256": "9ccbfc15cb308eb7bf7daa560d6f23ed53d8fecc29dd6109f9d92604f58b581a",
+        "expected_bytes": 785681,
+        "actual_bytes": 785681
+      },
+      {
+        "path": "unlimited/covariate_balance.csv",
+        "expected_sha256": "37c92946da4d4fa501fb4fc59b2e39c59de8a66e1d9137e03a4fd2e70e858938",
+        "actual_sha256": "37c92946da4d4fa501fb4fc59b2e39c59de8a66e1d9137e03a4fd2e70e858938",
+        "expected_bytes": 2104,
+        "actual_bytes": 2104
+      },
+      {
+        "path": "unlimited/diagnostics.json",
+        "expected_sha256": "6c082187840f028c5060da6fd67fa3e90220e3cfb67300c62232366314dde623",
+        "actual_sha256": "6c082187840f028c5060da6fd67fa3e90220e3cfb67300c62232366314dde623",
+        "expected_bytes": 3028,
+        "actual_bytes": 3028
+      },
+      {
+        "path": "unlimited/matched_control_pairs.csv",
+        "expected_sha256": "e4a29581a785f33fd633c52f190068567cee45220aee20ef691d1a484390ff22",
+        "actual_sha256": "e4a29581a785f33fd633c52f190068567cee45220aee20ef691d1a484390ff22",
+        "expected_bytes": 9721,
+        "actual_bytes": 9721
+      },
+      {
+        "path": "unlimited/matching_audit.csv",
+        "expected_sha256": "24a86574fcfce370d7487dfa5aad662f500743c1305c36649fb4a3fab4f5c52f",
+        "actual_sha256": "24a86574fcfce370d7487dfa5aad662f500743c1305c36649fb4a3fab4f5c52f",
+        "expected_bytes": 11597,
+        "actual_bytes": 11597
+      },
+      {
+        "path": "unlimited/matching_features.csv",
+        "expected_sha256": "c6166b52274424f190eecd6ed9c6d4a551145aca94225d2cebe5adad71603b03",
+        "actual_sha256": "c6166b52274424f190eecd6ed9c6d4a551145aca94225d2cebe5adad71603b03",
+        "expected_bytes": 4088017,
+        "actual_bytes": 4088017
+      },
+      {
+        "path": "unlimited/stacked_event_study_panel.csv",
+        "expected_sha256": "65614bdbc18c0ce3945510c031118ef14f0935d372b6d896af3098e8c40497fb",
+        "actual_sha256": "65614bdbc18c0ce3945510c031118ef14f0935d372b6d896af3098e8c40497fb",
+        "expected_bytes": 386949,
+        "actual_bytes": 386949
+      }
+    ],
+    "invalid_window": {
+      "type": "ValueError",
+      "message": "This design requires exactly four pre-event and four post-event quarters around event quarter zero."
+    }
+  }
+}

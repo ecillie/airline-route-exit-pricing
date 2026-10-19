@@ -1,0 +1,47 @@
+{
+  "date": "2026-10-18",
+  "reference": "planning/phase6/validation/operator_full/prepare_exports/operator_full",
+  "isolated_root": "/private/tmp/airline-research-full-replay-20261018",
+  "lxml_version": "6.1.3",
+  "allowed_volatile_member": "docProps/core.xml",
+  "cases": {
+    "python_311_before_lxml": {
+      "text_sha256": "f89a2ba5b0c1c6a6ae26b926a61bab87a5ac4ea3ce03f815c2d9e7ccb6a38c69",
+      "text_expected_sha256": "f89a2ba5b0c1c6a6ae26b926a61bab87a5ac4ea3ce03f815c2d9e7ccb6a38c69",
+      "workbook_member_names_equal": true,
+      "workbook_differing_members": [
+        "docProps/core.xml",
+        "xl/worksheets/sheet1.xml",
+        "xl/tables/table1.xml",
+        "xl/worksheets/_rels/sheet1.xml.rels",
+        "xl/worksheets/sheet2.xml",
+        "xl/tables/table2.xml",
+        "xl/worksheets/_rels/sheet2.xml.rels",
+        "xl/worksheets/sheet3.xml",
+        "xl/tables/table3.xml",
+        "xl/worksheets/_rels/sheet3.xml.rels",
+        "xl/styles.xml",
+        "_rels/.rels",
+        "xl/workbook.xml",
+        "xl/_rels/workbook.xml.rels",
+        "[Content_Types].xml"
+      ]
+    },
+    "python_311_with_lxml": {
+      "text_sha256": "f89a2ba5b0c1c6a6ae26b926a61bab87a5ac4ea3ce03f815c2d9e7ccb6a38c69",
+      "text_expected_sha256": "f89a2ba5b0c1c6a6ae26b926a61bab87a5ac4ea3ce03f815c2d9e7ccb6a38c69",
+      "workbook_member_names_equal": true,
+      "workbook_differing_members": [
+        "docProps/core.xml"
+      ]
+    },
+    "python_314_with_lxml": {
+      "text_sha256": "f89a2ba5b0c1c6a6ae26b926a61bab87a5ac4ea3ce03f815c2d9e7ccb6a38c69",
+      "text_expected_sha256": "f89a2ba5b0c1c6a6ae26b926a61bab87a5ac4ea3ce03f815c2d9e7ccb6a38c69",
+      "workbook_member_names_equal": true,
+      "workbook_differing_members": [
+        "docProps/core.xml"
+      ]
+    }
+  }
+}

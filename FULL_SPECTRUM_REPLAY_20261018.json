@@ -1,0 +1,259 @@
+{
+  "date": "2026-10-18",
+  "reference": "planning/phase6/validation/spectrum_full/prepare.json",
+  "isolated_root": "/private/tmp/airline-research-full-replay-20261018",
+  "built_and_strict_exit_codes": {
+    "3.11.5": [
+      0,
+      0
+    ],
+    "3.14.8": [
+      0,
+      0
+    ]
+  },
+  "cases": {
+    "3.11.5": [
+      {
+        "path": "built/airport_cbd_distance_template.csv",
+        "expected_sha256": "e1588e3b86e7e40420bb318390d418dce1ed1ec53993d35d6b7e7409d61af631",
+        "actual_sha256": "e1588e3b86e7e40420bb318390d418dce1ed1ec53993d35d6b7e7409d61af631",
+        "expected_bytes": 72375,
+        "actual_bytes": 72375
+      },
+      {
+        "path": "built/carrier_spectrum_scores.csv",
+        "expected_sha256": "6a5c0b7d7c55e4f0ce1132f8b6ae352f6c76be68e5f8b3e53a048713c524166f",
+        "actual_sha256": "6a5c0b7d7c55e4f0ce1132f8b6ae352f6c76be68e5f8b3e53a048713c524166f",
+        "expected_bytes": 15066,
+        "actual_bytes": 15066
+      },
+      {
+        "path": "built/carrier_year_index_scores.csv",
+        "expected_sha256": "874c68c30d085ac67d6b72130b4e546e611ba1693ed793427a884f2fba34d4bb",
+        "actual_sha256": "874c68c30d085ac67d6b72130b4e546e611ba1693ed793427a884f2fba34d4bb",
+        "expected_bytes": 57624,
+        "actual_bytes": 57624
+      },
+      {
+        "path": "built/carrier_year_metric_scores.csv",
+        "expected_sha256": "8cfd0cfaddd05cf8b8d1e384a3d191798034a76540ac3bebb81342b3f6b02346",
+        "actual_sha256": "8cfd0cfaddd05cf8b8d1e384a3d191798034a76540ac3bebb81342b3f6b02346",
+        "expected_bytes": 806445,
+        "actual_bytes": 806445
+      },
+      {
+        "path": "built/carrier_year_raw_metrics.csv",
+        "expected_sha256": "6e694ad23ef9c74d2054d4e3b7c230c7a150f68ee77151f9bea815d54f5bb016",
+        "actual_sha256": "6e694ad23ef9c74d2054d4e3b7c230c7a150f68ee77151f9bea815d54f5bb016",
+        "expected_bytes": 81250,
+        "actual_bytes": 81250
+      },
+      {
+        "path": "built/diagnostics.json",
+        "expected_sha256": "4202b9cf142cef28b343d3f32f6e6146adddb4e84fac343b070dc75e7de5d7e4",
+        "actual_sha256": "4202b9cf142cef28b343d3f32f6e6146adddb4e84fac343b070dc75e7de5d7e4",
+        "expected_bytes": 1006,
+        "actual_bytes": 1006
+      },
+      {
+        "path": "built/metric_coverage.csv",
+        "expected_sha256": "95334b4a4e557519e00bb5c2ba3e3ebb2c24c713854e043cc301cd723c87f540",
+        "actual_sha256": "95334b4a4e557519e00bb5c2ba3e3ebb2c24c713854e043cc301cd723c87f540",
+        "expected_bytes": 1284,
+        "actual_bytes": 1284
+      },
+      {
+        "path": "built/metric_definitions.csv",
+        "expected_sha256": "74361b1b6bc59d9ef7912f91d47668aaea00a87346c5f391f8553b93d110c907",
+        "actual_sha256": "74361b1b6bc59d9ef7912f91d47668aaea00a87346c5f391f8553b93d110c907",
+        "expected_bytes": 3063,
+        "actual_bytes": 3063
+      },
+      {
+        "path": "built/spectrum_summary.csv",
+        "expected_sha256": "e19836eab106ec634c37116d908a6ad3d255c4783ac9be7fb8b457eb1aa24784",
+        "actual_sha256": "e19836eab106ec634c37116d908a6ad3d255c4783ac9be7fb8b457eb1aa24784",
+        "expected_bytes": 10569,
+        "actual_bytes": 10569
+      },
+      {
+        "path": "strict/carrier_spectrum_scores.csv",
+        "expected_sha256": "3ef65168263fcca29ec7eecd36bfad8c6d5e70c6ba44e135a6e1c6707d76ef2f",
+        "actual_sha256": "3ef65168263fcca29ec7eecd36bfad8c6d5e70c6ba44e135a6e1c6707d76ef2f",
+        "expected_bytes": 13239,
+        "actual_bytes": 13239
+      },
+      {
+        "path": "strict/carrier_year_index_scores.csv",
+        "expected_sha256": "a03d69599f5d15f4d7f06b15cc438ed682b972b1d3eda65224cc6b2040ab7cf1",
+        "actual_sha256": "a03d69599f5d15f4d7f06b15cc438ed682b972b1d3eda65224cc6b2040ab7cf1",
+        "expected_bytes": 54189,
+        "actual_bytes": 54189
+      },
+      {
+        "path": "strict/carrier_year_metric_scores.csv",
+        "expected_sha256": "35a8cc7bdda86c2409e319f81c2b2590c7a69113f272aa1ca687faa5c0fdbfbc",
+        "actual_sha256": "35a8cc7bdda86c2409e319f81c2b2590c7a69113f272aa1ca687faa5c0fdbfbc",
+        "expected_bytes": 811343,
+        "actual_bytes": 811343
+      },
+      {
+        "path": "strict/carrier_year_raw_metrics.csv",
+        "expected_sha256": "0f1816f82feccb194543af08b38d03b89b50e6912219346c2a88f186eead0a22",
+        "actual_sha256": "0f1816f82feccb194543af08b38d03b89b50e6912219346c2a88f186eead0a22",
+        "expected_bytes": 81114,
+        "actual_bytes": 81114
+      },
+      {
+        "path": "strict/diagnostics.json",
+        "expected_sha256": "53fbd64e4d4d86e0fc6ef8c85a3e078769de757bc6952f672aef9d2fa257bddd",
+        "actual_sha256": "53fbd64e4d4d86e0fc6ef8c85a3e078769de757bc6952f672aef9d2fa257bddd",
+        "expected_bytes": 746,
+        "actual_bytes": 746
+      },
+      {
+        "path": "strict/metric_coverage.csv",
+        "expected_sha256": "95334b4a4e557519e00bb5c2ba3e3ebb2c24c713854e043cc301cd723c87f540",
+        "actual_sha256": "95334b4a4e557519e00bb5c2ba3e3ebb2c24c713854e043cc301cd723c87f540",
+        "expected_bytes": 1284,
+        "actual_bytes": 1284
+      },
+      {
+        "path": "strict/metric_definitions.csv",
+        "expected_sha256": "74361b1b6bc59d9ef7912f91d47668aaea00a87346c5f391f8553b93d110c907",
+        "actual_sha256": "74361b1b6bc59d9ef7912f91d47668aaea00a87346c5f391f8553b93d110c907",
+        "expected_bytes": 3063,
+        "actual_bytes": 3063
+      },
+      {
+        "path": "strict/spectrum_summary.csv",
+        "expected_sha256": "3db31e73e0b8fa382f5190f7c1ed6e3e82ec987ff5a1d999de6dc4d0d7973e66",
+        "actual_sha256": "3db31e73e0b8fa382f5190f7c1ed6e3e82ec987ff5a1d999de6dc4d0d7973e66",
+        "expected_bytes": 8742,
+        "actual_bytes": 8742
+      }
+    ],
+    "3.14.8": [
+      {
+        "path": "built/airport_cbd_distance_template.csv",
+        "expected_sha256": "e1588e3b86e7e40420bb318390d418dce1ed1ec53993d35d6b7e7409d61af631",
+        "actual_sha256": "e1588e3b86e7e40420bb318390d418dce1ed1ec53993d35d6b7e7409d61af631",
+        "expected_bytes": 72375,
+        "actual_bytes": 72375
+      },
+      {
+        "path": "built/carrier_spectrum_scores.csv",
+        "expected_sha256": "6a5c0b7d7c55e4f0ce1132f8b6ae352f6c76be68e5f8b3e53a048713c524166f",
+        "actual_sha256": "6a5c0b7d7c55e4f0ce1132f8b6ae352f6c76be68e5f8b3e53a048713c524166f",
+        "expected_bytes": 15066,
+        "actual_bytes": 15066
+      },
+      {
+        "path": "built/carrier_year_index_scores.csv",
+        "expected_sha256": "874c68c30d085ac67d6b72130b4e546e611ba1693ed793427a884f2fba34d4bb",
+        "actual_sha256": "874c68c30d085ac67d6b72130b4e546e611ba1693ed793427a884f2fba34d4bb",
+        "expected_bytes": 57624,
+        "actual_bytes": 57624
+      },
+      {
+        "path": "built/carrier_year_metric_scores.csv",
+        "expected_sha256": "8cfd0cfaddd05cf8b8d1e384a3d191798034a76540ac3bebb81342b3f6b02346",
+        "actual_sha256": "8cfd0cfaddd05cf8b8d1e384a3d191798034a76540ac3bebb81342b3f6b02346",
+        "expected_bytes": 806445,
+        "actual_bytes": 806445
+      },
+      {
+        "path": "built/carrier_year_raw_metrics.csv",
+        "expected_sha256": "6e694ad23ef9c74d2054d4e3b7c230c7a150f68ee77151f9bea815d54f5bb016",
+        "actual_sha256": "6e694ad23ef9c74d2054d4e3b7c230c7a150f68ee77151f9bea815d54f5bb016",
+        "expected_bytes": 81250,
+        "actual_bytes": 81250
+      },
+      {
+        "path": "built/diagnostics.json",
+        "expected_sha256": "4202b9cf142cef28b343d3f32f6e6146adddb4e84fac343b070dc75e7de5d7e4",
+        "actual_sha256": "4202b9cf142cef28b343d3f32f6e6146adddb4e84fac343b070dc75e7de5d7e4",
+        "expected_bytes": 1006,
+        "actual_bytes": 1006
+      },
+      {
+        "path": "built/metric_coverage.csv",
+        "expected_sha256": "95334b4a4e557519e00bb5c2ba3e3ebb2c24c713854e043cc301cd723c87f540",
+        "actual_sha256": "95334b4a4e557519e00bb5c2ba3e3ebb2c24c713854e043cc301cd723c87f540",
+        "expected_bytes": 1284,
+        "actual_bytes": 1284
+      },
+      {
+        "path": "built/metric_definitions.csv",
+        "expected_sha256": "74361b1b6bc59d9ef7912f91d47668aaea00a87346c5f391f8553b93d110c907",
+        "actual_sha256": "74361b1b6bc59d9ef7912f91d47668aaea00a87346c5f391f8553b93d110c907",
+        "expected_bytes": 3063,
+        "actual_bytes": 3063
+      },
+      {
+        "path": "built/spectrum_summary.csv",
+        "expected_sha256": "e19836eab106ec634c37116d908a6ad3d255c4783ac9be7fb8b457eb1aa24784",
+        "actual_sha256": "e19836eab106ec634c37116d908a6ad3d255c4783ac9be7fb8b457eb1aa24784",
+        "expected_bytes": 10569,
+        "actual_bytes": 10569
+      },
+      {
+        "path": "strict/carrier_spectrum_scores.csv",
+        "expected_sha256": "3ef65168263fcca29ec7eecd36bfad8c6d5e70c6ba44e135a6e1c6707d76ef2f",
+        "actual_sha256": "3ef65168263fcca29ec7eecd36bfad8c6d5e70c6ba44e135a6e1c6707d76ef2f",
+        "expected_bytes": 13239,
+        "actual_bytes": 13239
+      },
+      {
+        "path": "strict/carrier_year_index_scores.csv",
+        "expected_sha256": "a03d69599f5d15f4d7f06b15cc438ed682b972b1d3eda65224cc6b2040ab7cf1",
+        "actual_sha256": "a03d69599f5d15f4d7f06b15cc438ed682b972b1d3eda65224cc6b2040ab7cf1",
+        "expected_bytes": 54189,
+        "actual_bytes": 54189
+      },
+      {
+        "path": "strict/carrier_year_metric_scores.csv",
+        "expected_sha256": "35a8cc7bdda86c2409e319f81c2b2590c7a69113f272aa1ca687faa5c0fdbfbc",
+        "actual_sha256": "35a8cc7bdda86c2409e319f81c2b2590c7a69113f272aa1ca687faa5c0fdbfbc",
+        "expected_bytes": 811343,
+        "actual_bytes": 811343
+      },
+      {
+        "path": "strict/carrier_year_raw_metrics.csv",
+        "expected_sha256": "0f1816f82feccb194543af08b38d03b89b50e6912219346c2a88f186eead0a22",
+        "actual_sha256": "0f1816f82feccb194543af08b38d03b89b50e6912219346c2a88f186eead0a22",
+        "expected_bytes": 81114,
+        "actual_bytes": 81114
+      },
+      {
+        "path": "strict/diagnostics.json",
+        "expected_sha256": "53fbd64e4d4d86e0fc6ef8c85a3e078769de757bc6952f672aef9d2fa257bddd",
+        "actual_sha256": "53fbd64e4d4d86e0fc6ef8c85a3e078769de757bc6952f672aef9d2fa257bddd",
+        "expected_bytes": 746,
+        "actual_bytes": 746
+      },
+      {
+        "path": "strict/metric_coverage.csv",
+        "expected_sha256": "95334b4a4e557519e00bb5c2ba3e3ebb2c24c713854e043cc301cd723c87f540",
+        "actual_sha256": "95334b4a4e557519e00bb5c2ba3e3ebb2c24c713854e043cc301cd723c87f540",
+        "expected_bytes": 1284,
+        "actual_bytes": 1284
+      },
+      {
+        "path": "strict/metric_definitions.csv",
+        "expected_sha256": "74361b1b6bc59d9ef7912f91d47668aaea00a87346c5f391f8553b93d110c907",
+        "actual_sha256": "74361b1b6bc59d9ef7912f91d47668aaea00a87346c5f391f8553b93d110c907",
+        "expected_bytes": 3063,
+        "actual_bytes": 3063
+      },
+      {
+        "path": "strict/spectrum_summary.csv",
+        "expected_sha256": "3db31e73e0b8fa382f5190f7c1ed6e3e82ec987ff5a1d999de6dc4d0d7973e66",
+        "actual_sha256": "3db31e73e0b8fa382f5190f7c1ed6e3e82ec987ff5a1d999de6dc4d0d7973e66",
+        "expected_bytes": 8742,
+        "actual_bytes": 8742
+      }
+    ]
+  }
+}

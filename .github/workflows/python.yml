@@ -1,0 +1,41 @@
+name: Python
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          python-version: "3.11.5"
+          enable-cache: true
+      - name: Install locked dependencies
+        run: uv sync --locked --python 3.11.5 --all-groups
+      - name: Lint
+        run: uv run --locked ruff check
+      - name: Format
+        run: uv run --locked ruff format --check
+      - name: Type check
+        run: uv run --locked ty check
+      - name: Test
+        run: uv run --locked pytest
+      - name: Verify saved public interfaces
+        run: uv run --locked python verify_migration_interfaces.py
+      - name: Build distributions
+        run: uv build
+      - name: Check installed package outside checkout
+        run: |
+          uv venv "$RUNNER_TEMP/airline-research-smoke" --python 3.11.5
+          uv pip install --python "$RUNNER_TEMP/airline-research-smoke/bin/python" dist/*.whl
+          cd "$RUNNER_TEMP"
+          airline-research-smoke/bin/python -c "import airline_research; import src.ulcc; from airline_research.gathering.cache import _read_source_inventory; assert _read_source_inventory(); assert airline_research.ulcc is src.ulcc"
+          airline-research-smoke/bin/python -m airline_research.airports.cli --help
+          airline-research-smoke/bin/python -m airline_research.gathering.cli --help
+          airline-research-smoke/bin/python -m airline_research.gathering.cli --storage-report > /dev/null

@@ -1,21 +1,22 @@
-import tempfile
-import unittest
+import warnings
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
-from src.dataset_builder.assign_carrier_category import add_carrier_type
-from src.dataset_builder.flights_pipeline import (
+from airline_research.dataset_builder.assign_carrier_category import add_carrier_type
+from airline_research.dataset_builder.flights_pipeline import (
     attribute_t100_to_marketing,
     build_carrier_crosswalk,
     clean_db1b,
     merge_datasets,
 )
-from src.dataset_builder.identify_exits import label_affected_routes
+from airline_research.dataset_builder.identify_exits import label_affected_routes
 
 
-class DatasetBuilderTests(unittest.TestCase):
-    def test_clean_db1b_keeps_nonstop_and_weights_fares(self) -> None:
+class TestDatasetBuilder:
+    @pytest.fixture
+    def db1b_nonstop_rows(self) -> pd.DataFrame:
         raw = pd.DataFrame(
             [
                 {
@@ -54,14 +55,20 @@ class DatasetBuilderTests(unittest.TestCase):
             ]
         )
 
-        result = clean_db1b(raw)
+        return raw
 
-        self.assertEqual(len(result), 1)
-        self.assertEqual(result.loc[0, "db1b_passengers"], 3)
-        self.assertAlmostEqual(result.loc[0, "avg_fare"], 400 / 3)
-        self.assertEqual(result.loc[0, "route"], "AAA-BBB")
+    def test_clean_db1b_keeps_nonstop_and_weights_fares(
+        self, db1b_nonstop_rows: pd.DataFrame
+    ) -> None:
+        result = clean_db1b(db1b_nonstop_rows)
 
-    def test_t100_crosswalk_allocates_and_conserves_totals(self) -> None:
+        assert len(result) == 1
+        assert result.loc[0, "db1b_passengers"] == 3
+        assert result.loc[0, "avg_fare"] == pytest.approx(400 / 3)
+        assert result.loc[0, "route"] == "AAA-BBB"
+
+    @pytest.fixture
+    def crosswalk_rows(self) -> tuple[pd.DataFrame, pd.DataFrame]:
         detail = pd.DataFrame(
             [
                 {
@@ -109,19 +116,50 @@ class DatasetBuilderTests(unittest.TestCase):
             ]
         )
 
+        return detail, t100
+
+    def test_t100_crosswalk_allocates_and_conserves_totals(
+        self, crosswalk_rows: tuple[pd.DataFrame, pd.DataFrame]
+    ) -> None:
+        detail, t100 = crosswalk_rows
         result = attribute_t100_to_marketing(
             t100,
             build_carrier_crosswalk(detail),
         ).set_index("carrier")
 
-        self.assertAlmostEqual(result.loc["AA", "departures"], 75.0)
-        self.assertAlmostEqual(result.loc["UA", "departures"], 25.0)
-        self.assertAlmostEqual(result["departures"].sum(), 100.0)
-        self.assertTrue(
-            result["t100_attribution_method"].eq("operator_crosswalk").all()
-        )
+        assert result.loc["AA", "departures"] == pytest.approx(75.0)
+        assert result.loc["UA", "departures"] == pytest.approx(25.0)
+        assert result["departures"].sum() == pytest.approx(100.0)
+        assert result["t100_attribution_method"].eq("operator_crosswalk").all()
 
-    def test_merge_is_unique_and_distinguishes_db1b_coverage(self) -> None:
+    @pytest.fixture
+    def cancelled_only_crosswalk_rows(
+        self, crosswalk_rows: tuple[pd.DataFrame, pd.DataFrame]
+    ) -> tuple[pd.DataFrame, pd.DataFrame]:
+        detail, t100 = crosswalk_rows
+        detail = detail.copy()
+        detail["performed_flights"] = 0
+        detail["scheduled_flights"] = [200, 100]
+        detail["cancellations"] = [200, 100]
+        return detail, t100
+
+    def test_cancelled_only_crosswalk_uses_scheduled_shares_without_warning(
+        self, cancelled_only_crosswalk_rows: tuple[pd.DataFrame, pd.DataFrame]
+    ) -> None:
+        detail, t100 = cancelled_only_crosswalk_rows
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", FutureWarning)
+            crosswalk = build_carrier_crosswalk(detail)
+            attributed = attribute_t100_to_marketing(t100, crosswalk)
+
+        shares = crosswalk.set_index("marketing_carrier")["attribution_share"]
+        assert shares["AA"] == pytest.approx(2 / 3)
+        assert shares["UA"] == pytest.approx(1 / 3)
+        assert attributed["departures"].sum() == pytest.approx(100.0)
+
+    @pytest.fixture
+    def uncovered_db1b_rows(self) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         keys = {
             "route": "AAA-BBB",
             "airport_1": "AAA",
@@ -134,18 +172,22 @@ class DatasetBuilderTests(unittest.TestCase):
             [{**keys, "scheduled_flights": 10, "performed_flights": 9}]
         )
         t100 = pd.DataFrame([{**keys, "departures": 9.0}])
-        db1b = pd.DataFrame(
-            columns=[*keys, "db1b_passengers", "avg_fare"]
-        )
+        db1b = pd.DataFrame(columns=pd.Index([*keys, "db1b_passengers", "avg_fare"]))
 
-        result = merge_datasets(ontime, t100, db1b)
+        return ontime, t100, db1b
 
-        self.assertEqual(len(result), 1)
-        self.assertEqual(result.loc[0, "t100_matched"], 1)
-        self.assertEqual(result.loc[0, "db1b_matched"], 0)
-        self.assertEqual(result.loc[0, "db1b_in_coverage"], 0)
+    def test_merge_is_unique_and_distinguishes_db1b_coverage(
+        self, uncovered_db1b_rows: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]
+    ) -> None:
+        result = merge_datasets(*uncovered_db1b_rows)
 
-    def test_exit_and_return_quarters_bound_affected_indicator(self) -> None:
+        assert len(result) == 1
+        assert result.loc[0, "t100_matched"] == 1
+        assert result.loc[0, "db1b_matched"] == 0
+        assert result.loc[0, "db1b_in_coverage"] == 0
+
+    @pytest.fixture
+    def returned_route_rows(self) -> tuple[pd.DataFrame, pd.DataFrame]:
         flights = pd.DataFrame(
             {
                 "route": ["AAA-BBB"] * 4,
@@ -166,11 +208,17 @@ class DatasetBuilderTests(unittest.TestCase):
             ]
         )
 
-        result = label_affected_routes(flights, exits)
+        return flights, exits
 
-        self.assertEqual(result["affected"].tolist(), [0, 1, 1, 0])
+    def test_exit_and_return_quarters_bound_affected_indicator(
+        self, returned_route_rows: tuple[pd.DataFrame, pd.DataFrame]
+    ) -> None:
+        result = label_affected_routes(*returned_route_rows)
 
-    def test_carrier_category_mapping_includes_unclassified(self) -> None:
+        assert result["affected"].tolist() == [0, 1, 1, 0]
+
+    @pytest.fixture
+    def carrier_scores_path(self, tmp_path: Path) -> Path:
         scores = pd.DataFrame(
             [
                 {
@@ -190,20 +238,20 @@ class DatasetBuilderTests(unittest.TestCase):
                 },
             ]
         )
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "scores.csv"
-            scores.to_csv(path, index=False)
-            result = add_carrier_type(
-                pd.DataFrame({"carrier": ["F9", "OO", "AA", "ZZ"]}),
-                path,
-            ).set_index("carrier")
+        path = tmp_path / "scores.csv"
+        scores.to_csv(path, index=False)
+        return path
 
-        self.assertEqual(result.loc["F9", "carrier_type"], "lcc")
-        self.assertEqual(result.loc["OO", "carrier_type"], "hybrid")
-        self.assertEqual(result.loc["AA", "carrier_type"], "legacy")
-        self.assertEqual(result.loc["ZZ", "carrier_type"], "unclassified")
-        self.assertEqual(result.loc["ZZ", "is_carrier_type_classified"], 0)
+    def test_carrier_category_mapping_includes_unclassified(
+        self, carrier_scores_path: Path
+    ) -> None:
+        result = add_carrier_type(
+            pd.DataFrame({"carrier": ["F9", "OO", "AA", "ZZ"]}),
+            carrier_scores_path,
+        ).set_index("carrier")
 
-
-if __name__ == "__main__":
-    unittest.main()
+        assert result.loc["F9", "carrier_type"] == "lcc"
+        assert result.loc["OO", "carrier_type"] == "hybrid"
+        assert result.loc["AA", "carrier_type"] == "legacy"
+        assert result.loc["ZZ", "carrier_type"] == "unclassified"
+        assert result.loc["ZZ", "is_carrier_type_classified"] == 0

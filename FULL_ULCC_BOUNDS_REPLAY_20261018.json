@@ -1,0 +1,19 @@
+{
+  "date": "2026-10-18",
+  "reference": "planning/phase6/validation/ulcc_bounds/prepare.json",
+  "isolated_root": "/private/tmp/airline-research-full-replay-20261018",
+  "cases": {
+    "3.11.5": {
+      "candidate_exit_events": 80,
+      "panel_rows": 247535,
+      "exports_matching_sha256_and_bytes": 4,
+      "mismatches": []
+    },
+    "3.14.8": {
+      "candidate_exit_events": 80,
+      "panel_rows": 247535,
+      "exports_matching_sha256_and_bytes": 4,
+      "mismatches": []
+    }
+  }
+}

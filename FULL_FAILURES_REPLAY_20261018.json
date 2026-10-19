@@ -1,0 +1,17 @@
+{
+  "date": "2026-10-18",
+  "reference": "planning/phase6/validation/failures/reference.pkl.gz",
+  "isolated_root": "/private/tmp/airline-research-full-replay-20261018",
+  "cases": {
+    "3.11.5": {
+      "exact_exception_module_type_and_message_matches": 10,
+      "comparison": "/private/tmp/airline-research-full-replay-20261018/output/failures_311/comparison.json",
+      "mismatches": []
+    },
+    "3.14.8": {
+      "exact_exception_module_type_and_message_matches": 10,
+      "comparison": "/private/tmp/airline-research-full-replay-20261018/output/failures_314/comparison.json",
+      "mismatches": []
+    }
+  }
+}

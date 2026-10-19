@@ -1,24 +1,25 @@
 #!/usr/bin/env python3
 """Compatibility entry point for the modular quarterly ULCC-exit pipeline."""
 
-from __future__ import annotations
-
 import sys
 
 import requests
 
-# Re-export the former script API so existing notebooks keep working.
-from src.bts import (
-    SUPPORTED_SUFFIXES,
+from airline_research.bts import (
+    SUPPORTED_SUFFIXES as SUPPORTED_SUFFIXES,
+)
+from airline_research.bts import (
     read_table_chunks,
     webform_state,
 )
-from src.ulcc.analysis import *  # noqa: F401,F403
-from src.ulcc.cli import build_parser, main, parse_args
-from src.ulcc.config import *  # noqa: F401,F403
-from src.ulcc.data import *  # noqa: F401,F403
-from src.ulcc.download import *  # noqa: F401,F403
-from src.ulcc.reporting import *  # noqa: F401,F403
+from airline_research.ulcc.analysis import *  # noqa: F401,F403
+from airline_research.ulcc.cli import build_parser as build_parser
+from airline_research.ulcc.cli import main
+from airline_research.ulcc.cli import parse_args as parse_args
+from airline_research.ulcc.config import *  # noqa: F401,F403
+from airline_research.ulcc.data import *  # noqa: F401,F403
+from airline_research.ulcc.download import *  # noqa: F401,F403
+from airline_research.ulcc.reporting import *  # noqa: F401,F403
 
 
 def read_one(path, chunksize=250_000):
@@ -40,4 +41,4 @@ if __name__ == "__main__":
         requests.RequestException,
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)
-        raise SystemExit(2)
+        raise SystemExit(2) from exc

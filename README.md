@@ -10,13 +10,108 @@ Statistics (BTS) data. It contains four related pipelines:
 3. `collect_airline_business_model_data.py` and
    `score_airline_business_models.py` recreate the six-index airline
    business-model spectrum developed by Lohmann and Koo (2013).
-4. `src.dataset_builder.final_pipeline` combines quarterly On-Time, T-100,
+4. `airline_research.dataset_builder.final_pipeline` combines quarterly On-Time, T-100,
    DB1B, route-exit, and business-model data into a research-ready flight
    panel with merge diagnostics.
 
 The commands are lightweight entry points. Their implementations live under
 `src`, with separate files for data loading, analysis, downloads,
 configuration, scoring, and reporting.
+
+## Parquet-first data gathering
+
+The existing commands now look for source records under `data/parquet` first.
+If the relevant Parquet is missing, they import a legacy ZIP when one is present;
+otherwise they download the official BTS source, validate it, save it as Parquet,
+and remove the temporary download. The hand-maintained
+`data/manual/airport_cbd_distances.csv` remains separate.
+
+Parquet contains every source record and field, rather than only analytical
+summaries. Source fields retain their original text so identifiers, leading zeros
+and decimal spellings survive. The readers create typed Parquet projections on
+first use, preserving the original pandas inference and batch sizes. Later reads
+of a retained projection require no ZIP opens, CSV parsing or network access. A new
+column selection or batch size can be prepared locally from the source Parquet.
+
+Compatible calculations also reuse exact per-source summaries for monthly
+marketing service, combined-panel inputs, ULCC operations/fares, spectrum
+fares/punctuality, and airport evidence. These retain the original chunk
+boundaries, types, order, and arithmetic. Different consumers keep their own
+definitions; the two On-Time collections remain separate. Source revisions,
+relevant settings, implementation changes, and dependency versions invalidate
+summaries. Each run still discovers its inputs, applies final thresholds and
+coverage rules, performs downstream analysis, and writes its usual exports.
+Custom inputs and summaries that cannot round-trip exactly use the original
+computation.
+
+The existing `data/raw/...` arguments remain logical source locations and period
+identifiers; their ZIP files need not exist. They map to versioned Parquet files
+and manifests under `data/parquet/data/...`. Each manifest records source hashes,
+member names, columns, record counts and validation. Data caches remain local and
+are excluded from Git by the existing `data/` ignore rule.
+
+To gather all currently registered periods explicitly, or just one source:
+
+```bash
+uv run python gather_data.py
+uv run python gather_data.py data/raw/db1b/DB1BMarket_2021Q1.zip
+```
+
+The installed package exposes the same command as
+`python -m airline_research.gathering.cli`; `gather_data.py` remains the
+checkout entry point.
+
+Ordinary analysis commands gather automatically when necessary. `gather_data.py
+--force` explicitly refreshes the selected sources from BTS. Failed downloads or
+conversions leave the last published generation intact. Gathering checks for a
+5 GiB free-space reserve. Original CSV/ZIP inputs outside the managed repository
+source locations remain supported.
+
+Reader views and analytical summaries share a **256 MiB persistent budget**, including their manifests,
+across all source generations. Compact summaries have retention priority, with
+LRU eviction within each class. Active iterators pin their views. A view that cannot fit
+is read from temporary storage and removed when its iterator closes; calculations
+and batch boundaries are preserved. Full source generations have no expiry and
+are never removed by reader-cache controls.
+New typed projections used only while producing a summary are served from
+temporary storage; existing typed hits remain available.
+This leaves persistent capacity for summaries and for typed inputs needed by
+consumers without summaries. Active-reader locks still protect every open view.
+Summaries that cannot fit are calculated without persistent reuse. The storage
+report lists summary bytes as a subset of reader-view bytes; the same maintenance
+commands clear both kinds of rebuildable data.
+
+Storage controls are optional; existing analysis commands need no new flags:
+
+```bash
+uv run python gather_data.py --storage-report --verify
+uv run python gather_data.py --maintain
+uv run python gather_data.py --maintain --view-budget-mib 256 --apply
+uv run python gather_data.py --maintain --clear-views --apply
+uv run python gather_data.py data/raw/db1b/DB1BMarket_2021Q1.zip --recover generation_<id>
+```
+
+`--maintain` defaults to a dry run. Applying it also removes abandoned build and
+download staging after active readers/builders finish. Budget changes persist;
+zero disables persistent reader views. Maintenance never prunes source
+generations, manual data, exports, or benchmark references. Close partially
+consumed chunk iterators to release their pins and temporary files.
+
+`--storage-report --verify` checks source hashes offline and lists retained
+generation names. Recovery validates every source file before atomically
+selecting the specified compatible generation; selecting an older revision is
+explicit. A supplied local ZIP must agree with the selected recovery revision.
+Failed recovery leaves the pointer intact. Incomplete source generations are
+retained for inspection and never silently substituted for the selected revision.
+
+Reports separate source records, reader views, metadata, temporary files,
+benchmarks, exports, and manual inputs. Builds are serialized for disk preflight,
+reserve space for expanded data, and record temporary peaks in operational
+metadata. Downloads check free space before writing each chunk. Warm compatible
+readers remain concurrent. Dependency or reader-code changes create fresh view
+keys while preserving original source records.
+The storage and exact-reuse guarantees are detailed in
+[GATHERING_STORAGE_INVARIANTS.md](GATHERING_STORAGE_INVARIANTS.md).
 
 ## Airline business-model spectrum
 
@@ -28,6 +123,8 @@ one is the full-service-network-carrier (FSNC) end.
 The scorer uses the paper's legacy Excel `PERCENTRANK` method across all
 carrier-year observations for each measure. Measures where a larger value is
 LCC-like (for example, fleet uniformity and aircraft utilization) are reversed.
+For an observed value, the legacy function uses the first matching position in
+the sorted sample divided by `n - 1`; ties therefore affect the score.
 Measures are averaged within each index, and the six indices receive equal
 weight in the overall score.
 
@@ -37,13 +134,13 @@ research design instead calls for brand-level attribution.
 
 ### Collect the missing public inputs
 
-The repository already contains T-100, DB1B, and limited marketing-carrier
-files. The limited on-time files do not contain the delay fields required for
+The source inventory includes T-100, DB1B, marketing-carrier and business-model
+files. The limited marketing files do not contain the delay fields required for
 the convenience index. To download complete on-time files plus the Form 41
 financial, employee, and fleet schedules for 2021-2025:
 
 ```bash
-python3 collect_airline_business_model_data.py \
+uv run python collect_airline_business_model_data.py \
   --start-year 2021 \
   --end-year 2025 \
   --datasets on_time p12 p6 p10 b43
@@ -51,12 +148,12 @@ python3 collect_airline_business_model_data.py \
 
 Add `t100` or `db1b` to `--datasets` when those inputs are missing. DB1B files
 are very large; download only the years needed for the scoring window.
-Existing ZIPs are reused only when their required columns pass validation.
+Existing Parquet is reused; missing sources are downloaded and converted.
 
 ### Build and score the carrier panel
 
 ```bash
-python3 score_airline_business_models.py \
+uv run python score_airline_business_models.py \
   --start-year 2021 \
   --end-year 2025 \
   --carriers AA AS B6 DL F9 G4 HA NK OO UA WN
@@ -87,14 +184,31 @@ important comparability notes.
 
 ## Setup
 
-Python 3.10 or newer is recommended.
+The locked baseline uses Python 3.11.5. Install it with `uv`, then sync the
+project from the lockfile:
 
 ```bash
-python3 -m pip install -r requirements.txt
+uv python install 3.11.5
+uv sync --locked --python 3.11.5 --all-groups
 ```
 
-Run commands from the project directory. By default, raw files are stored under
-`data/raw` and generated results are written under `output`.
+Run the commands below from the project directory. `uv run python` uses the
+project environment. `pyproject.toml` and `uv.lock` are the dependency source of
+truth; `requirements.txt` is a generated compatibility export. Source Parquet and
+typed reader caches are stored under `data/parquet`; generated results are written
+under `output`.
+
+The GitHub Actions workflow is configured to run these checks. The public
+interface check uses snapshots under `tests/contracts` and does not need the
+archived `planning/` directory:
+
+```bash
+uv run ruff check
+uv run ruff format --check
+uv run ty check
+uv run pytest
+uv run python verify_migration_interfaces.py
+```
 
 ## Research-ready quarterly flight panel
 
@@ -103,14 +217,32 @@ route-quarter-carrier observation universe and merges in T-100 operating
 outcomes, DB1B nonstop fares, monthly route-exit events, and airline
 business-model categories.
 
+The attribution, fare, source-coverage, and schema rules are recorded in
+[the dataset-builder methodology](DATASET_BUILDER_METHODOLOGY.md).
+
 Run the complete local build from the project directory:
 
 ```bash
-python3 -u -m src.dataset_builder.final_pipeline
+uv run python -u -m airline_research.dataset_builder.final_pipeline
 ```
 
-The build uses existing local files and does not download data by default. It
-expects complete monthly Marketing Carrier On-Time files for 2021-2025, annual
+For an installed package, no-argument module commands use the current working
+directory as the project root. To use data elsewhere, provide explicit paths:
+
+```bash
+uv run python -m airline_research.dataset_builder.final_pipeline \
+  --raw-data-dir /research/data/raw \
+  --score-path /research/output/business_model_spectrum/spectrum_summary.csv \
+  --output-path /research/output/initial_flights.xlsx \
+  --diagnostics-dir /research/output/dataset_builder
+```
+
+The separate `flights_pipeline` and `identify_exits` module commands also
+accept `--raw-data-dir` and `--output-path`; exit matching additionally accepts
+`--input-path`. Run any of these modules with `--help` to inspect its options.
+
+The build reuses local Parquet and downloads a source if its cache is missing. It
+uses complete monthly Marketing Carrier On-Time records for 2021-2025, annual
 T-100 files for 2021-2025, DB1B Market files through 2025 Q2, and the business
 model output at `output/business_model_spectrum/spectrum_summary.csv`.
 
@@ -166,7 +298,7 @@ map to `lcc`, complete FSNC-side scores map to `legacy`, partial scores map to
 Run the dataset-builder regression tests with:
 
 ```bash
-python3 -m unittest discover -s tests -v
+uv run pytest
 ```
 
 ## Quarterly ULCC exit panel
@@ -193,14 +325,15 @@ command-line options.
 ### Download data and build the panel
 
 ```bash
-python3 expand_ulcc_dataset.py \
+uv run python expand_ulcc_dataset.py \
   --download \
   --start-quarter 2021Q1 \
   --end-quarter 2025Q2
 ```
 
-Valid existing ZIP archives are reused, so interrupted downloads can be resumed.
-DB1B files are large and may require substantial disk space.
+Valid local Parquet is reused. Missing sources are downloaded and published only
+after validation. DB1B source records require substantially more space than
+route-level summaries.
 
 Quarterly DB1B data ends at 2025Q2. Later T-100 quarters can be included, but
 those observations will not have DB1B fare outcomes.
@@ -208,7 +341,7 @@ those observations will not have DB1B fare outcomes.
 ### Build from existing files
 
 ```bash
-python3 expand_ulcc_dataset.py \
+uv run python expand_ulcc_dataset.py \
   --start-quarter 2021Q1 \
   --end-quarter 2025Q2
 ```
@@ -223,10 +356,10 @@ data/raw/db1b
 To use a broader ULCC definition that includes Sun Country:
 
 ```bash
-python3 expand_ulcc_dataset.py --ulcc F9 NK G4 SY
+uv run python expand_ulcc_dataset.py --ulcc F9 NK G4 SY
 ```
 
-Use `python3 expand_ulcc_dataset.py --help` to see all threshold and path
+Use `uv run python expand_ulcc_dataset.py --help` to see all threshold and path
 options.
 
 ### Quarterly outputs
@@ -249,7 +382,7 @@ the same pre-exit activity thresholds, retained the ULCC and another carrier,
 and remained untreated throughout the comparison window:
 
 ```bash
-python3 match_ulcc_controls.py \
+uv run python match_ulcc_controls.py \
   --controls-per-treated 1 \
   --pre-event-quarters 4 \
   --post-event-quarters 4
@@ -263,6 +396,12 @@ control markets must have a panel observation in every quarter. Matching uses
 only pre-exit operations, fares, distance, competition, and trends. For
 airfare, the match distance also prioritizes the complete four-quarter
 pre-exit fare path: its log-fare level and each quarter-to-quarter change.
+Traffic is the strongest observed separator between exiting and continuing
+ULCC markets in this sample. The distance weights emphasize market scale,
+while retaining fares, competition, distance, and trends. Comparable pre-exit
+fare paths are especially important to the event study, so the log-fare level
+and each adjacent-quarter change receive the largest weights. The weights
+affect selection only; every feature appears in the balance output.
 The primary match does not reuse a control market across events. Independent
 and multi-control sensitivity matches may reuse controls. The command writes
 the following files under `output/expanded_dataset/control_matching`:
@@ -301,12 +440,20 @@ specification.
 
 The robustness runner requires an explicit list of checks, so it never launches
 the spillover build or multiple regressions merely by being invoked. Install the
-analysis dependencies once with `python3 -m pip install -r requirements.txt`.
+analysis dependencies with `uv sync --locked --python 3.11.5 --all-groups`.
+
+The event study collapses each stack-quarter to the treated outcome minus the
+weighted matched-control outcome. This is algebraically equivalent to the
+individual-level stack-by-market and stack-by-quarter fixed-effects model while
+avoiding rank deficiency from disconnected stacks. A cell enters only when the
+treated outcome and every matched-control outcome are present; a singleton
+cannot identify the effect. Dynamic effects use a pretreatment reference
+quarter, and the parallel-trends check jointly tests the included leads.
 
 Run the direct-outcome event study and its joint parallel-trends test:
 
 ```bash
-python3 run_ulcc_robustness_checks.py \
+uv run python run_ulcc_robustness_checks.py \
   --checks event-study parallel-trends \
   --outcomes log_average_fare
 ```
@@ -315,16 +462,21 @@ Run the event-quarter exclusion comparison without rebuilding the spillover
 panel:
 
 ```bash
-python3 run_ulcc_robustness_checks.py \
+uv run python run_ulcc_robustness_checks.py \
   --checks drop-event \
   --outcomes log_average_fare log1p_t100_passengers
 ```
+
+That comparison reports the average post-exit effect both with and without
+event quarter zero. Specification-stability checks use complete matched cells
+and strictly pretreatment covariates, then report an ordered ladder of models
+and cross-specification evidence without declaring an estimate robust.
 
 Test whether the airfare estimate is stable across progressively richer
 matched-panel regression specifications:
 
 ```bash
-python3 run_ulcc_robustness_checks.py \
+uv run python run_ulcc_robustness_checks.py \
   --checks specification-stability \
   --outcomes log_average_fare
 ```
@@ -337,8 +489,12 @@ Run the more expensive demand-substitution check separately. It aggregates all
 other routes sharing either endpoint with each treated and matched-control
 route, excluding the anchor route itself:
 
+A positive post-exit passenger or departure effect among neighboring routes is
+consistent with demand substitution. The spillover result is a diagnostic,
+not a separate source of causal identification.
+
 ```bash
-python3 run_ulcc_robustness_checks.py \
+uv run python run_ulcc_robustness_checks.py \
   --checks spillover \
   --spillover-outcomes \
     log1p_spillover_t100_passengers \
@@ -359,11 +515,15 @@ Create an airport dimension for every origin and destination found in the T-100
 and DB1B inputs:
 
 ```bash
-python3 build_airport_locations.py
+uv run python build_airport_locations.py
 ```
 
-The command downloads and caches the official BTS Master Coordinate table at
-`data/reference/bts_master_coordinate.zip`, then writes:
+The installed package also runs this command through
+`uv run python -m airline_research.airports.cli` with the same options.
+
+The command reuses the official BTS Master Coordinate Parquet, downloading it if
+missing. Its logical source path is `data/reference/bts_master_coordinate.zip`.
+It then writes:
 
 - `output/airport_locations.csv` — one row per stable BTS AirportID, including
   latitude/longitude, airport and city-market names and IDs, state/country, UTC
@@ -388,16 +548,16 @@ mistaking a change in regional operating partner for a branded airline exit.
 
 ### Marketing-carrier analysis
 
-Download missing BTS Marketing Carrier On-Time archives and create the reports:
+Gather missing BTS Marketing Carrier On-Time data and create the reports:
 
 ```bash
-python3 identify_airline_route_exits.py --download-marketing-data
+uv run python identify_airline_route_exits.py --download-marketing-data
 ```
 
-Later runs can reuse the downloaded archives:
+Later runs reuse local Parquet:
 
 ```bash
-python3 identify_airline_route_exits.py
+uv run python identify_airline_route_exits.py
 ```
 
 By default, an event must have:
@@ -410,7 +570,7 @@ The presence of another airline on the route is reported but is not required.
 To require a competing airline in the exit-start month, run:
 
 ```bash
-python3 identify_airline_route_exits.py \
+uv run python identify_airline_route_exits.py \
   --require-competing-airline-at-exit
 ```
 
@@ -419,10 +579,10 @@ python3 identify_airline_route_exits.py \
 To define exits using the physical operating carrier in T-100 data:
 
 ```bash
-python3 identify_airline_route_exits.py --carrier-level operator
+uv run python identify_airline_route_exits.py --carrier-level operator
 ```
 
-Use `python3 identify_airline_route_exits.py --help` for the complete set of
+Use `uv run python identify_airline_route_exits.py --help` for the complete set of
 date, service-class, direction, threshold, and output options.
 
 ### Monthly outputs
@@ -462,34 +622,26 @@ archives that clearly fall outside the requested date range are skipped.
 ├── collect_airline_business_model_data.py
 ├── score_airline_business_models.py
 ├── BUSINESS_MODEL_SPECTRUM.md
-├── requirements.txt
+├── pyproject.toml
+├── uv.lock
+├── src.py
 └── src/
-    ├── business_model/
-    │   ├── cli.py
-    │   ├── config.py
-    │   ├── data.py
-    │   ├── download.py
-    │   └── scoring.py
-    ├── bts.py
-    ├── ulcc/
-    │   ├── analysis.py
-    │   ├── cli.py
-    │   ├── config.py
-    │   ├── data.py
-    │   ├── download.py
-    │   └── reporting.py
-    └── route_exits/
-        ├── analysis.py
-        ├── cli.py
-        ├── config.py
-        ├── data.py
-        ├── download.py
-        └── reporting.py
+    ├── airline_research/
+    │   ├── airports/
+    │   ├── business_model/
+    │   ├── dataset_builder/
+    │   ├── gathering/
+    │   ├── route_exits/
+    │   ├── shared_io/
+    │   └── ulcc/
+    └── src/
+        └── __init__.py
 ```
 
 The top-level scripts remain available for existing commands and notebooks.
-Reusable functions can also be imported directly from `airline_research.ulcc`
-or `airline_research.route_exits`.
+Reusable functions can be imported from `airline_research.ulcc` or
+`airline_research.route_exits`. Existing `src.*` imports and module commands
+resolve through the compatibility package.
 
 ## Research guidance
 

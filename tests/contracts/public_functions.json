@@ -1,0 +1,932 @@
+[
+  {
+    "arguments": "value: object",
+    "name": "normalize_column_name",
+    "path": "build_airport_locations.py",
+    "return_annotation": "str"
+  },
+  {
+    "arguments": "destination: Path, *, refresh: bool=False",
+    "name": "download_master_coordinate",
+    "path": "build_airport_locations.py",
+    "return_annotation": "str"
+  },
+  {
+    "arguments": "inputs: Sequence[Path]",
+    "name": "discover_files",
+    "path": "build_airport_locations.py",
+    "return_annotation": "list[Path]"
+  },
+  {
+    "arguments": "path: Path, *, chunksize: int",
+    "name": "read_input_chunks",
+    "path": "build_airport_locations.py",
+    "return_annotation": "Iterable[pd.DataFrame]"
+  },
+  {
+    "arguments": "files: Sequence[Path], *, chunksize: int",
+    "name": "collect_observed_airports",
+    "path": "build_airport_locations.py",
+    "return_annotation": "tuple[pd.DataFrame, int]"
+  },
+  {
+    "arguments": "path: Path",
+    "name": "load_master_coordinate",
+    "path": "build_airport_locations.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "observed: pd.DataFrame, master: pd.DataFrame, *, retrieved_at: str",
+    "name": "build_airport_dimension",
+    "path": "build_airport_locations.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "",
+    "name": "build_parser",
+    "path": "build_airport_locations.py",
+    "return_annotation": "argparse.ArgumentParser"
+  },
+  {
+    "arguments": "argv: list[str] | None=None",
+    "name": "main",
+    "path": "build_airport_locations.py",
+    "return_annotation": "int"
+  },
+  {
+    "arguments": "path, chunksize=250000",
+    "name": "read_one",
+    "path": "expand_ulcc_dataset.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "page: str",
+    "name": "hidden_fields",
+    "path": "expand_ulcc_dataset.py",
+    "return_annotation": "dict[str, str]"
+  },
+  {
+    "arguments": "argv=None",
+    "name": "main",
+    "path": "gather_data.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "page: str",
+    "name": "hidden_fields",
+    "path": "identify_airline_route_exits.py",
+    "return_annotation": "dict[str, str]"
+  },
+  {
+    "arguments": "column: object",
+    "name": "normalize_column_name",
+    "path": "src/bts.py",
+    "return_annotation": "str"
+  },
+  {
+    "arguments": "frame: pd.DataFrame",
+    "name": "normalize_columns",
+    "path": "src/bts.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "values: pd.Series",
+    "name": "clean_code",
+    "path": "src/bts.py",
+    "return_annotation": "pd.Series"
+  },
+  {
+    "arguments": "origin: pd.Series, destination: pd.Series, *, directional: bool=False",
+    "name": "canonical_airport_pair",
+    "path": "src/bts.py",
+    "return_annotation": "tuple[pd.Series, pd.Series, pd.Series]"
+  },
+  {
+    "arguments": "inputs: Sequence[str | Path], *, label: str='input'",
+    "name": "discover_files",
+    "path": "src/bts.py",
+    "return_annotation": "list[Path]"
+  },
+  {
+    "arguments": "path: Path, *, wanted_columns: set[str] | None=None, chunksize: int=DEFAULT_CHUNK_SIZE",
+    "name": "read_table_chunks",
+    "path": "src/bts.py",
+    "return_annotation": "Iterable[pd.DataFrame]"
+  },
+  {
+    "arguments": "path: Path",
+    "name": "valid_zip",
+    "path": "src/bts.py",
+    "return_annotation": "bool"
+  },
+  {
+    "arguments": "page: str, *, form_name: str='BTS form'",
+    "name": "webform_state",
+    "path": "src/bts.py",
+    "return_annotation": "dict[str, str]"
+  },
+  {
+    "arguments": "response: requests.Response, destination: Path",
+    "name": "stream_response_to_zip",
+    "path": "src/bts.py",
+    "return_annotation": "None"
+  },
+  {
+    "arguments": "args: argparse.Namespace",
+    "name": "run",
+    "path": "src/business_model/cli.py",
+    "return_annotation": "dict[str, object]"
+  },
+  {
+    "arguments": "",
+    "name": "build_parser",
+    "path": "src/business_model/cli.py",
+    "return_annotation": "argparse.ArgumentParser"
+  },
+  {
+    "arguments": "argv: Sequence[str] | None=None",
+    "name": "main",
+    "path": "src/business_model/cli.py",
+    "return_annotation": "int"
+  },
+  {
+    "arguments": "inputs: Sequence[str | Path] | None, *, label: str",
+    "name": "existing_files",
+    "path": "src/business_model/data.py",
+    "return_annotation": "list[Path]"
+  },
+  {
+    "arguments": "inputs: Sequence[str | Path], *, start_year: int | None, end_year: int | None, carriers: set[str] | None, min_departures: float",
+    "name": "load_t100",
+    "path": "src/business_model/data.py",
+    "return_annotation": "tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]"
+  },
+  {
+    "arguments": "inputs: Sequence[str | Path] | None, *, start_year: int | None, end_year: int | None, carriers: set[str] | None",
+    "name": "load_p12",
+    "path": "src/business_model/data.py",
+    "return_annotation": "tuple[pd.DataFrame, int]"
+  },
+  {
+    "arguments": "inputs: Sequence[str | Path] | None, *, start_year: int | None, end_year: int | None, carriers: set[str] | None",
+    "name": "load_p6",
+    "path": "src/business_model/data.py",
+    "return_annotation": "tuple[pd.DataFrame, int]"
+  },
+  {
+    "arguments": "inputs: Sequence[str | Path] | None, *, start_year: int | None, end_year: int | None, carriers: set[str] | None",
+    "name": "load_p10",
+    "path": "src/business_model/data.py",
+    "return_annotation": "tuple[pd.DataFrame, int]"
+  },
+  {
+    "arguments": "inputs: Sequence[str | Path] | None, *, start_year: int | None, end_year: int | None, carriers: set[str] | None",
+    "name": "load_b43",
+    "path": "src/business_model/data.py",
+    "return_annotation": "tuple[pd.DataFrame, int]"
+  },
+  {
+    "arguments": "inputs: Sequence[str | Path] | None, *, start_year: int | None, end_year: int | None, carriers: set[str] | None, min_quarters: int",
+    "name": "load_db1b",
+    "path": "src/business_model/data.py",
+    "return_annotation": "tuple[pd.DataFrame, int]"
+  },
+  {
+    "arguments": "inputs: Sequence[str | Path] | None, *, start_year: int | None, end_year: int | None, carriers: set[str] | None, min_months: int, carrier_basis: str='operating'",
+    "name": "load_ontime",
+    "path": "src/business_model/data.py",
+    "return_annotation": "tuple[pd.DataFrame, int]"
+  },
+  {
+    "arguments": "path: str | Path | None, top_airports: pd.DataFrame",
+    "name": "load_cbd_distances",
+    "path": "src/business_model/data.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "top_airports: pd.DataFrame",
+    "name": "cbd_template",
+    "path": "src/business_model/data.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "*, t100_inputs: Sequence[str | Path], db1b_inputs: Sequence[str | Path] | None=None, ontime_inputs: Sequence[str | Path] | None=None, p12_inputs: Sequence[str | Path] | None=None, p6_inputs: Sequence[str | Path] | None=None, p10_inputs: Sequence[str | Path] | None=None, b43_inputs: Sequence[str | Path] | None=None, cbd_path: str | Path | None=None, start_year: int | None=None, end_year: int | None=None, carriers: set[str] | None=None, min_departures: float=1000, min_db1b_quarters: int=4, min_ontime_months: int=12, ontime_carrier_basis: str='operating'",
+    "name": "build_raw_metrics",
+    "path": "src/business_model/data.py",
+    "return_annotation": "tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]"
+  },
+  {
+    "arguments": "path: Path, spec: DownloadSpec",
+    "name": "archive_has_required_columns",
+    "path": "src/business_model/download.py",
+    "return_annotation": "bool"
+  },
+  {
+    "arguments": "session: requests.Session, spec: DownloadSpec, destination: Path, *, year: int, month: int | None=None, force: bool=False",
+    "name": "download_form_archive",
+    "path": "src/business_model/download.py",
+    "return_annotation": "str"
+  },
+  {
+    "arguments": "session: requests.Session, destination: Path, *, year: int, quarter: int, force: bool=False",
+    "name": "download_db1b_quarter",
+    "path": "src/business_model/download.py",
+    "return_annotation": "str"
+  },
+  {
+    "arguments": "*, root: Path, start_year: int, end_year: int, datasets: Iterable[str], force: bool=False",
+    "name": "collect",
+    "path": "src/business_model/download.py",
+    "return_annotation": "dict[str, int]"
+  },
+  {
+    "arguments": "",
+    "name": "build_parser",
+    "path": "src/business_model/download.py",
+    "return_annotation": "argparse.ArgumentParser"
+  },
+  {
+    "arguments": "argv: Sequence[str] | None=None",
+    "name": "main",
+    "path": "src/business_model/download.py",
+    "return_annotation": "int"
+  },
+  {
+    "arguments": "values: pd.Series, *, higher_is_fsnc: bool, decimals: int | None=3",
+    "name": "excel_percentrank",
+    "path": "src/business_model/scoring.py",
+    "return_annotation": "pd.Series"
+  },
+  {
+    "arguments": "raw_metrics: pd.DataFrame, *, decimals: int | None=3, strict: bool=False",
+    "name": "score_business_models",
+    "path": "src/business_model/scoring.py",
+    "return_annotation": "ScoreResults"
+  },
+  {
+    "arguments": "flights: pd.DataFrame, score_path: str | Path=DEFAULT_SCORE_PATH",
+    "name": "add_carrier_type",
+    "path": "src/dataset_builder/assign_carrier_category.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "flights: pd.DataFrame, diagnostics_dir: str | Path=DEFAULT_DIAGNOSTICS_DIR",
+    "name": "write_diagnostics",
+    "path": "src/dataset_builder/final_pipeline.py",
+    "return_annotation": "dict[str, object]"
+  },
+  {
+    "arguments": "output_path: str | Path=DEFAULT_OUTPUT_PATH, diagnostics_dir: str | Path=DEFAULT_DIAGNOSTICS_DIR",
+    "name": "final_pipeline",
+    "path": "src/dataset_builder/final_pipeline.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "raw_data_dir: str | Path=DEFAULT_RAW_DATA_DIR",
+    "name": "flight_pipeline",
+    "path": "src/dataset_builder/flights_pipeline.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "ontime_df: pd.DataFrame, t100_df: pd.DataFrame, db1b_df: pd.DataFrame",
+    "name": "merge_datasets",
+    "path": "src/dataset_builder/flights_pipeline.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "raw_data_dir: str | Path=DEFAULT_RAW_DATA_DIR",
+    "name": "load_t100",
+    "path": "src/dataset_builder/flights_pipeline.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "df: pd.DataFrame",
+    "name": "clean_t100",
+    "path": "src/dataset_builder/flights_pipeline.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "t100_df: pd.DataFrame, carrier_crosswalk: pd.DataFrame",
+    "name": "attribute_t100_to_marketing",
+    "path": "src/dataset_builder/flights_pipeline.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "raw_data_dir: str | Path=DEFAULT_RAW_DATA_DIR",
+    "name": "load_db1b",
+    "path": "src/dataset_builder/flights_pipeline.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "df: pd.DataFrame",
+    "name": "clean_db1b",
+    "path": "src/dataset_builder/flights_pipeline.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "raw_data_dir: str | Path=DEFAULT_RAW_DATA_DIR, *, return_crosswalk: bool=False",
+    "name": "load_ontime",
+    "path": "src/dataset_builder/flights_pipeline.py",
+    "return_annotation": "pd.DataFrame | tuple[pd.DataFrame, pd.DataFrame]"
+  },
+  {
+    "arguments": "zip_path: str | Path",
+    "name": "load_ontime_file",
+    "path": "src/dataset_builder/flights_pipeline.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "df: pd.DataFrame",
+    "name": "clean_ontime_detail",
+    "path": "src/dataset_builder/flights_pipeline.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "detail_df: pd.DataFrame",
+    "name": "aggregate_ontime_marketing",
+    "path": "src/dataset_builder/flights_pipeline.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "detail_df: pd.DataFrame",
+    "name": "build_carrier_crosswalk",
+    "path": "src/dataset_builder/flights_pipeline.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "df: pd.DataFrame",
+    "name": "clean_ontime",
+    "path": "src/dataset_builder/flights_pipeline.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "zip_path: str | Path, usecols: list[str] | None=None",
+    "name": "unzip_to_df",
+    "path": "src/dataset_builder/flights_pipeline.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "flights: pd.DataFrame, exits: pd.DataFrame | None=None",
+    "name": "match_flights_exit",
+    "path": "src/dataset_builder/identify_exits.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "flights: pd.DataFrame, exits: pd.DataFrame",
+    "name": "label_affected_routes",
+    "path": "src/dataset_builder/identify_exits.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "df: pd.DataFrame, year_month_col: str",
+    "name": "year_month_to_year_quarter",
+    "path": "src/dataset_builder/identify_exits.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "*, download: bool=False",
+    "name": "exits_pipeline",
+    "path": "src/dataset_builder/identify_exits.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "path",
+    "name": "sha256",
+    "path": "src/gathering/cache.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "destination, additional",
+    "name": "guard_download",
+    "path": "src/gathering/cache.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "path",
+    "name": "managed",
+    "path": "src/gathering/cache.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "directory",
+    "name": "registered",
+    "path": "src/gathering/cache.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "path",
+    "name": "bundle",
+    "path": "src/gathering/cache.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "path",
+    "name": "cached",
+    "path": "src/gathering/cache.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "source, logical_path=None",
+    "name": "convert",
+    "path": "src/gathering/cache.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "path, *, force=False, fetch=None",
+    "name": "ensure",
+    "path": "src/gathering/cache.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "path, *, wanted_columns=None, chunksize=250000, first_csv=False, exact_columns=None",
+    "name": "read_chunks",
+    "path": "src/gathering/cache.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "path, *, first_csv=False",
+    "name": "columns",
+    "path": "src/gathering/cache.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "path",
+    "name": "source_mtime",
+    "path": "src/gathering/cache.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "path",
+    "name": "files_under",
+    "path": "src/gathering/storage.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "path",
+    "name": "tree_bytes",
+    "path": "src/gathering/storage.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "",
+    "name": "view_budget",
+    "path": "src/gathering/storage.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "target, *, dry_run=False, removed=None, preserve_summaries=False",
+    "name": "trim_views",
+    "path": "src/gathering/storage.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "kind, peak_bytes, reservation_bytes",
+    "name": "record_operation",
+    "path": "src/gathering/storage.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "*, budget=None, clear_views=False, dry_run=True",
+    "name": "maintain",
+    "path": "src/gathering/storage.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "path, generation",
+    "name": "recover",
+    "path": "src/gathering/storage.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "*, verify=False",
+    "name": "report",
+    "path": "src/gathering/storage.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "actual, expected",
+    "name": "assert_exact",
+    "path": "src/gathering/summaries.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "path, name, parameters, build",
+    "name": "prepared",
+    "path": "src/gathering/summaries.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "monthly: pd.DataFrame, *, min_absence_months: int, min_active_months_before_exit: int, min_performed_flights_before_exit: float=0, require_competing_airline_at_exit: bool=False, operator_detail: pd.DataFrame | None=None",
+    "name": "identify_exit_episodes",
+    "path": "src/route_exits/analysis.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "",
+    "name": "build_parser",
+    "path": "src/route_exits/cli.py",
+    "return_annotation": "argparse.ArgumentParser"
+  },
+  {
+    "arguments": "argv: list[str] | None=None",
+    "name": "parse_args",
+    "path": "src/route_exits/cli.py",
+    "return_annotation": "argparse.Namespace"
+  },
+  {
+    "arguments": "argv: list[str] | None=None",
+    "name": "run_analysis",
+    "path": "src/route_exits/cli.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "argv: list[str] | None=None",
+    "name": "main",
+    "path": "src/route_exits/cli.py",
+    "return_annotation": "int"
+  },
+  {
+    "arguments": "inputs: list[str | Path], *, label: str, start: pd.Period | None, end: pd.Period | None",
+    "name": "files_for_month_range",
+    "path": "src/route_exits/data.py",
+    "return_annotation": "list[Path]"
+  },
+  {
+    "arguments": "all_columns: Iterable[object]",
+    "name": "selected_columns",
+    "path": "src/route_exits/data.py",
+    "return_annotation": "list[str]"
+  },
+  {
+    "arguments": "stream_or_path: str | Path | BinaryIO, *, chunksize: int=250000",
+    "name": "read_csv_chunks",
+    "path": "src/route_exits/data.py",
+    "return_annotation": "Iterable[pd.DataFrame]"
+  },
+  {
+    "arguments": "path: Path",
+    "name": "read_file",
+    "path": "src/route_exits/data.py",
+    "return_annotation": "Iterable[pd.DataFrame]"
+  },
+  {
+    "arguments": "path: Path",
+    "name": "read_marketing_file",
+    "path": "src/route_exits/data.py",
+    "return_annotation": "Iterable[pd.DataFrame]"
+  },
+  {
+    "arguments": "frame: pd.DataFrame, *, directional: bool, service_classes: set[str] | None, start_month: pd.Period | None, end_month: pd.Period | None",
+    "name": "standardize_chunk",
+    "path": "src/route_exits/data.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "values: pd.Series",
+    "name": "first_nonempty",
+    "path": "src/route_exits/data.py",
+    "return_annotation": null
+  },
+  {
+    "arguments": "args: argparse.Namespace",
+    "name": "load_monthly_routes",
+    "path": "src/route_exits/data.py",
+    "return_annotation": "tuple[pd.DataFrame, int]"
+  },
+  {
+    "arguments": "args: argparse.Namespace",
+    "name": "load_marketing_monthly_routes",
+    "path": "src/route_exits/data.py",
+    "return_annotation": "tuple[pd.DataFrame, pd.DataFrame, int]"
+  },
+  {
+    "arguments": "session: requests.Session, directory: Path, year: int, month: int",
+    "name": "download_marketing_month",
+    "path": "src/route_exits/download.py",
+    "return_annotation": "None"
+  },
+  {
+    "arguments": "args: argparse.Namespace",
+    "name": "ensure_marketing_data",
+    "path": "src/route_exits/download.py",
+    "return_annotation": "None"
+  },
+  {
+    "arguments": "value",
+    "name": "format_number",
+    "path": "src/route_exits/reporting.py",
+    "return_annotation": "str"
+  },
+  {
+    "arguments": "events: pd.DataFrame, output: Path, *, args: argparse.Namespace, rows_read: int",
+    "name": "write_text_report",
+    "path": "src/route_exits/reporting.py",
+    "return_annotation": "None"
+  },
+  {
+    "arguments": "events: pd.DataFrame",
+    "name": "build_summary_tables",
+    "path": "src/route_exits/reporting.py",
+    "return_annotation": "tuple[pd.DataFrame, pd.DataFrame]"
+  },
+  {
+    "arguments": "events: pd.DataFrame",
+    "name": "build_event_table",
+    "path": "src/route_exits/reporting.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "events: pd.DataFrame, output: Path",
+    "name": "write_excel_tables",
+    "path": "src/route_exits/reporting.py",
+    "return_annotation": "None"
+  },
+  {
+    "arguments": "carrier_market: pd.DataFrame, ulcc_codes: set[str]",
+    "name": "complete_ulcc_grid",
+    "path": "src/ulcc/analysis.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "carrier_market: pd.DataFrame, ulcc_codes: set[str], rules: ExitRules",
+    "name": "identify_exits",
+    "path": "src/ulcc/analysis.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "carrier_market: pd.DataFrame",
+    "name": "aggregate_market_operations",
+    "path": "src/ulcc/analysis.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "operations: pd.DataFrame, fares: pd.DataFrame, events: pd.DataFrame",
+    "name": "build_analysis_panel",
+    "path": "src/ulcc/analysis.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "",
+    "name": "build_parser",
+    "path": "src/ulcc/cli.py",
+    "return_annotation": "argparse.ArgumentParser"
+  },
+  {
+    "arguments": "argv: list[str] | None=None",
+    "name": "parse_args",
+    "path": "src/ulcc/cli.py",
+    "return_annotation": "argparse.Namespace"
+  },
+  {
+    "arguments": "argv: list[str] | None=None",
+    "name": "main",
+    "path": "src/ulcc/cli.py",
+    "return_annotation": "int"
+  },
+  {
+    "arguments": "carrier_market: pd.DataFrame, events: pd.DataFrame",
+    "name": "add_event_window_lengths",
+    "path": "src/ulcc/control_matching.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "carrier_market: pd.DataFrame, panel: pd.DataFrame, events: pd.DataFrame, rules: ExitRules, settings: MatchSettings=MatchSettings()",
+    "name": "select_risk_set_controls",
+    "path": "src/ulcc/control_matching.py",
+    "return_annotation": "tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]"
+  },
+  {
+    "arguments": "panel: pd.DataFrame, pairs: pd.DataFrame, settings: MatchSettings | None=None",
+    "name": "build_stacked_panel",
+    "path": "src/ulcc/control_matching.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "features: pd.DataFrame",
+    "name": "balance_diagnostics",
+    "path": "src/ulcc/control_matching.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "pairs: pd.DataFrame, stacked_panel: pd.DataFrame, balance: pd.DataFrame, audit: pd.DataFrame, rules: ExitRules, settings: MatchSettings",
+    "name": "matching_summary",
+    "path": "src/ulcc/control_matching.py",
+    "return_annotation": "dict"
+  },
+  {
+    "arguments": "input_dir: Path",
+    "name": "read_pipeline_outputs",
+    "path": "src/ulcc/control_matching.py",
+    "return_annotation": "tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]"
+  },
+  {
+    "arguments": "frame: pd.DataFrame, logical_name: str, *, required: bool=False",
+    "name": "choose_column",
+    "path": "src/ulcc/data.py",
+    "return_annotation": "str | None"
+  },
+  {
+    "arguments": "path: Path",
+    "name": "quarter_from_filename",
+    "path": "src/ulcc/data.py",
+    "return_annotation": "pd.Period | None"
+  },
+  {
+    "arguments": "inputs: Sequence[str], *, kind: str, start: str | None, end: str | None",
+    "name": "files_for_quarter_range",
+    "path": "src/ulcc/data.py",
+    "return_annotation": "list[Path]"
+  },
+  {
+    "arguments": "frame: pd.DataFrame, source: Path",
+    "name": "make_quarter",
+    "path": "src/ulcc/data.py",
+    "return_annotation": "pd.Series"
+  },
+  {
+    "arguments": "origin: pd.Series, destination: pd.Series",
+    "name": "canonical_market",
+    "path": "src/ulcc/data.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "frame: pd.DataFrame, logical_name: str, default: float=0",
+    "name": "numeric",
+    "path": "src/ulcc/data.py",
+    "return_annotation": "pd.Series"
+  },
+  {
+    "arguments": "frame: pd.DataFrame, source: Path",
+    "name": "standardize_t100",
+    "path": "src/ulcc/data.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "frame: pd.DataFrame, source: Path",
+    "name": "standardize_db1b",
+    "path": "src/ulcc/data.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "inputs: Sequence[str], kind: str",
+    "name": "load_standardized",
+    "path": "src/ulcc/data.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "frame: pd.DataFrame, start: str | None, end: str | None",
+    "name": "filter_quarters",
+    "path": "src/ulcc/data.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "t100: pd.DataFrame",
+    "name": "aggregate_t100",
+    "path": "src/ulcc/data.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "inputs: Sequence[str], start: str | None, end: str | None",
+    "name": "load_t100_aggregated",
+    "path": "src/ulcc/data.py",
+    "return_annotation": "tuple[pd.DataFrame, int]"
+  },
+  {
+    "arguments": "inputs: Sequence[str], start: str | None, end: str | None, fare_min: float, fare_max: float",
+    "name": "load_db1b_aggregated",
+    "path": "src/ulcc/data.py",
+    "return_annotation": "tuple[pd.DataFrame, int]"
+  },
+  {
+    "arguments": "db1b: pd.DataFrame, fare_min: float, fare_max: float",
+    "name": "aggregate_db1b",
+    "path": "src/ulcc/data.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "args: argparse.Namespace",
+    "name": "requested_period",
+    "path": "src/ulcc/download.py",
+    "return_annotation": "tuple[pd.Period, pd.Period]"
+  },
+  {
+    "arguments": "inputs: Sequence[str], label: str",
+    "name": "first_directory",
+    "path": "src/ulcc/download.py",
+    "return_annotation": "Path"
+  },
+  {
+    "arguments": "session: requests.Session, directory: Path, start: pd.Period, end: pd.Period",
+    "name": "download_db1b",
+    "path": "src/ulcc/download.py",
+    "return_annotation": "None"
+  },
+  {
+    "arguments": "session: requests.Session, directory: Path, year: int",
+    "name": "download_t100_year",
+    "path": "src/ulcc/download.py",
+    "return_annotation": "None"
+  },
+  {
+    "arguments": "args: argparse.Namespace",
+    "name": "download_inputs",
+    "path": "src/ulcc/download.py",
+    "return_annotation": "None"
+  },
+  {
+    "arguments": "",
+    "name": "build_parser",
+    "path": "src/ulcc/match_cli.py",
+    "return_annotation": "argparse.ArgumentParser"
+  },
+  {
+    "arguments": "argv: list[str] | None=None",
+    "name": "main",
+    "path": "src/ulcc/match_cli.py",
+    "return_annotation": "int"
+  },
+  {
+    "arguments": "t100_row_count: int, db1b_row_count: int, events: pd.DataFrame, panel: pd.DataFrame, rules: ExitRules, ulcc_codes: set[str]",
+    "name": "diagnostics",
+    "path": "src/ulcc/reporting.py",
+    "return_annotation": "dict"
+  },
+  {
+    "arguments": "output_dir: Path, carrier_market: pd.DataFrame, events: pd.DataFrame, panel: pd.DataFrame, summary: dict",
+    "name": "write_outputs",
+    "path": "src/ulcc/reporting.py",
+    "return_annotation": "None"
+  },
+  {
+    "arguments": "path: Path",
+    "name": "read_stacked_panel",
+    "path": "src/ulcc/robustness.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "frame: pd.DataFrame",
+    "name": "add_outcome_transforms",
+    "path": "src/ulcc/robustness.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "panel: pd.DataFrame, outcome: str, settings: EventStudySettings",
+    "name": "estimate_event_study",
+    "path": "src/ulcc/robustness.py",
+    "return_annotation": "tuple[pd.DataFrame, pd.DataFrame, object]"
+  },
+  {
+    "arguments": "coefficients: pd.DataFrame, output_path: Path, *, title: str",
+    "name": "plot_event_study",
+    "path": "src/ulcc/robustness.py",
+    "return_annotation": "None"
+  },
+  {
+    "arguments": "panel: pd.DataFrame, outcome: str, settings: EventStudySettings",
+    "name": "estimate_drop_event_period",
+    "path": "src/ulcc/robustness.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "panel: pd.DataFrame, outcome: str, settings: EventStudySettings",
+    "name": "estimate_specification_stability",
+    "path": "src/ulcc/robustness.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "results: pd.DataFrame",
+    "name": "summarize_specification_stability",
+    "path": "src/ulcc/robustness.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "results: pd.DataFrame, output_path: Path, *, title: str",
+    "name": "plot_specification_stability",
+    "path": "src/ulcc/robustness.py",
+    "return_annotation": "None"
+  },
+  {
+    "arguments": "market_panel_path: Path, pairs_path: Path",
+    "name": "build_spillover_panel",
+    "path": "src/ulcc/robustness.py",
+    "return_annotation": "pd.DataFrame"
+  },
+  {
+    "arguments": "",
+    "name": "build_parser",
+    "path": "src/ulcc/robustness_cli.py",
+    "return_annotation": "argparse.ArgumentParser"
+  },
+  {
+    "arguments": "requested: list[str]",
+    "name": "resolve_checks",
+    "path": "src/ulcc/robustness_cli.py",
+    "return_annotation": "set[str]"
+  },
+  {
+    "arguments": "argv: list[str] | None=None",
+    "name": "main",
+    "path": "src/ulcc/robustness_cli.py",
+    "return_annotation": "int"
+  }
+]

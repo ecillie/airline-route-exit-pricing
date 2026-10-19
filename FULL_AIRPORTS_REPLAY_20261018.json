@@ -1,0 +1,31 @@
+{
+  "date": "2026-10-18",
+  "reference": "planning/phase6/validation/airports/prepare.json",
+  "isolated_root": "/private/tmp/airline-research-full-replay-20261018",
+  "csv_path_normalization": "Replace the isolated root with the checkout root in source_files only.",
+  "diagnostics_path_normalization": ["master_coordinate_cache", "output"],
+  "cases": {
+    "3.11.5": {
+      "full_input_files": 23,
+      "full_input_rows_scanned": 130194862,
+      "full_airport_rows": 1815,
+      "full_csv_sha256_and_bytes_match_after_path_normalization": true,
+      "full_non_path_diagnostics_match": true,
+      "small_strict_input_rows_scanned": 3139631,
+      "small_strict_airport_rows": 429,
+      "small_strict_csv_sha256_and_bytes_match_after_path_normalization": true,
+      "small_strict_non_path_diagnostics_match": true
+    },
+    "3.14.8": {
+      "full_input_files": 23,
+      "full_input_rows_scanned": 130194862,
+      "full_airport_rows": 1815,
+      "full_csv_sha256_and_bytes_match_after_path_normalization": true,
+      "full_non_path_diagnostics_match": true,
+      "small_strict_input_rows_scanned": 3139631,
+      "small_strict_airport_rows": 429,
+      "small_strict_csv_sha256_and_bytes_match_after_path_normalization": true,
+      "small_strict_non_path_diagnostics_match": true
+    }
+  }
+}

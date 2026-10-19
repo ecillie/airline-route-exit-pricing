@@ -1,0 +1,84 @@
+{
+  "date": "2026-10-18",
+  "reference": "planning/phase6/validation/monthly_modes/prepare_exports",
+  "isolated_root": "/private/tmp/airline-research-full-replay-20261018",
+  "allowed_volatile_member": "docProps/core.xml",
+  "cases": {
+    "3.11.5": [
+      {
+        "name": "marketing_changed",
+        "text_expected_sha256": "d83940192114bbd618049c4df45032d5188186f689adb9ea3ad5183db57a8ff4",
+        "text_actual_sha256": "d83940192114bbd618049c4df45032d5188186f689adb9ea3ad5183db57a8ff4",
+        "workbook_member_names_equal": true,
+        "workbook_differing_members": [
+          "docProps/core.xml"
+        ]
+      },
+      {
+        "name": "operator",
+        "text_expected_sha256": "76b122d987ddbd2b2c5da576d4d4a49aef753c6de7ec516fa77dd5b9dd87c24d",
+        "text_actual_sha256": "76b122d987ddbd2b2c5da576d4d4a49aef753c6de7ec516fa77dd5b9dd87c24d",
+        "workbook_member_names_equal": true,
+        "workbook_differing_members": [
+          "docProps/core.xml"
+        ]
+      },
+      {
+        "name": "all_classes",
+        "text_expected_sha256": "03e8803b01e84ca68300744fa665a015942236db661147cd661eee3140ed1b46",
+        "text_actual_sha256": "03e8803b01e84ca68300744fa665a015942236db661147cd661eee3140ed1b46",
+        "workbook_member_names_equal": true,
+        "workbook_differing_members": [
+          "docProps/core.xml"
+        ]
+      },
+      {
+        "name": "empty",
+        "text_expected_sha256": "b8fa776ecacc7e7bef4bdb892418af8758473647b2adba939107f9a0fb4e0a09",
+        "text_actual_sha256": "b8fa776ecacc7e7bef4bdb892418af8758473647b2adba939107f9a0fb4e0a09",
+        "workbook_member_names_equal": true,
+        "workbook_differing_members": [
+          "docProps/core.xml"
+        ]
+      }
+    ],
+    "3.14.8": [
+      {
+        "name": "marketing_changed",
+        "text_expected_sha256": "d83940192114bbd618049c4df45032d5188186f689adb9ea3ad5183db57a8ff4",
+        "text_actual_sha256": "d83940192114bbd618049c4df45032d5188186f689adb9ea3ad5183db57a8ff4",
+        "workbook_member_names_equal": true,
+        "workbook_differing_members": [
+          "docProps/core.xml"
+        ]
+      },
+      {
+        "name": "operator",
+        "text_expected_sha256": "76b122d987ddbd2b2c5da576d4d4a49aef753c6de7ec516fa77dd5b9dd87c24d",
+        "text_actual_sha256": "76b122d987ddbd2b2c5da576d4d4a49aef753c6de7ec516fa77dd5b9dd87c24d",
+        "workbook_member_names_equal": true,
+        "workbook_differing_members": [
+          "docProps/core.xml"
+        ]
+      },
+      {
+        "name": "all_classes",
+        "text_expected_sha256": "03e8803b01e84ca68300744fa665a015942236db661147cd661eee3140ed1b46",
+        "text_actual_sha256": "03e8803b01e84ca68300744fa665a015942236db661147cd661eee3140ed1b46",
+        "workbook_member_names_equal": true,
+        "workbook_differing_members": [
+          "docProps/core.xml"
+        ]
+      },
+      {
+        "name": "empty",
+        "text_expected_sha256": "b8fa776ecacc7e7bef4bdb892418af8758473647b2adba939107f9a0fb4e0a09",
+        "text_actual_sha256": "b8fa776ecacc7e7bef4bdb892418af8758473647b2adba939107f9a0fb4e0a09",
+        "workbook_member_names_equal": true,
+        "workbook_differing_members": [
+          "docProps/core.xml"
+        ]
+      }
+    ]
+  }
+}

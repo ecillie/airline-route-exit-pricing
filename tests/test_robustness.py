@@ -1,18 +1,18 @@
-import unittest
-
 import numpy as np
 import pandas as pd
+import pytest
 
-from src.ulcc.robustness import (
+from airline_research.ulcc.robustness import (
     SPECIFICATION_STABILITY_ORDER,
     EventStudySettings,
     estimate_event_study,
     estimate_specification_stability,
 )
-from src.ulcc.robustness_cli import build_parser, resolve_checks
+from airline_research.ulcc.robustness_cli import build_parser, resolve_checks
 
 
-class SpecificationStabilityTests(unittest.TestCase):
+class TestSpecificationStability:
+    @pytest.fixture
     def synthetic_panel(self) -> pd.DataFrame:
         rows = []
         rng = np.random.default_rng(20260905)
@@ -29,7 +29,7 @@ class SpecificationStabilityTests(unittest.TestCase):
                 active_carriers = 3.0 + rng.normal(0, 0.25)
                 passenger_hhi = 0.4 + rng.normal(0, 0.025)
                 unit_trend = rng.normal(0, 0.002)
-                for event_time, quarter in zip(range(-4, 5), quarters):
+                for event_time, quarter in zip(range(-4, 5), quarters, strict=True):
                     known_effect = 0.18 * treated * (event_time >= 0)
                     noise = rng.normal(0, 0.006)
                     rows.append(
@@ -59,64 +59,61 @@ class SpecificationStabilityTests(unittest.TestCase):
         return pd.DataFrame(rows)
 
     def test_cli_accepts_specification_stability(self) -> None:
-        args = build_parser().parse_args(
-            ["--checks", "specification-stability"]
-        )
-        self.assertEqual(args.checks, ["specification-stability"])
+        args = build_parser().parse_args(["--checks", "specification-stability"])
+        assert args.checks == ["specification-stability"]
 
     def test_all_includes_specification_stability(self) -> None:
-        self.assertIn("specification-stability", resolve_checks(["all"]))
+        assert "specification-stability" in resolve_checks(["all"])
 
-    def test_expected_order_coefficients_and_metadata(self) -> None:
+    def test_expected_order_coefficients_and_metadata(
+        self, synthetic_panel: pd.DataFrame
+    ) -> None:
         results = estimate_specification_stability(
-            self.synthetic_panel(),
+            synthetic_panel,
             "log_average_fare",
             EventStudySettings(),
         )
-        self.assertEqual(
-            results["specification"].tolist(),
-            list(SPECIFICATION_STABILITY_ORDER),
-        )
-        self.assertTrue(results["coefficient"].notna().all())
-        self.assertTrue(results["standard_error"].notna().all())
-        self.assertTrue(results["coefficient"].gt(0).all())
-        self.assertEqual(
-            results.loc[2, "controls"],
+        assert results["specification"].tolist() == list(SPECIFICATION_STABILITY_ORDER)
+        assert results["coefficient"].notna().all()
+        assert results["standard_error"].notna().all()
+        assert results["coefficient"].gt(0).all()
+        assert results.loc[2, "controls"] == (
             "pre_mean_outcome|pre_outcome_trend|pre_log_departures|"
-            "pre_active_carriers|pre_passenger_hhi|route_distance_baseline",
+            "pre_active_carriers|pre_passenger_hhi|route_distance_baseline"
         )
-        self.assertEqual(
-            results.loc[5, "fixed_effects"],
-            "stack-by-market; stack-by-quarter",
-        )
-        self.assertTrue(results.loc[5, "preferred_specification"])
+        assert results.loc[5, "fixed_effects"] == "stack-by-market; stack-by-quarter"
+        assert results.loc[5, "preferred_specification"]
 
-    def test_missing_outcome_has_useful_error(self) -> None:
-        with self.assertRaisesRegex(ValueError, "Outcome 'missing_outcome' is unavailable"):
+    def test_missing_outcome_has_useful_error(
+        self, synthetic_panel: pd.DataFrame
+    ) -> None:
+        with pytest.raises(
+            ValueError, match="Outcome 'missing_outcome' is unavailable"
+        ):
             estimate_specification_stability(
-                self.synthetic_panel(),
+                synthetic_panel,
                 "missing_outcome",
                 EventStudySettings(),
             )
 
-    def test_parallel_trends_uses_every_nonreference_pre_period(self) -> None:
+    def test_parallel_trends_uses_every_nonreference_pre_period(
+        self, synthetic_panel: pd.DataFrame
+    ) -> None:
         _, parallel, _ = estimate_event_study(
-            self.synthetic_panel(),
+            synthetic_panel,
             "log_average_fare",
             EventStudySettings(reference_period=-2),
         )
 
-        self.assertEqual(parallel.loc[0, "lead_periods"], "-4|-3|-1")
-        self.assertEqual(parallel.loc[0, "df_numerator"], 3.0)
+        assert parallel.loc[0, "lead_periods"] == "-4|-3|-1"
+        assert parallel.loc[0, "df_numerator"] == 3.0
 
-    def test_event_study_requires_pretreatment_reference(self) -> None:
-        with self.assertRaisesRegex(ValueError, "must be pretreatment"):
+    def test_event_study_requires_pretreatment_reference(
+        self, synthetic_panel: pd.DataFrame
+    ) -> None:
+        with pytest.raises(ValueError, match="must be pretreatment"):
             estimate_event_study(
-                self.synthetic_panel(),
+                synthetic_panel,
                 "log_average_fare",
                 EventStudySettings(reference_period=0),
             )
-
-
-if __name__ == "__main__":
-    unittest.main()

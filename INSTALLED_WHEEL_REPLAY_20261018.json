@@ -1,0 +1,45 @@
+{
+  "date": "2026-10-18",
+  "wheel": "dist/airline_research-0.1.0-py3-none-any.whl",
+  "replay_preceded_later_cache_validation_cleanup": true,
+  "current_wheel_rebuilt_and_reinstalled_after_cleanup": true,
+  "current_wheel_sha256": "ce558572e521d7866f01bd823895408050e1a65a5ead774b2cfbf54b1e712a31",
+  "current_wheel_python_3_14_managed_airport_csv_matches_after_path_normalization": true,
+  "isolated_root": "/private/tmp/airline-research-full-replay-20261018",
+  "python_3_11": {
+    "environment": "/private/tmp/airline-research-wheel-check-20261018",
+    "canonical_and_legacy_imports_from_site_packages": true,
+    "packaged_source_inventory_present": true,
+    "full_default_ulcc_exports_matching_reference": 4,
+    "custom_input_commands_passed": 12,
+    "custom_input_exports_matching_sha256_and_bytes": 24,
+    "custom_input_workbooks_with_only_allowed_timestamp_difference": 8,
+    "custom_input_comparison": "/private/tmp/airline-research-full-replay-20261018/output/custom_inputs_wheel311/comparison.json"
+  },
+  "python_3_14": {
+    "environment": "/private/tmp/airline-research-wheel-check-py314-20261018",
+    "clean_wheel_install_with_resolved_dependencies": true,
+    "canonical_and_legacy_imports_from_site_packages": true,
+    "packaged_source_inventory_present": true,
+    "test_support_package_absent": true,
+    "legacy_final_panel_module_help_passed": true,
+    "custom_input_commands_passed": 12,
+    "custom_input_exports_matching_sha256_and_bytes": 24,
+    "custom_input_workbooks_with_only_allowed_timestamp_difference": 8,
+    "custom_input_comparison": "/private/tmp/airline-research-full-replay-20261018/output/custom_inputs_wheel314/comparison.json",
+    "bounded_business_model_exports_matching_reference": 17,
+    "bounded_strict_airport_csv_matching_after_path_normalization": true,
+    "full_combined_panel_diagnostics_exports_matching_reference": 5,
+    "full_combined_panel_workbook_only_allowed_timestamp_difference": true,
+    "primary_matching_exports_matching_reference": 6,
+    "full_robustness_analytical_exports_matching_reference": 24,
+    "full_robustness_manifest_equal_after_path_normalization": true,
+    "full_monthly_text_matching_reference": true,
+    "full_monthly_workbook_only_allowed_timestamp_difference": true
+  },
+  "allowed_volatile_workbook_member": "docProps/core.xml",
+  "wheel_payload": {
+    "packaged_source_inventory_present": true,
+    "test_planning_and_data_directories_absent": true
+  }
+}

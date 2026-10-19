@@ -1,0 +1,17 @@
+{
+  "date": "2026-10-18",
+  "reference": "planning/phase6/validation/spectrum_modes/prepare.json",
+  "isolated_root": "/private/tmp/airline-research-full-replay-20261018",
+  "cases": {
+    "3.11.5": {
+      "built_exports_matching_sha256_and_bytes": 9,
+      "strict_exports_matching_sha256_and_bytes": 8,
+      "mismatches": []
+    },
+    "3.14.8": {
+      "built_exports_matching_sha256_and_bytes": 9,
+      "strict_exports_matching_sha256_and_bytes": 8,
+      "mismatches": []
+    }
+  }
+}

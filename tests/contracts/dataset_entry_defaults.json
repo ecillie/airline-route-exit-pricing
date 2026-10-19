@@ -1,0 +1,17 @@
+{
+  "flights_pipeline": {
+    "exit_code": 0,
+    "stdout": "build:<tmp>/data/raw\nwrite:<tmp>/output/combined_flight_data.xlsx:False\n",
+    "stderr": ""
+  },
+  "final_pipeline": {
+    "exit_code": 0,
+    "stdout": "final:<tmp>/output/initial_flights.xlsx:<tmp>/output/dataset_builder\n",
+    "stderr": ""
+  },
+  "identify_exits": {
+    "exit_code": 0,
+    "stdout": "read:<tmp>/output/combined_flight_data.xlsx\nmatch:1\nwrite:<tmp>/output/flights_with_exits.xlsx:False\n",
+    "stderr": ""
+  }
+}

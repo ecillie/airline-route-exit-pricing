@@ -1,0 +1,28 @@
+{
+  "date": "2026-10-18",
+  "reference": "planning/phase6/validation/monthly/prepare_exports/default",
+  "isolated_root": "/private/tmp/airline-research-full-replay-20261018",
+  "exit_codes": {
+    "3.11.5": 0,
+    "3.14.8": 0
+  },
+  "allowed_volatile_member": "docProps/core.xml",
+  "cases": {
+    "3.11.5": {
+      "text_expected_sha256": "1e4422eb9e89303e2910d077de1d5d747f7a737a9d1cd3fc1d667efc02e5f37c",
+      "text_actual_sha256": "1e4422eb9e89303e2910d077de1d5d747f7a737a9d1cd3fc1d667efc02e5f37c",
+      "workbook_member_names_equal": true,
+      "workbook_differing_members": [
+        "docProps/core.xml"
+      ]
+    },
+    "3.14.8": {
+      "text_expected_sha256": "1e4422eb9e89303e2910d077de1d5d747f7a737a9d1cd3fc1d667efc02e5f37c",
+      "text_actual_sha256": "1e4422eb9e89303e2910d077de1d5d747f7a737a9d1cd3fc1d667efc02e5f37c",
+      "workbook_member_names_equal": true,
+      "workbook_differing_members": [
+        "docProps/core.xml"
+      ]
+    }
+  }
+}
