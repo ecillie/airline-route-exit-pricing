@@ -10,6 +10,8 @@ from .quarters import as_quarters
 def assemble_stacked_panel(
     panel: pd.DataFrame,
     pairs: pd.DataFrame,
+    *,
+    allow_incomplete: bool = False,
 ) -> pd.DataFrame:
     panel = as_quarters(panel)
     stacks: list[pd.DataFrame] = []
@@ -48,10 +50,12 @@ def assemble_stacked_panel(
     )
     expected = 9
     counts = result.groupby(["stack_id", "market"], observed=True)["quarter"].nunique()
-    if not counts.eq(expected).all():
+    if not allow_incomplete and not counts.eq(expected).all():
         raise ValueError(
             "Stacked panel is not balanced: every treated/control market must "
             "contain all nine consecutive event-window quarters."
         )
-    result["event_window_is_complete"] = 1
+    result["event_window_is_complete"] = (
+        result.set_index(["stack_id", "market"]).index.map(counts) == expected
+    ).astype(int)
     return result

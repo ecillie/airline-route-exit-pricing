@@ -77,6 +77,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Do not constrain reuse of a control market across events.",
     )
+    parser.add_argument(
+        "--prospective-controls",
+        action="store_true",
+        help="Select controls from pre-exit information without future-service filters.",
+    )
+    parser.add_argument(
+        "--require-full-sample-presence",
+        action="store_true",
+        help="Require the exiting ULCC active on a control in every sample quarter.",
+    )
     parser.add_argument("--min-pre-quarters", type=int, default=4)
     parser.add_argument("--min-post-quarters", type=int, default=5)
     parser.add_argument("--min-pre-active-quarters", type=int, default=4)

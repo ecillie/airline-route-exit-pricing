@@ -26,6 +26,8 @@ def _eligible_control_markets(
     pre_presence_quarters: int,
     absence_quarters: int,
     rules: ExitRules,
+    prospective: bool = False,
+    require_full_sample_presence: bool = False,
 ) -> pd.DataFrame:
     pre_start = cohort - pre_presence_quarters
     pre = carrier_market.loc[
@@ -42,6 +44,34 @@ def _eligible_control_markets(
         & eligibility["carrier_pre_departures"].ge(rules.min_pre_departures)
     ].copy()
     if eligibility.empty:
+        return eligibility.reset_index()
+
+    if require_full_sample_presence:
+        # The exiting ULCC must serve the control market in every quarter of
+        # the observed sample, so controls never lose the matched ULCC. This
+        # conditions on future service by design.
+        sample_quarters = carrier_market["quarter"].nunique()
+        full_presence = (
+            carrier_market.loc[
+                carrier_market["carrier"].eq(carrier)
+                & carrier_market["active"]
+                & carrier_market["market"].isin(eligibility.index)
+            ]
+            .groupby("market", observed=True)["quarter"]
+            .nunique()
+        )
+        presence = full_presence.reindex(eligibility.index).fillna(0)
+        eligibility = eligibility.loc[presence.eq(sample_quarters)]
+        if eligibility.empty:
+            return eligibility.reset_index()
+
+    if prospective:
+        if not events.empty:
+            first_treatment = _first_market_events(events).set_index("market")["cohort"]
+            prior_treatment = eligibility.index.map(first_treatment)
+            eligibility = eligibility.loc[
+                prior_treatment.isna() | (prior_treatment >= cohort)
+            ]
         return eligibility.reset_index()
 
     post_end = cohort + absence_quarters - 1

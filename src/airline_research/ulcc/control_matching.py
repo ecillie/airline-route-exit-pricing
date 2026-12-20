@@ -67,6 +67,16 @@ class MatchSettings:
     require_same_carrier: "bool" = True
     balance_tolerance: "float | None" = 0.05
     max_control_reuse: "int | None" = 1
+    require_full_sample_presence: "bool" = False
+
+    @property
+    def prospective_controls(self) -> bool:
+        return False
+
+
+@dataclass(slots=True, frozen=True)
+class ProspectiveMatchSettings(MatchSettings):
+    prospective_controls: bool = True
 
 
 @runtime_checkable
@@ -255,6 +265,8 @@ def select_risk_set_controls(
             pre_presence_quarters=settings.pre_event_quarters,
             absence_quarters=required_absence,
             rules=rules,
+            prospective=settings.prospective_controls,
+            require_full_sample_presence=settings.require_full_sample_presence,
         )
         eligible = eligible.loc[eligible["market"].ne(event.market)].copy()
         markets = set(eligible["market"]) | {event.market}
@@ -266,19 +278,24 @@ def select_risk_set_controls(
         eligible_features = eligible_features.loc[
             eligible_features["pre_panel_quarters"].eq(settings.pre_event_quarters)
         ].copy()
-        control_window_counts = (
-            panel.loc[
-                panel["market"].isin(eligible_features["market"])
-                & panel["quarter"].between(window_start, window_end)
-            ]
-            .groupby("market", observed=True)["quarter"]
-            .nunique()
-        )
-        eligible_features = eligible_features.loc[
-            eligible_features["market"]
-            .map(control_window_counts)
-            .eq(expected_window_rows)
-        ].copy()
+        if settings.prospective_controls:
+            eligible_features = eligible_features.loc[
+                eligible_features["pre_fare_quarters"].eq(settings.pre_event_quarters)
+            ].copy()
+        if not settings.prospective_controls:
+            control_window_counts = (
+                panel.loc[
+                    panel["market"].isin(eligible_features["market"])
+                    & panel["quarter"].between(window_start, window_end)
+                ]
+                .groupby("market", observed=True)["quarter"]
+                .nunique()
+            )
+            eligible_features = eligible_features.loc[
+                eligible_features["market"]
+                .map(control_window_counts)
+                .eq(expected_window_rows)
+            ].copy()
 
         if event.market not in feature_lookup.index or eligible_features.empty:
             audits.append(
@@ -444,7 +461,11 @@ def build_stacked_panel(
     pairs: pd.DataFrame,
     settings: MatchSettings | None = None,
 ) -> pd.DataFrame:
-    return assemble_stacked_panel(panel, pairs)
+    return assemble_stacked_panel(
+        panel,
+        pairs,
+        allow_incomplete=settings.prospective_controls if settings else False,
+    )
 
 
 def balance_diagnostics(features: pd.DataFrame) -> pd.DataFrame:
@@ -519,6 +540,19 @@ def matching_summary(
             int(pairs["control_market"].nunique()) if not pairs.empty else 0
         ),
         "stacked_panel_rows": int(len(stacked_panel)),
+        "incomplete_control_windows": (
+            int(
+                stacked_panel.loc[stacked_panel["is_treated_market"].eq(0)]
+                .groupby(["stack_id", "market"], observed=True)[
+                    "event_window_is_complete"
+                ]
+                .first()
+                .eq(0)
+                .sum()
+            )
+            if not stacked_panel.empty
+            else 0
+        ),
         "maximum_absolute_smd_after_matching": (
             float(balance["abs_smd_after_matching"].max())
             if not balance.empty
@@ -590,12 +624,23 @@ def matching_summary(
                 else "No aggregate balance constraint is imposed."
             ),
             "clean_control_window": (
-                "Controls remain untreated and the matched ULCC remains active "
+                "Prospective controls are chosen using pre-exit information; "
+                "later service and treatment are not eligibility filters."
+                if settings.prospective_controls
+                else "Controls remain untreated and the matched ULCC remains active "
                 "through the complete nine-quarter event window."
             ),
             "balanced_event_window": (
-                "Every stack contains four consecutive pre-event quarters, "
+                "Every stack contains four consecutive pre-event quarters; "
+                "subsequent control observations may be incomplete."
+                if settings.prospective_controls
+                else "Every stack contains four consecutive pre-event quarters, "
                 "event quarter zero, and four consecutive post-event quarters."
+            ),
+            "full_sample_presence": (
+                "Controls require the exiting ULCC active in every sample quarter."
+                if settings.require_full_sample_presence
+                else "No full-sample ULCC presence requirement."
             ),
             "outcome_use": "No post-treatment outcomes enter the match distance.",
         },

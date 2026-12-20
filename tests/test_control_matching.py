@@ -7,11 +7,13 @@ from airline_research.ulcc.config import ExitRules
 from airline_research.ulcc.control_matching import (
     MATCH_FEATURES,
     MatchSettings,
+    ProspectiveMatchSettings,
     _select_globally_balanced_controls,
     balance_diagnostics,
     build_stacked_panel,
     select_risk_set_controls,
 )
+from airline_research.ulcc.matching.domain import MatchingOptions
 
 
 @dataclass(slots=True, kw_only=True, frozen=True)
@@ -32,6 +34,13 @@ class ControlMatchScenario:
 
 
 class TestControlMatching:
+    def test_prospective_option_uses_independent_selection(self) -> None:
+        settings = MatchingOptions(prospective_controls=True).match_settings
+
+        assert settings.prospective_controls
+        assert settings.balance_tolerance is None
+        assert settings.max_control_reuse is None
+
     @pytest.fixture
     def control_match_scenario(self) -> ControlMatchScenario:
         quarters = pd.period_range("2021Q1", periods=14, freq="Q")
@@ -175,6 +184,36 @@ class TestControlMatching:
         assert set(stacked["event_time"]) == set(range(-4, 5))
         assert stacked["market"].nunique() == 2
         assert stacked["comparison_weight"].eq(1.0).all()
+
+    def test_prospective_match_keeps_prequalified_future_exit(
+        self, control_match_scenario: ControlMatchScenario
+    ) -> None:
+        settings = ProspectiveMatchSettings(
+            balance_tolerance=None,
+            max_control_reuse=None,
+        )
+        panel = control_match_scenario.panel.loc[
+            ~(
+                control_match_scenario.panel["market"].eq("AAA-EEE")
+                & control_match_scenario.panel["quarter"].ge(pd.Period("2023Q2"))
+            )
+        ]
+        pairs, _, audit = select_risk_set_controls(
+            control_match_scenario.carrier_market,
+            panel,
+            control_match_scenario.events,
+            control_match_scenario.rules,
+            settings,
+        )
+        stacked = build_stacked_panel(panel, pairs, settings)
+
+        assert audit.loc[0, "eligible_controls"] == 3
+        assert pairs.loc[0, "control_market"] == "AAA-EEE"
+        assert (
+            stacked.loc[stacked["is_treated_market"].eq(0), "event_window_is_complete"]
+            .eq(0)
+            .all()
+        )
 
     @pytest.fixture
     def opposing_risk_sets(self) -> list[OptimizerRiskSetFixture]:

@@ -1,6 +1,10 @@
-data/
-output/
+/data/
+/output/
 /planning/
+
+.env
+.env.*
+!.env.example
 
 .venv/
 venv/
@@ -10,6 +14,8 @@ __pycache__/
 .hypothesis/
 .ruff_cache/
 .ty_cache/
+.mypy_cache/
+.ipynb_checkpoints/
 .coverage
 .coverage.*
 htmlcov/
@@ -17,5 +23,9 @@ htmlcov/
 build/
 dist/
 *.egg-info/
+.tox/
+.nox/
 
 .DS_Store
+.idea/
+.vscode/
