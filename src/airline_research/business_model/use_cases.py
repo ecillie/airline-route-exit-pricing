@@ -1,44 +1,18 @@
 """Injected loading and scoring for business-model analysis."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 
 import pandas as pd
 
 from .domain import BusinessModelOptions
 from .scoring import ScoreResults
 
-
-@runtime_checkable
-class RawMetricBuilder(Protocol):
-    def __call__(
-        self,
-        *,
-        t100_inputs: Sequence[str | Path],
-        db1b_inputs: Sequence[str | Path] | None,
-        ontime_inputs: Sequence[str | Path] | None,
-        p12_inputs: Sequence[str | Path] | None,
-        p6_inputs: Sequence[str | Path] | None,
-        p10_inputs: Sequence[str | Path] | None,
-        b43_inputs: Sequence[str | Path] | None,
-        cbd_path: str | Path | None,
-        start_year: int | None,
-        end_year: int | None,
-        carriers: set[str] | None,
-        min_departures: float,
-        min_db1b_quarters: int,
-        min_ontime_months: int,
-        ontime_carrier_basis: str,
-    ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]: ...
+type RawMetricBuilder = Callable[..., tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]]
 
 
-@runtime_checkable
-class SpectrumScorer(Protocol):
-    def __call__(
-        self, raw_metrics: pd.DataFrame, /, *, decimals: int | None, strict: bool
-    ) -> ScoreResults: ...
+type SpectrumScorer = Callable[..., ScoreResults]
 
 
 @dataclass(slots=True, frozen=True)

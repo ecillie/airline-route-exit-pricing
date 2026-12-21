@@ -1,25 +1,12 @@
 """Orchestrate business-model source collection."""
 
-from collections.abc import Iterable
+from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Protocol, runtime_checkable
 
 from .domain import DownloadOptions
 from .policy import DownloadRequestPolicy
 
-
-@runtime_checkable
-class CollectSources(Protocol):
-    def __call__(
-        self,
-        *,
-        root: Path,
-        start_year: int,
-        end_year: int,
-        datasets: Iterable[str],
-        force: bool = False,
-    ) -> dict[str, int]: ...
+type CollectSources = Callable[..., dict[str, int]]
 
 
 @dataclass(slots=True, frozen=True)

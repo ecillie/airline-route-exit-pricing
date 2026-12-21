@@ -4,28 +4,18 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 
 import pandas as pd
 
 from .domain import AirportLocationOptions
 
-
-@runtime_checkable
-class DownloadAirportMaster(Protocol):
-    def __call__(self, destination: Path, *, refresh: bool = False) -> str: ...
+type DownloadAirportMaster = Callable[..., str]
 
 
-@runtime_checkable
-class CollectAirports(Protocol):
-    def __call__(self, files: Sequence[Path], *, chunksize: int) -> tuple[pd.DataFrame, int]: ...
+type CollectAirports = Callable[..., tuple[pd.DataFrame, int]]
 
 
-@runtime_checkable
-class BuildAirportDimension(Protocol):
-    def __call__(
-        self, observed: pd.DataFrame, master: pd.DataFrame, /, *, retrieved_at: str
-    ) -> pd.DataFrame: ...
+type BuildAirportDimension = Callable[..., pd.DataFrame]
 
 
 @dataclass(slots=True, frozen=True)
