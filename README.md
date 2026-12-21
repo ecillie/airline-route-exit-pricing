@@ -7,11 +7,11 @@ business-model spectrum, and a combined flight panel.
 
 ## Quick start
 
-Run commands from the repository root. Python 3.11.5 and `uv` are required.
+Run commands from the repository root. Python 3.13.16 and `uv` are required.
 
 ```bash
-uv python install 3.11.5
-uv sync --locked --python 3.11.5 --all-groups
+uv python install 3.13.16
+uv sync --locked --python 3.13.16 --all-groups
 uv run ruff check
 uv run ruff format --check
 uv run ty check
