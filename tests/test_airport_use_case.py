@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from pathlib import Path
 
 import pandas as pd
@@ -10,9 +11,11 @@ from airline_research.airports.use_cases import (
     run_airport_location_analysis,
 )
 
+type AirportCase = tuple[AirportLocationOptions, AirportDependencies, pd.DataFrame, list[str]]
+
 
 @pytest.fixture
-def airport_case(tmp_path: Path):
+def airport_case(tmp_path: Path) -> AirportCase:
     source = tmp_path / "source.csv"
     master_cache = tmp_path / "master.zip"
     options = AirportLocationOptions(inputs=(source,), master_cache=master_cache, chunksize=7)
@@ -21,45 +24,47 @@ def airport_case(tmp_path: Path):
     airports = pd.DataFrame({"airport_code": ["AAA"]})
     calls: list[str] = []
 
-    def discover(inputs):
+    def discover(inputs: Sequence[Path]) -> list[Path]:
         assert inputs == (source,)
         calls.append("discover")
         return [source]
 
-    def download(destination, *, refresh=False):
+    def download(destination: Path, *, refresh: bool = False) -> str:
         assert destination == master_cache
         assert refresh is False
         calls.append("download")
         return "reused"
 
-    def collect(files, *, chunksize):
+    def collect(files: list[Path], *, chunksize: int) -> tuple[pd.DataFrame, int]:
         assert files == [source]
         assert chunksize == 7
         calls.append("collect")
         return observed, 2
 
-    def load(path):
+    def load(path: Path) -> pd.DataFrame:
         assert path == master_cache
         calls.append("load")
         return master
 
-    def mtime(path):
+    def mtime(path: Path) -> float:
         assert path == master_cache
         calls.append("mtime")
         return 0.0
 
-    def build(actual_observed, actual_master, *, retrieved_at):
+    def build(
+        actual_observed: pd.DataFrame, actual_master: pd.DataFrame, *, retrieved_at: str
+    ) -> pd.DataFrame:
         assert actual_observed is observed
         assert actual_master is master
         assert retrieved_at == "1970-01-01T00:00:00+00:00"
         calls.append("build")
         return airports
 
-    def report_discovery(count):
+    def report_discovery(count: int) -> None:
         assert count == 1
         calls.append("report_discovery")
 
-    def report_master(action, path):
+    def report_master(action: str, path: Path) -> None:
         assert action == "reused"
         assert path == master_cache
         calls.append("report_master")
@@ -77,7 +82,7 @@ def airport_case(tmp_path: Path):
     return options, dependencies, airports, calls
 
 
-def test_airport_use_case_preserves_progress_and_source_time(airport_case) -> None:
+def test_airport_use_case_preserves_progress_and_source_time(airport_case: AirportCase) -> None:
     options, dependencies, airports, calls = airport_case
     actual, file_count, rows_scanned, action = run_airport_location_analysis(options, dependencies)
     assert actual is airports

@@ -15,7 +15,7 @@ from multiprocessing.queues import Queue
 from multiprocessing.synchronize import Event
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 from unittest.mock import Mock, patch
 
 import pandas as pd
@@ -75,14 +75,21 @@ def kill_worker_after_ready(worker: WorkerHandle) -> None:
     worker.process.join(10)
 
 
-def _configure(root):
+def _configure(root: str | Path) -> None:
     cache.ROOT = Path(root)
     cache.RAW_ROOT = cache.ROOT / "data/raw"
     cache.CACHE_ROOT = cache.ROOT / "data/parquet"
     cache.RESERVE = 0
 
 
-def _worker(root, source, action, ready, release, result):
+def _worker(
+    root: str | Path,
+    source: Path,
+    action: str,
+    ready: Event,
+    release: Event,
+    result: Queue,
+) -> None:
     _configure(root)
 
     def copy_source_bytes(output: Path) -> int:
@@ -106,7 +113,7 @@ def _worker(root, source, action, ready, release, result):
             result.put(("ok", "maintained"))
         elif action == "crash_before_pointer":
 
-            def stop(folder, generation, identity):
+            def stop(folder: Path, generation: Path, identity: str) -> None:
                 ready.set()
                 release.wait(20)
                 raise RuntimeError("Process should have been killed")
@@ -120,7 +127,7 @@ def _worker(root, source, action, ready, release, result):
         elif action == "crash_after_pointer":
             publish = cache._publish
 
-            def stop(folder, generation, identity):
+            def stop(folder: Path, generation: Path, identity: str) -> None:
                 publish(folder, generation, identity)
                 ready.set()
                 release.wait(20)
@@ -135,7 +142,7 @@ def _worker(root, source, action, ready, release, result):
         elif action == "crash_source_build":
             original = cache._csv_reader
 
-            def stop(*args, **kwargs):
+            def stop(*args: Any, **kwargs: Any):
                 return PausedReader(reader=original(*args, **kwargs), ready=ready, release=release)
 
             patch.object(cache, "_csv_reader", stop).start()
@@ -147,7 +154,7 @@ def _worker(root, source, action, ready, release, result):
         elif action == "crash_projection":
             original = pd.read_csv
 
-            def stop(*args, **kwargs):
+            def stop(*args: Any, **kwargs: Any):
                 if str(args[0]).endswith("projection.csv"):
                     ready.set()
                     release.wait(20)

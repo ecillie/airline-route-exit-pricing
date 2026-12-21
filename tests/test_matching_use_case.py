@@ -1,8 +1,12 @@
 from dataclasses import replace
+from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import pytest
 
+from airline_research.ulcc.config import ExitRules
+from airline_research.ulcc.control_matching import MatchSettings
 from airline_research.ulcc.matching.domain import MatchingOptions
 from airline_research.ulcc.matching.use_cases import (
     MatchingDependencies,
@@ -21,11 +25,17 @@ def matching_dependencies() -> MatchingDependencies:
     stacked = pd.DataFrame({"event_time": [0]})
     balance = pd.DataFrame({"feature": ["fare_missing"]})
 
-    def read(input_dir):
+    def read(input_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         assert input_dir == MatchingOptions().input_dir
         return carrier_market, panel, events
 
-    def select(actual_carrier, actual_panel, actual_events, rules, settings):
+    def select(
+        actual_carrier: pd.DataFrame,
+        actual_panel: pd.DataFrame,
+        actual_events: pd.DataFrame,
+        rules: ExitRules,
+        settings: MatchSettings,
+    ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         assert actual_carrier is carrier_market
         assert actual_panel is panel
         assert actual_events is events
@@ -33,17 +43,26 @@ def matching_dependencies() -> MatchingDependencies:
         assert settings.balance_tolerance is None
         return pairs, features, audit
 
-    def stack(actual_panel, actual_pairs, settings):
+    def stack(
+        actual_panel: pd.DataFrame, actual_pairs: pd.DataFrame, settings: MatchSettings
+    ) -> pd.DataFrame:
         assert actual_panel is panel
         assert actual_pairs is pairs
         assert settings.max_control_reuse is None
         return stacked
 
-    def diagnose(actual_features):
+    def diagnose(actual_features: pd.DataFrame) -> pd.DataFrame:
         assert actual_features is features
         return balance
 
-    def summarize(actual_pairs, actual_stacked, actual_balance, actual_audit, rules, settings):
+    def summarize(
+        actual_pairs: pd.DataFrame,
+        actual_stacked: pd.DataFrame,
+        actual_balance: pd.DataFrame,
+        actual_audit: pd.DataFrame,
+        rules: ExitRules,
+        settings: MatchSettings,
+    ) -> dict[str, object]:
         assert actual_pairs is pairs
         assert actual_stacked is stacked
         assert actual_balance is balance
@@ -61,7 +80,9 @@ def matching_dependencies() -> MatchingDependencies:
     )
 
 
-def test_matching_use_case_accepts_typed_options(matching_dependencies) -> None:
+def test_matching_use_case_accepts_typed_options(
+    matching_dependencies: MatchingDependencies,
+) -> None:
     options = MatchingOptions(disable_global_balance=True)
     *frames, summary = run_matching_analysis(options, matching_dependencies)
     assert len(frames) == 5
@@ -78,7 +99,7 @@ def test_matching_use_case_accepts_typed_options(matching_dependencies) -> None:
     ],
 )
 def test_matching_options_preserve_cli_setting_rules(
-    changes, expected_balance, expected_reuse
+    changes: dict[str, Any], expected_balance: float | None, expected_reuse: int | None
 ) -> None:
     options = replace(MatchingOptions(), **changes)
     assert options.match_settings.balance_tolerance == expected_balance

@@ -8,6 +8,7 @@ from multiprocessing.context import SpawnProcess
 from multiprocessing.queues import Queue
 from multiprocessing.synchronize import Event
 from pathlib import Path
+from typing import Any
 from unittest.mock import Mock, patch
 
 import numpy as np
@@ -48,7 +49,14 @@ def prepare_summary(
     )
 
 
-def _worker(root, source, action, ready, release, result):
+def _worker(
+    root: str | Path,
+    source: Path,
+    action: str,
+    ready: Event,
+    release: Event,
+    result: Queue,
+) -> None:
     cache.ROOT = Path(root)
     cache.RAW_ROOT = cache.ROOT / "data/raw"
     cache.CACHE_ROOT = cache.ROOT / "data/parquet"
@@ -63,7 +71,7 @@ def _worker(root, source, action, ready, release, result):
         if action == "crash":
             write = summaries._write_value
 
-            def stop(*args):
+            def stop(*args: Any):
                 value = write(*args)
                 ready.set()
                 release.wait(20)

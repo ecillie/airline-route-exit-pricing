@@ -9,7 +9,7 @@ from airline_research.business_model.domain import (
     BusinessModelOptions,
     OnTimeCarrierBasis,
 )
-from airline_research.business_model.scoring import score_business_models
+from airline_research.business_model.scoring import ScoreResults, score_business_models
 from airline_research.business_model.use_cases import (
     BusinessModelDependencies,
     run_business_model_analysis,
@@ -34,10 +34,10 @@ def prepared_dependencies() -> BusinessModelDependencies:
     def unused_default_ontime() -> list[str]:
         raise AssertionError("Prepared metrics unexpectedly resolved source inputs")
 
-    def unused_build(**kwargs):
+    def unused_build(**kwargs: object) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]:
         raise AssertionError(f"Prepared metrics unexpectedly built raw sources: {kwargs}")
 
-    def unused_publish(frame, output_dir):
+    def unused_publish(frame: pd.DataFrame, output_dir: Path) -> None:
         raise AssertionError("Prepared metrics unexpectedly published a CBD template")
 
     return BusinessModelDependencies(
@@ -65,20 +65,20 @@ def test_source_path_preserves_explicit_empty_ontime_and_carriers() -> None:
     airports = pd.DataFrame({"airport": ["AAA"]})
     published: list[pd.DataFrame] = []
 
-    def unused_read(path):
+    def unused_read(path: Path) -> pd.DataFrame:
         raise AssertionError(f"Raw path unexpectedly read prepared metrics: {path}")
 
     def unused_default_ontime() -> list[str]:
         raise AssertionError("Explicit on-time selection was replaced")
 
-    def build_raw(**kwargs):
+    def build_raw(**kwargs: object) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]:
         assert kwargs["ontime_inputs"] == ()
         assert kwargs["carriers"] == {" f9 "}
         assert type(kwargs["ontime_carrier_basis"]) is str
         assert kwargs["ontime_carrier_basis"] == "marketing"
         return raw, airports, {"t100_rows": 1}
 
-    def score(actual_raw, *, decimals, strict):
+    def score(actual_raw: pd.DataFrame, *, decimals: int, strict: bool) -> ScoreResults:
         assert actual_raw is raw
         assert decimals == 2
         assert strict is False
@@ -86,7 +86,7 @@ def test_source_path_preserves_explicit_empty_ontime_and_carriers() -> None:
         assert published[0] is airports
         return score_business_models(raw, decimals=decimals, strict=strict)
 
-    def publish(frame, output_dir):
+    def publish(frame: pd.DataFrame, output_dir: Path) -> None:
         assert frame is airports
         published.append(frame)
 
