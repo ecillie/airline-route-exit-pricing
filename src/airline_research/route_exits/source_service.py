@@ -3,41 +3,12 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 
 import pandas as pd
 
-
-@runtime_checkable
-class ChunkReader(Protocol):
-    def __call__(self, path: Path, *, wanted_columns: set[str]) -> Iterable[pd.DataFrame]: ...
-
-
-@runtime_checkable
-class T100Standardizer(Protocol):
-    def __call__(
-        self,
-        frame: pd.DataFrame,
-        /,
-        *,
-        directional: bool,
-        service_classes: set[str] | None,
-        start_month: pd.Period | None,
-        end_month: pd.Period | None,
-    ) -> pd.DataFrame: ...
-
-
-@runtime_checkable
-class MarketingStandardizer(Protocol):
-    def __call__(
-        self,
-        frame: pd.DataFrame,
-        /,
-        *,
-        directional: bool,
-        start: pd.Period | None,
-        end: pd.Period | None,
-    ) -> pd.DataFrame: ...
+type ChunkReader = Callable[..., Iterable[pd.DataFrame]]
+type T100Standardizer = Callable[..., pd.DataFrame]
+type MarketingStandardizer = Callable[..., pd.DataFrame]
 
 
 @dataclass(slots=True, frozen=True)

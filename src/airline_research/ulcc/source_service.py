@@ -3,14 +3,10 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 
 import pandas as pd
 
-
-@runtime_checkable
-class ChunkReader(Protocol):
-    def __call__(self, path: Path, *, wanted_columns: set[str]) -> Iterable[pd.DataFrame]: ...
+type ChunkReader = Callable[..., Iterable[pd.DataFrame]]
 
 
 def filter_quarters(frame: pd.DataFrame, start: str | None, end: str | None) -> pd.DataFrame:
