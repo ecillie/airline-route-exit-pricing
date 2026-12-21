@@ -75,7 +75,7 @@ def lease_lifecycle() -> LeaseLifecycle:
 
 
 @contextlib.contextmanager
-def _summary_build() -> Generator[None, None, None]:
+def _summary_build() -> Generator[None]:
     with lease_lifecycle().summary_build():
         yield
 
@@ -110,7 +110,7 @@ def guard_download(destination, additional):
 
 
 @contextlib.contextmanager
-def _lease(*, exclusive: bool = False) -> Generator[None, None, None]:
+def _lease(*, exclusive: bool = False) -> Generator[None]:
     with lease_lifecycle().lease(exclusive=exclusive):
         yield
 
@@ -691,7 +691,7 @@ def read_chunks_with_services(
     chunksize: int | None = 250000,
     first_csv: bool = False,
     exact_columns: set[str] | None = None,
-) -> Generator[pd.DataFrame, None, None]:
+) -> Generator[pd.DataFrame]:
     with services.lifecycle.lease():
         yield from _read_chunks_with_services(
             services,
@@ -722,7 +722,7 @@ def _read_chunks_with_services(
     chunksize: int | None,
     first_csv: bool,
     exact_columns: set[str] | None,
-) -> Generator[pd.DataFrame, None, None]:
+) -> Generator[pd.DataFrame]:
     generation, manifest = ensure_with_services(services, path)
     members = manifest["members"]
     if first_csv:
