@@ -154,7 +154,7 @@ def _endpoint_records(frame: pd.DataFrame, path: Path, spec: EndpointFields) -> 
     )
 
 
-def _observed_source_pieces(path, chunksize):
+def _observed_source_pieces(path: Path, chunksize: int):
     pieces = []
     rows_scanned = 0
     for raw in read_airport_input_chunks(path, chunksize=chunksize):

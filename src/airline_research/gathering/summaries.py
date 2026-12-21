@@ -10,9 +10,10 @@ import hashlib
 import json
 import os
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -44,7 +45,7 @@ def _loaded_code_sha256() -> str:
     ).hexdigest()
 
 
-def _canonical(value):
+def _canonical(value: object):
     if value is None or type(value) in (str, bool, int, float):
         return [type(value).__name__, value]
     if isinstance(value, Path):
@@ -60,7 +61,7 @@ def _canonical(value):
     raise TypeError("Unsupported summary setting")
 
 
-def _null_kind(value):
+def _null_kind(value: object):
     if value is pd.NA:
         return "NA"
     if value is None:
@@ -70,7 +71,7 @@ def _null_kind(value):
     return "nan"
 
 
-def assert_exact(actual, expected):
+def assert_exact(actual: Any, expected: Any):
     pd.testing.assert_frame_equal(
         actual,
         expected,
@@ -87,7 +88,7 @@ def assert_exact(actual, expected):
                 raise AssertionError(f"Object null changed: {col}")
 
 
-def _write_value(value, work, parts):
+def _write_value(value: object, work: Path, parts: list[dict[str, Any]]):
     if isinstance(value, pd.DataFrame):
         if (
             isinstance(value.index, pd.MultiIndex)
@@ -120,7 +121,7 @@ def _write_value(value, work, parts):
     raise TypeError("Unsupported summary return value")
 
 
-def _read_frame(path, part):
+def _read_frame(path: Path, part: Mapping[str, Any]):
     frame = pd.read_parquet(path)
     for col, dtype in part["dtypes"].items():
         frame[col] = frame[col].astype(dtype)
@@ -133,7 +134,7 @@ def _read_frame(path, part):
     return frame
 
 
-def _read_value(tree, work, parts):
+def _read_value(tree: Mapping[str, Any], work: Path, parts: Sequence[Mapping[str, Any]]):
     if "frame" in tree:
         part = parts[tree["frame"]]
         return _read_frame(store.local_file(work, part["file"]), part)
@@ -144,7 +145,7 @@ def _read_value(tree, work, parts):
     return tree["scalar"]
 
 
-def _load(view, identity):
+def _load(view: Path, identity: dict[str, object]):
     try:
         if view.is_symlink():
             raise ValueError("Storage symlinks are not supported")
@@ -183,7 +184,7 @@ def legacy_summary_services() -> SummaryServices:
     )
 
 
-def prepared(path, name, parameters, build):
+def prepared(path: Path, name: str, parameters: object, build: Callable[[], object]):
     return prepared_with_services(legacy_summary_services(), path, name, parameters, build)
 
 
@@ -232,7 +233,7 @@ def prepared_with_services(
             with source.lifecycle.lock_factory(source.paths.paths.build_lock):
                 try:
 
-                    def memory(v):
+                    def memory(v: Any):
                         if isinstance(v, pd.DataFrame):
                             return int(v.memory_usage(index=True, deep=True).sum()) + 65536
                         return sum(memory(x) for x in v) if isinstance(v, (tuple, list)) else 4096

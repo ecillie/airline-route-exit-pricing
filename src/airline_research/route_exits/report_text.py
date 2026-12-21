@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Protocol, cast, runtime_checkable
+from typing import Any, Protocol, cast, runtime_checkable
 
 import pandas as pd
 
@@ -48,7 +48,7 @@ class TextEventRow(Protocol):
     exit_status: str
 
 
-def format_number(value) -> str:
+def format_number(value: Any) -> str:
     if pd.isna(value):
         return ""
     return f"{float(value):,.0f}"

@@ -39,11 +39,11 @@ def legacy_storage_services() -> StorageServices:
     )
 
 
-def files_under(path):
+def files_under(path: str | Path):
     yield from store.files_under(Path(path))
 
 
-def tree_bytes(path):
+def tree_bytes(path: str | Path):
     return store.tree_bytes(Path(path))
 
 
@@ -59,11 +59,17 @@ def _views():
     yield from cache.retention_store().views()
 
 
-def _removable_view(path):
+def _removable_view(path: Path):
     return store.removable_view(path)
 
 
-def trim_views(target, *, dry_run=False, removed=None, preserve_summaries=False):
+def trim_views(
+    target: int,
+    *,
+    dry_run: bool = False,
+    removed: list[dict[str, str | int]] | None = None,
+    preserve_summaries: bool = False,
+):
     return cache.retention_store().trim_views(
         target,
         dry_run=dry_run,
@@ -76,11 +82,11 @@ def read_operation_records(path: Path) -> dict[str, OperationRecord]:
     return store.read_operation_records(path)
 
 
-def record_operation(kind, peak_bytes, reservation_bytes):
+def record_operation(kind: str, peak_bytes: int, reservation_bytes: int):
     cache.retention_store().record_operation(kind, peak_bytes, reservation_bytes)
 
 
-def maintain(*, budget=None, clear_views=False, dry_run=True):
+def maintain(*, budget: int | None = None, clear_views: bool = False, dry_run: bool = True):
     return maintain_with_services(
         legacy_storage_services(),
         budget=budget,
@@ -140,11 +146,11 @@ def maintain_with_services(
         }
 
 
-def recover(path, generation):
+def recover(path: str | Path, generation: str):
     return recover_with_services(legacy_storage_services(), path, generation)
 
 
-def recover_with_services(services: StorageServices, path: Path, generation: str) -> dict:
+def recover_with_services(services: StorageServices, path: str | Path, generation: str) -> dict:
     path = Path(path).resolve()
     folder = services.generations.resolve_bundle(path)
     if not GENERATION_NAME.fullmatch(generation):
@@ -165,7 +171,7 @@ def recover_with_services(services: StorageServices, path: Path, generation: str
         }
 
 
-def report(*, verify=False):
+def report(*, verify: bool = False):
     return report_with_services(legacy_storage_services(), verify=verify)
 
 

@@ -180,7 +180,9 @@ def _standardize_marketing_chunk(
     )
 
 
-def _marketing_source_pieces(path, directional, start, end):
+def _marketing_source_pieces(
+    path: Path, directional: bool, start: pd.Period | None, end: pd.Period | None
+):
     options = source_service.MarketingSourceOptions(directional=directional, start=start, end=end)
     return source_service.prepare_marketing_source(
         path,

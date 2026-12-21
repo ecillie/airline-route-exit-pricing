@@ -39,7 +39,7 @@ def display_source_result(generation: Path, manifest: dict) -> None:
     cli.display_source_result(generation, manifest)
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None):
     return cli.main(argv)
 
 

@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -46,7 +47,7 @@ def write_excel_tables(
         return sheet
 
     def write_frame(
-        sheet,
+        sheet: Any,
         frame: pd.DataFrame,
         *,
         table_name: str,

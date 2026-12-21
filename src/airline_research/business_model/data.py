@@ -105,7 +105,7 @@ def _first_column(frame: pd.DataFrame, aliases: Sequence[str]) -> str | None:
     return next((column for column in aliases if column in frame.columns), None)
 
 
-def _numeric(frame: pd.DataFrame, aliases: Sequence[str], default=np.nan) -> pd.Series:
+def _numeric(frame: pd.DataFrame, aliases: Sequence[str], default: float = np.nan) -> pd.Series:
     column = _first_column(frame, aliases)
     if column is None:
         return pd.Series(default, index=frame.index, dtype=float)
@@ -596,7 +596,9 @@ def load_b43(
     return result[columns], rows_read
 
 
-def _db1b_source_pieces(path, start_year, end_year, carriers):
+def _db1b_source_pieces(
+    path: Path, start_year: int | None, end_year: int | None, carriers: set[str] | None
+):
     pieces = []
     rows_read = 0
     for raw in read_table_chunks(path, wanted_columns=set(DB1B_COLUMNS)):
@@ -704,7 +706,14 @@ def load_db1b(
     return annual[columns], rows_read
 
 
-def _ontime_source_pieces(path, start_year, end_year, carriers, carrier_aliases, carrier_basis):
+def _ontime_source_pieces(
+    path: Path,
+    start_year: int | None,
+    end_year: int | None,
+    carriers: set[str] | None,
+    carrier_aliases: Sequence[str],
+    carrier_basis: str,
+):
     pieces = []
     rows_read = 0
     for raw in read_table_chunks(path, wanted_columns=set(ONTIME_COLUMNS)):

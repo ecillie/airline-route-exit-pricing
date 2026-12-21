@@ -3,7 +3,7 @@
 import argparse
 import sys
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -198,7 +198,7 @@ class FormDownloadAction:
         )
 
 
-def _attempt(action, description: str) -> str:
+def _attempt(action: Callable[[], str], description: str) -> str:
     for attempt in range(1, 4):
         try:
             result = action()

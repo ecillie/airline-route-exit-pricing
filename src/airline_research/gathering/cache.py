@@ -18,10 +18,10 @@ import threading
 import time
 import uuid
 import zipfile
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Collection, Generator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import BinaryIO, cast
+from typing import IO, Any, BinaryIO, cast
 
 import pandas as pd
 import pyarrow as pa
@@ -33,7 +33,7 @@ from ..paths import default_project_root, is_checkout_package
 from . import schemas, store
 from .domain import GatheringPaths
 from .policy import CapacityPolicy
-from .schemas import parse_view_manifest
+from .schemas import SourceMember, parse_view_manifest
 from .services import (
     DownloadCapacityGuard,
     LeaseLifecycle,
@@ -80,7 +80,7 @@ def _summary_build() -> Generator[None]:
         yield
 
 
-def sha256(path):
+def sha256(path: str | Path):
     digest = hashlib.sha256()
     with Path(path).open("rb") as stream:
         while block := stream.read(1024**2):
@@ -88,7 +88,7 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def _publish(folder, generation, identity):
+def _publish(folder: Path, generation: Path, identity: str):
     store.publish_generation(folder, generation, identity)
 
 
@@ -102,7 +102,7 @@ def _headroom(path: Path, additional: int = 0) -> None:
         raise violation
 
 
-def guard_download(destination, additional):
+def guard_download(destination: str | Path, additional: int):
     DownloadCapacityGuard(
         lifecycle=lease_lifecycle(),
         capacity=CapacityPolicy(reserve_bytes=RESERVE, free_bytes=_disk_free),
@@ -130,7 +130,7 @@ def legacy_source_paths() -> SourcePathService:
     return SourcePathService(paths=default_gathering_paths(), read_inventory=_read_source_inventory)
 
 
-def managed(path):
+def managed(path: str | Path):
     return legacy_source_paths().managed(Path(path))
 
 
@@ -139,11 +139,11 @@ def _read_source_inventory() -> str:
     return importlib.resources.files(package_name).joinpath("sources.json").read_text()
 
 
-def registered(directory):
+def registered(directory: str | Path):
     return legacy_source_paths().registered(Path(directory))
 
 
-def bundle(path):
+def bundle(path: str | Path):
     return legacy_source_paths().bundle(Path(path))
 
 
@@ -175,19 +175,19 @@ def retention_store_with_paths(paths: SourcePathService) -> store.RetentionStore
     )
 
 
-def _generation(path, name, *, verify=False):
+def _generation(path: Path, name: str, *, verify: bool = False):
     return generation_store().validate(path, name, verify=verify)
 
 
-def _existing(path):
+def _existing(path: Path):
     return generation_store().existing(path)
 
 
-def cached(path):
+def cached(path: Path):
     return managed(path) and _existing(path) is not None
 
 
-def _csv_reader(stream, columns):
+def _csv_reader(stream: IO[bytes], columns: list[str]):
     return pacsv.open_csv(
         stream,
         read_options=pacsv.ReadOptions(column_names=columns, skip_rows=1, block_size=8 * 1024**2),
@@ -232,7 +232,7 @@ def legacy_source_build_services() -> SourceBuildServices:
     )
 
 
-def convert(source, logical_path=None):
+def convert(source: Path, logical_path: Path | None = None):
     return convert_with_services(legacy_source_build_services(), source, logical_path)
 
 
@@ -250,7 +250,7 @@ def convert_with_services(
         return _convert_source_unlocked(services, source, logical_path)
 
 
-def _convert_unlocked(source, logical_path):
+def _convert_unlocked(source: Path, logical_path: Path):
     return _convert_source_unlocked(legacy_source_build_services(), source, logical_path)
 
 
@@ -364,16 +364,16 @@ class RawSourceFetch:
         self.fetch_raw(self.logical_path, destination)
 
 
-def ensure(path, *, force=False, fetch=None):
+def ensure(path: str | Path, *, force: bool = False, fetch: Callable[[Path], object] | None = None):
     return ensure_with_services(legacy_source_build_services(), path, force=force, fetch=fetch)
 
 
 def ensure_with_services(
     services: SourceBuildServices,
-    path: Path,
+    path: str | Path,
     *,
     force: bool = False,
-    fetch: Callable[[Path], None] | None = None,
+    fetch: Callable[[Path], object] | None = None,
 ):
     path = Path(path).resolve()
     with services.lifecycle.lease():
@@ -388,7 +388,9 @@ def ensure_with_services(
                 return _ensure_source_unlocked(services, path, force=force, fetch=fetch)
 
 
-def _ensure_unlocked(path, *, force=False, fetch=None):
+def _ensure_unlocked(
+    path: Path, *, force: bool = False, fetch: Callable[[Path], object] | None = None
+):
     return _ensure_source_unlocked(legacy_source_build_services(), path, force=force, fetch=fetch)
 
 
@@ -397,7 +399,7 @@ def _ensure_source_unlocked(
     path: Path,
     *,
     force: bool = False,
-    fetch: Callable[[Path], None] | None = None,
+    fetch: Callable[[Path], object] | None = None,
 ):
     path = Path(path).resolve()
     existing = None if force else services.generations.existing(path)
@@ -442,7 +444,7 @@ def _reader_identity():
     }
 
 
-def _view_key(columns, chunksize, member):
+def _view_key(columns: list[str], chunksize: int | None, member: str):
     value = {
         **_reader_identity(),
         "columns": columns,
@@ -452,7 +454,7 @@ def _view_key(columns, chunksize, member):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:24]
 
 
-def _read_typed(path, part):
+def _read_typed(path: Path, part: Mapping[str, Any]):
     frame = pd.read_parquet(path)
     for col, dtype in part["dtypes"].items():
         frame[col] = frame[col].astype(dtype)
@@ -461,14 +463,20 @@ def _read_typed(path, part):
     return frame
 
 
-def _typed_member(generation, member, columns, chunksize):
+def _typed_member(
+    generation: Path, member: SourceMember, columns: list[str], chunksize: int | None
+):
     yield from _typed_member_with_services(
         legacy_source_build_services(), generation, member, columns, chunksize
     )
 
 
 def _typed_member_with_services(
-    services: SourceBuildServices, generation, member, columns, chunksize
+    services: SourceBuildServices,
+    generation: Path,
+    member: SourceMember,
+    columns: list[str],
+    chunksize: int | None,
 ):
     key = _view_key(columns, chunksize, member["file"])
     view = generation / ("view_" + key)
@@ -526,11 +534,13 @@ def _typed_member_with_services(
             yield _read_typed(view / part["file"], part)
 
 
-def _view_spec(view, key, member):
+def _view_spec(view: Path, key: str, member: Mapping[str, object]):
     return _view_spec_with_hash(sha256, view, key, member)
 
 
-def _view_spec_with_hash(hash_file: Callable[[Path], str], view, key, member):
+def _view_spec_with_hash(
+    hash_file: Callable[[Path], str], view: Path, key: str, member: Mapping[str, object]
+):
     try:
         if view.is_symlink():
             raise ValueError("Storage symlinks are not supported")
@@ -557,14 +567,21 @@ def _view_spec_with_hash(hash_file: Callable[[Path], str], view, key, member):
         return None
 
 
-def _build_view(work, generation, member, columns, chunksize):
+def _build_view(
+    work: Path, generation: Path, member: SourceMember, columns: list[str], chunksize: int | None
+):
     return _build_view_with_services(
         legacy_source_build_services(), work, generation, member, columns, chunksize
     )
 
 
 def _build_view_with_services(
-    services: SourceBuildServices, work, generation, member, columns, chunksize
+    services: SourceBuildServices,
+    work: Path,
+    generation: Path,
+    member: SourceMember,
+    columns: list[str],
+    chunksize: Any,
 ):
     if services.generations.sha256(generation / member["file"]) != member["sha256"]:
         raise RuntimeError("Source Parquet checksum mismatch; gather again with --force")
@@ -635,7 +652,12 @@ def _build_view_with_services(
 
 
 def read_chunks(
-    path, *, wanted_columns=None, chunksize=250000, first_csv=False, exact_columns=None
+    path: str | Path,
+    *,
+    wanted_columns: Collection[str] | None = None,
+    chunksize: int | None = 250000,
+    first_csv: bool = False,
+    exact_columns: Collection[str] | None = None,
 ):
     yield from read_chunks_with_services(
         legacy_source_build_services(),
@@ -649,12 +671,12 @@ def read_chunks(
 
 def read_chunks_with_services(
     services: SourceBuildServices,
-    path: Path,
+    path: str | Path,
     *,
-    wanted_columns: set[str] | None = None,
+    wanted_columns: Collection[str] | None = None,
     chunksize: int | None = 250000,
     first_csv: bool = False,
-    exact_columns: set[str] | None = None,
+    exact_columns: Collection[str] | None = None,
 ) -> Generator[pd.DataFrame]:
     with services.lifecycle.lease():
         yield from _read_chunks_with_services(
@@ -667,7 +689,14 @@ def read_chunks_with_services(
         )
 
 
-def _read_chunks(path, *, wanted_columns, chunksize, first_csv, exact_columns):
+def _read_chunks(
+    path: str | Path,
+    *,
+    wanted_columns: Collection[str] | None,
+    chunksize: int | None,
+    first_csv: bool,
+    exact_columns: Collection[str] | None,
+):
     yield from _read_chunks_with_services(
         legacy_source_build_services(),
         path,
@@ -680,12 +709,12 @@ def _read_chunks(path, *, wanted_columns, chunksize, first_csv, exact_columns):
 
 def _read_chunks_with_services(
     services: SourceBuildServices,
-    path: Path,
+    path: str | Path,
     *,
-    wanted_columns: set[str] | None,
+    wanted_columns: Collection[str] | None,
     chunksize: int | None,
     first_csv: bool,
-    exact_columns: set[str] | None,
+    exact_columns: Collection[str] | None,
 ) -> Generator[pd.DataFrame]:
     generation, manifest = ensure_with_services(services, path)
     members = manifest["members"]
@@ -718,12 +747,12 @@ def _read_chunks_with_services(
         yield from _typed_member_with_services(services, generation, member, columns, chunksize)
 
 
-def columns(path, *, first_csv=False):
+def columns(path: str | Path, *, first_csv: bool = False):
     return columns_with_services(legacy_source_build_services(), path, first_csv=first_csv)
 
 
 def columns_with_services(
-    services: SourceBuildServices, path: Path, *, first_csv: bool = False
+    services: SourceBuildServices, path: str | Path, *, first_csv: bool = False
 ) -> list[str]:
     _, manifest = ensure_with_services(services, path)
     result = next(
@@ -739,6 +768,6 @@ def columns_with_services(
     return result
 
 
-def source_mtime(path):
+def source_mtime(path: Path):
     _, manifest = ensure(path)
     return manifest["source_mtime_ns"] / 1e9

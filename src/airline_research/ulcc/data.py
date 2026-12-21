@@ -94,7 +94,7 @@ def aggregate_t100(t100: pd.DataFrame) -> pd.DataFrame:
     return aggregation.aggregate_t100(t100)
 
 
-def _t100_source_pieces(path, start, end):
+def _t100_source_pieces(path: Path, start: str | None, end: str | None):
     return source_service.t100_source_pieces(
         path, start, end, read_kind=_read_kind, aggregate=aggregate_t100
     )
@@ -131,7 +131,9 @@ def load_t100_aggregated(
     return aggregation.combine_t100_pieces(pieces), row_count
 
 
-def _db1b_source_pieces(path, start, end, fare_min, fare_max):
+def _db1b_source_pieces(
+    path: Path, start: str | None, end: str | None, fare_min: float, fare_max: float
+):
     return source_service.db1b_source_pieces(
         path,
         start,

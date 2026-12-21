@@ -2,6 +2,7 @@
 
 import argparse
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -9,7 +10,7 @@ from . import report_excel, report_tables, report_text
 from .domain import MonthlyExitOptions
 
 
-def format_number(value) -> str:
+def format_number(value: Any) -> str:
     return report_text.format_number(value)
 
 

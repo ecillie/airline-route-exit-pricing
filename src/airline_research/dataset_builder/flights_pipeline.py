@@ -147,7 +147,7 @@ def merge_datasets(
     return merged_df
 
 
-def _source_summary(path, kind):
+def _source_summary(path: Path, kind: str):
     from ..gathering.summaries import prepared
 
     def build():
