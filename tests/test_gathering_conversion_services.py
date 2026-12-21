@@ -135,14 +135,13 @@ class TestSourceConversionServices:
         assert case.source.read_bytes() == original
         assert case.services.generations.existing(case.source) is not None
         assert (
-            case.services.generations.validate(
-                case.source, generation.name, verify=True
-            )
+            case.services.generations.validate(case.source, generation.name, verify=True)
             is not None
         )
-        assert pq.read_table(generation.joinpath("member_000.parquet"))[
-            "CODE"
-        ].to_pylist() == ["001", "002"]
+        assert pq.read_table(generation.joinpath("member_000.parquet"))["CODE"].to_pylist() == [
+            "001",
+            "002",
+        ]
         assert (
             store.read_operation_records(
                 case.services.paths.paths.cache_root.joinpath("operations.json")
@@ -180,17 +179,13 @@ class TestSourceConversionServices:
         self, missing_case: MissingSourceCase
     ) -> None:
         first = cache.ensure_with_services(missing_case.services, missing_case.source)
-        second = cache.ensure_with_services(
-            missing_case.warm_services, missing_case.source
-        )
+        second = cache.ensure_with_services(missing_case.warm_services, missing_case.source)
 
         assert second == first
         assert first[1]["logical_source_sha256"] is None
         assert not missing_case.source.exists()
 
-    def test_external_root_failed_refresh_keeps_current(
-        self, case: ConversionCase
-    ) -> None:
+    def test_external_root_failed_refresh_keeps_current(self, case: ConversionCase) -> None:
         generation, _ = cache.ensure_with_services(case.services, case.source)
 
         with pytest.raises(AssertionError, match="Unexpected source fetch"):
@@ -200,9 +195,7 @@ class TestSourceConversionServices:
 
     @pytest.fixture
     def warm_view(self, case: ConversionCase) -> WarmViewCase:
-        expected = tuple(
-            cache.read_chunks_with_services(case.services, case.source, chunksize=1)
-        )
+        expected = tuple(cache.read_chunks_with_services(case.services, case.source, chunksize=1))
         generation, _ = cache.ensure_with_services(case.services, case.source)
         view = next(generation.glob("view_*"))
         case.source.unlink()
@@ -214,9 +207,7 @@ class TestSourceConversionServices:
         )
 
     @pytest.fixture
-    def warm_no_csv(
-        self, warm_view: WarmViewCase, monkeypatch: pytest.MonkeyPatch
-    ) -> WarmViewCase:
+    def warm_no_csv(self, warm_view: WarmViewCase, monkeypatch: pytest.MonkeyPatch) -> WarmViewCase:
         def reject_csv(*_args: object, **_kwargs: object) -> None:
             raise AssertionError("Warm view parsed CSV")
 
@@ -229,17 +220,11 @@ class TestSourceConversionServices:
         monkeypatch.chdir(tmp_path)
 
         actual = tuple(
-            cache.read_chunks_with_services(
-                warm_no_csv.services, warm_no_csv.source, chunksize=1
-            )
+            cache.read_chunks_with_services(warm_no_csv.services, warm_no_csv.source, chunksize=1)
         )
 
-        assert warm_no_csv.view.is_relative_to(
-            warm_no_csv.services.paths.paths.cache_root
-        )
-        assert cache.columns_with_services(
-            warm_no_csv.services, warm_no_csv.source
-        ) == [
+        assert warm_no_csv.view.is_relative_to(warm_no_csv.services.paths.paths.cache_root)
+        assert cache.columns_with_services(warm_no_csv.services, warm_no_csv.source) == [
             "CODE",
             "VALUE",
         ]
@@ -258,13 +243,9 @@ class TestSourceConversionServices:
         warm_view.view.joinpath("part_00000.parquet").write_bytes(b"broken")
         return warm_view
 
-    def test_external_root_rebuilds_corrupt_view_offline(
-        self, corrupt_view: WarmViewCase
-    ) -> None:
+    def test_external_root_rebuilds_corrupt_view_offline(self, corrupt_view: WarmViewCase) -> None:
         actual = tuple(
-            cache.read_chunks_with_services(
-                corrupt_view.services, corrupt_view.source, chunksize=1
-            )
+            cache.read_chunks_with_services(corrupt_view.services, corrupt_view.source, chunksize=1)
         )
 
         assert len(actual) == len(corrupt_view.expected)
@@ -280,9 +261,7 @@ class TestSourceConversionServices:
         raw_root = case.services.paths.paths.raw_root
         options = TableReaderOptions()
         selected = tuple(
-            discover_source_files(
-                [raw_root], label="source", store=adapter, options=options
-            )
+            discover_source_files([raw_root], label="source", store=adapter, options=options)
         )
         first = tuple(
             read_source_table_chunks(
@@ -317,11 +296,7 @@ class TestSourceConversionServices:
             )
         )
 
-        assert (
-            shared_reader_case.selected
-            == tuple(retained)
-            == (shared_reader_case.source,)
-        )
+        assert shared_reader_case.selected == tuple(retained) == (shared_reader_case.source,)
         assert len(shared_reader_case.first) == len(second) == 2
         for current, expected in zip(second, shared_reader_case.first, strict=True):
             pd.testing.assert_frame_equal(current, expected, check_exact=True)
@@ -372,6 +347,4 @@ class TestSourceConversionServices:
 
         assert isinstance(actual, pd.DataFrame)
         pd.testing.assert_frame_equal(actual, warm_summary.expected, check_exact=True)
-        assert warm_summary.view.is_relative_to(
-            warm_summary.services.source.paths.paths.cache_root
-        )
+        assert warm_summary.view.is_relative_to(warm_summary.services.source.paths.paths.cache_root)

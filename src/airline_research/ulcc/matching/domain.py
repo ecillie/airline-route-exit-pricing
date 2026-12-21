@@ -47,9 +47,7 @@ class MatchingOptions:
             and not self.disable_global_balance
             and self.controls_per_treated == 1
         )
-        settings_type = (
-            ProspectiveMatchSettings if self.prospective_controls else MatchSettings
-        )
+        settings_type = ProspectiveMatchSettings if self.prospective_controls else MatchSettings
         return settings_type(
             controls_per_treated=self.controls_per_treated,
             pre_event_quarters=self.pre_event_quarters,

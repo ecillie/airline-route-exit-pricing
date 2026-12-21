@@ -127,9 +127,7 @@ def default_gathering_paths() -> GatheringPaths:
 
 
 def legacy_source_paths() -> SourcePathService:
-    return SourcePathService(
-        paths=default_gathering_paths(), read_inventory=_read_source_inventory
-    )
+    return SourcePathService(paths=default_gathering_paths(), read_inventory=_read_source_inventory)
 
 
 def managed(path):
@@ -192,9 +190,7 @@ def cached(path):
 def _csv_reader(stream, columns):
     return pacsv.open_csv(
         stream,
-        read_options=pacsv.ReadOptions(
-            column_names=columns, skip_rows=1, block_size=8 * 1024**2
-        ),
+        read_options=pacsv.ReadOptions(column_names=columns, skip_rows=1, block_size=8 * 1024**2),
         parse_options=pacsv.ParseOptions(newlines_in_values=True),
         convert_options=pacsv.ConvertOptions(
             column_types={c: pa.string() for c in columns},
@@ -255,14 +251,10 @@ def convert_with_services(
 
 
 def _convert_unlocked(source, logical_path):
-    return _convert_source_unlocked(
-        legacy_source_build_services(), source, logical_path
-    )
+    return _convert_source_unlocked(legacy_source_build_services(), source, logical_path)
 
 
-def _convert_source_unlocked(
-    services: SourceBuildServices, source: Path, logical_path: Path
-):
+def _convert_source_unlocked(services: SourceBuildServices, source: Path, logical_path: Path):
     source = Path(source)
     logical_path = Path(logical_path if logical_path is not None else source).resolve()
     folder = services.paths.bundle(logical_path)
@@ -291,14 +283,13 @@ def _convert_source_unlocked(
             members = [
                 m
                 for m in archive.namelist()
-                if m.lower().endswith((".csv", ".txt"))
-                and not m.startswith("__MACOSX/")
+                if m.lower().endswith((".csv", ".txt")) and not m.startswith("__MACOSX/")
             ]
             if not members:
                 raise ValueError(f"No CSV/TXT member found in {source}")
-            reservation = 2 * sum(
-                archive.getinfo(m).file_size for m in members
-            ) + 1024**2 * len(members)
+            reservation = 2 * sum(archive.getinfo(m).file_size for m in members) + 1024**2 * len(
+                members
+            )
             services.check_headroom(folder, reservation)
             for number, name in enumerate(members):
                 with archive.open(name) as stream:
@@ -307,9 +298,7 @@ def _convert_source_unlocked(
                 rows, groups = 0, 0
                 with archive.open(name) as stream:
                     reader = _csv_reader(stream, columns)
-                    with pq.ParquetWriter(
-                        file, reader.schema, compression="zstd"
-                    ) as writer:
+                    with pq.ParquetWriter(file, reader.schema, compression="zstd") as writer:
                         for batch in reader:
                             writer.write_batch(batch, row_group_size=batch.num_rows)
                             rows += batch.num_rows
@@ -319,9 +308,7 @@ def _convert_source_unlocked(
                 with archive.open(name) as stream:
                     verified_groups = 0
                     for i, batch in enumerate(_csv_reader(stream, columns)):
-                        if not parquet.read_row_group(i).equals(
-                            pa.Table.from_batches([batch])
-                        ):
+                        if not parquet.read_row_group(i).equals(pa.Table.from_batches([batch])):
                             raise AssertionError(
                                 f"Source/Parquet mismatch in {source.name}, {name}, batch {i}"
                             )
@@ -346,9 +333,7 @@ def _convert_source_unlocked(
                 "Source archive changed during conversion; no generation was published"
             )
         _json(work / "manifest.json", manifest)
-        download_bytes = (
-            source.stat().st_size if source.parent.name.startswith(".download_") else 0
-        )
+        download_bytes = source.stat().st_size if source.parent.name.startswith(".download_") else 0
         services.retention.record_operation(
             "source",
             store.tree_bytes(work) + download_bytes,
@@ -380,9 +365,7 @@ class RawSourceFetch:
 
 
 def ensure(path, *, force=False, fetch=None):
-    return ensure_with_services(
-        legacy_source_build_services(), path, force=force, fetch=fetch
-    )
+    return ensure_with_services(legacy_source_build_services(), path, force=force, fetch=fetch)
 
 
 def ensure_with_services(
@@ -399,19 +382,14 @@ def ensure_with_services(
         folder = services.paths.bundle(path)
         folder.mkdir(parents=True, exist_ok=True)
         with services.lifecycle.lock_factory(folder / ".source.lock"):
-            if (
-                not force
-                and (existing := services.generations.existing(path)) is not None
-            ):
+            if not force and (existing := services.generations.existing(path)) is not None:
                 return existing
             with services.lifecycle.lock_factory(services.paths.paths.build_lock):
                 return _ensure_source_unlocked(services, path, force=force, fetch=fetch)
 
 
 def _ensure_unlocked(path, *, force=False, fetch=None):
-    return _ensure_source_unlocked(
-        legacy_source_build_services(), path, force=force, fetch=fetch
-    )
+    return _ensure_source_unlocked(legacy_source_build_services(), path, force=force, fetch=fetch)
 
 
 def _ensure_source_unlocked(
@@ -558,10 +536,7 @@ def _view_spec_with_hash(hash_file: Callable[[Path], str], view, key, member):
             raise ValueError("Storage symlinks are not supported")
         spec = json.loads(_local_file(view, "manifest.json").read_text())
         digest = spec.pop("manifest_sha256")
-        if (
-            hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
-            != digest
-        ):
+        if hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest() != digest:
             return None
         spec = parse_view_manifest(spec)
         if (
@@ -572,8 +547,7 @@ def _view_spec_with_hash(hash_file: Callable[[Path], str], view, key, member):
         ):
             return None
         if not all(
-            (file := _local_file(view, part["file"])).name
-            == f"part_{index:05d}.parquet"
+            (file := _local_file(view, part["file"])).name == f"part_{index:05d}.parquet"
             and hash_file(file) == part["sha256"]
             for index, part in enumerate(spec["parts"])
         ):
@@ -593,15 +567,11 @@ def _build_view_with_services(
     services: SourceBuildServices, work, generation, member, columns, chunksize
 ):
     if services.generations.sha256(generation / member["file"]) != member["sha256"]:
-        raise RuntimeError(
-            "Source Parquet checksum mismatch; gather again with --force"
-        )
+        raise RuntimeError("Source Parquet checksum mismatch; gather again with --force")
     services.check_headroom(generation, 0)
 
     csv_path = work / "projection.csv"
-    empty_projection = pa.table(
-        {column: pa.array([], type=pa.string()) for column in columns}
-    )
+    empty_projection = pa.table({column: pa.array([], type=pa.string()) for column in columns})
     with pa.BufferOutputStream() as header_buffer:
         pacsv.write_csv(empty_projection, header_buffer)
         header_bytes = header_buffer.getvalue().size
@@ -619,9 +589,7 @@ def _build_view_with_services(
             if batch_count == 0:
                 pacsv.write_csv(empty_projection, stream)
     projection_bytes = (
-        csv_path.stat().st_size + (batch_count - 1) * header_bytes
-        if batch_count > 0
-        else 0
+        csv_path.stat().st_size + (batch_count - 1) * header_bytes if batch_count > 0 else 0
     )
     rows = member["rows"]
     parts = 1 if chunksize is None else max(1, (rows + chunksize - 1) // chunksize)
@@ -644,9 +612,7 @@ def _build_view_with_services(
                 "dtypes": {c: str(d) for c, d in frame.dtypes.items()},
                 "sha256": services.generations.sha256(file),
             }
-            pd.testing.assert_frame_equal(
-                frame, _read_typed(file, part), check_exact=True
-            )
+            pd.testing.assert_frame_equal(frame, _read_typed(file, part), check_exact=True)
             spec["parts"].append(part)
             services.check_headroom(work, 0)
     finally:
@@ -654,9 +620,7 @@ def _build_view_with_services(
             parsed.close()
     peak_bytes = store.tree_bytes(work)
     csv_path.unlink()
-    spec["manifest_sha256"] = hashlib.sha256(
-        json.dumps(spec, sort_keys=True).encode()
-    ).hexdigest()
+    spec["manifest_sha256"] = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
     _json(work / "manifest.json", spec)
     services.retention.record_operation(
         "view",
@@ -738,7 +702,8 @@ def _read_chunks_with_services(
             missing = [c for c in exact_columns if c not in mapping]
             if missing:
                 raise ValueError(
-                    f"Missing columns in {Path(path).name}: {missing}\nAvailable columns: {list(mapping)}"
+                    f"Missing columns in {Path(path).name}: {missing}\n"
+                    f"Available columns: {list(mapping)}"
                 )
             columns = [c for c in available if c.strip() in exact_columns]
         else:
@@ -750,15 +715,11 @@ def _read_chunks_with_services(
         if not columns:
             yield pd.DataFrame()
             continue
-        yield from _typed_member_with_services(
-            services, generation, member, columns, chunksize
-        )
+        yield from _typed_member_with_services(services, generation, member, columns, chunksize)
 
 
 def columns(path, *, first_csv=False):
-    return columns_with_services(
-        legacy_source_build_services(), path, first_csv=first_csv
-    )
+    return columns_with_services(legacy_source_build_services(), path, first_csv=first_csv)
 
 
 def columns_with_services(

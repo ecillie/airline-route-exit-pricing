@@ -89,14 +89,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     leads: list[pd.DataFrame] = []
     post_effects: list[pd.DataFrame] = []
     for outcome, panel in pseudo.items():
-        coefficient, lead, _ = estimate_event_study(
-            panel, outcome, EventStudySettings()
-        )
+        coefficient, lead, _ = estimate_event_study(panel, outcome, EventStudySettings())
         coefficients.append(coefficient)
         leads.append(lead)
-        post_effects.append(
-            estimate_drop_event_period(panel, outcome, EventStudySettings())
-        )
+        post_effects.append(estimate_drop_event_period(panel, outcome, EventStudySettings()))
 
     options.output_dir.mkdir(parents=True)
     chosen.to_csv(options.output_dir / "preselected_controls.csv", index=False)
@@ -139,9 +135,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "mean_match_distance": float(chosen["match_distance"].mean()),
         "maximum_match_distance": float(chosen["match_distance"].max()),
         "maximum_absolute_screened_smd": float(
-            balance.loc[
-                balance["feature"].isin(critical), "abs_smd_after_matching"
-            ].max()
+            balance.loc[balance["feature"].isin(critical), "abs_smd_after_matching"].max()
         ),
         "maximum_absolute_smd": float(balance["abs_smd_after_matching"].max()),
     }

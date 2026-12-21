@@ -107,57 +107,37 @@ class TestGenerationStore:
             generation=generation,
         )
 
-    def test_validated_generation_can_be_published_and_read(
-        self, case: GenerationCase
-    ) -> None:
-        assert (
-            case.repository.validate(case.source, case.generation.name, verify=True)
-            is not None
-        )
-        store.publish_generation(
-            case.generation.parent, case.generation, "data/raw/source.zip"
-        )
+    def test_validated_generation_can_be_published_and_read(self, case: GenerationCase) -> None:
+        assert case.repository.validate(case.source, case.generation.name, verify=True) is not None
+        store.publish_generation(case.generation.parent, case.generation, "data/raw/source.zip")
         assert case.repository.existing(case.source) == case.repository.validate(
             case.source, case.generation.name
         )
 
-    def test_corrupt_member_and_local_replacement_are_rejected(
-        self, case: GenerationCase
-    ) -> None:
-        store.publish_generation(
-            case.generation.parent, case.generation, "data/raw/source.zip"
-        )
+    def test_corrupt_member_and_local_replacement_are_rejected(self, case: GenerationCase) -> None:
+        store.publish_generation(case.generation.parent, case.generation, "data/raw/source.zip")
         case.source.parent.mkdir(parents=True)
         case.source.write_bytes(b"replacement")
         assert case.repository.existing(case.source) is None
         member = case.generation / "member_000.parquet"
         member.write_bytes(b"corrupt")
-        assert (
-            case.repository.validate(case.source, case.generation.name, verify=True)
-            is None
-        )
+        assert case.repository.validate(case.source, case.generation.name, verify=True) is None
 
-    def test_malformed_pointer_falls_back_to_cache_miss(
-        self, case: GenerationCase
-    ) -> None:
+    def test_malformed_pointer_falls_back_to_cache_miss(self, case: GenerationCase) -> None:
         store.write_json(
             case.generation.parent / "current.json",
             {"generation": 42, "source_path": "data/raw/source.zip"},
         )
         assert case.repository.existing(case.source) is None
 
-    def test_malformed_member_metadata_rejects_generation(
-        self, case: GenerationCase
-    ) -> None:
+    def test_malformed_member_metadata_rejects_generation(self, case: GenerationCase) -> None:
         path = case.generation / "manifest.json"
         manifest = json.loads(path.read_text())
         manifest["members"][0]["bytes"] = str(manifest["members"][0]["bytes"])
         store.write_json(path, manifest)
         assert case.repository.validate(case.source, case.generation.name) is None
 
-    def test_extra_manifest_fields_remain_in_legacy_result(
-        self, case: GenerationCase
-    ) -> None:
+    def test_extra_manifest_fields_remain_in_legacy_result(self, case: GenerationCase) -> None:
         path = case.generation / "manifest.json"
         manifest = json.loads(path.read_text())
         manifest["legacy_extra"] = {"retained": True}

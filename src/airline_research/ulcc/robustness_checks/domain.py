@@ -33,20 +33,14 @@ class RobustnessOptions:
     stacked_panel: Path = Path(
         "output/expanded_dataset/control_matching/stacked_event_study_panel.csv"
     )
-    matched_pairs: Path = Path(
-        "output/expanded_dataset/control_matching/matched_control_pairs.csv"
-    )
-    market_panel: Path = Path(
-        "output/expanded_dataset/market_quarter_analysis_panel.csv"
-    )
+    matched_pairs: Path = Path("output/expanded_dataset/control_matching/matched_control_pairs.csv")
+    market_panel: Path = Path("output/expanded_dataset/market_quarter_analysis_panel.csv")
     output_dir: Path = Path("output/expanded_dataset/robustness_checks")
 
     @property
     def planned_checks(self) -> frozenset[RobustnessCheck]:
         if RobustnessCheck.ALL in self.checks:
-            return frozenset(
-                check for check in RobustnessCheck if check != RobustnessCheck.ALL
-            )
+            return frozenset(check for check in RobustnessCheck if check != RobustnessCheck.ALL)
         return frozenset(self.checks)
 
     @property

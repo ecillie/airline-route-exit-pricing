@@ -25,9 +25,7 @@ def diagnostics(
         "candidate_exit_events": int(len(events)),
         "treated_markets": int(events["market"].nunique()) if len(events) else 0,
         "exits_by_carrier": (
-            events["exiting_carrier"].value_counts().sort_index().to_dict()
-            if len(events)
-            else {}
+            events["exiting_carrier"].value_counts().sort_index().to_dict() if len(events) else {}
         ),
         "first_quarter": str(panel["quarter"].min()),
         "last_quarter": str(panel["quarter"].max()),

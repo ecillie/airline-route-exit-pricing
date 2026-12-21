@@ -40,9 +40,7 @@ class ExampleSourceStore:
 
 
 class TestSharedSourceReader:
-    def test_discovery_merges_logical_files_and_excludes_cache(
-        self, tmp_path: Path
-    ) -> None:
+    def test_discovery_merges_logical_files_and_excludes_cache(self, tmp_path: Path) -> None:
         directory = tmp_path / "sources"
         directory.mkdir()
         csv_path = directory / "sample.csv"

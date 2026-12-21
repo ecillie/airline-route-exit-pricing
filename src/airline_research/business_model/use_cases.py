@@ -59,9 +59,7 @@ def run_business_model_analysis(
         top_airports = pd.DataFrame()
     else:
         ontime_inputs = (
-            options.on_time
-            if options.on_time is not None
-            else dependencies.default_ontime()
+            options.on_time if options.on_time is not None else dependencies.default_ontime()
         )
         carriers = (
             set(options.carriers)
@@ -86,9 +84,7 @@ def run_business_model_analysis(
             ontime_carrier_basis=options.on_time_carrier_basis.value,
         )
         if not top_airports.empty:
-            dependencies.publish_cbd_template(
-                top_airports, options.output_dir.expanduser()
-            )
+            dependencies.publish_cbd_template(top_airports, options.output_dir.expanduser())
     results = dependencies.score(
         raw_metrics,
         decimals=options.percentile_decimals,

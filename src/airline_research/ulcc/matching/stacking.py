@@ -34,9 +34,7 @@ def assemble_stacked_panel(
         stack["event_window_pre_quarters"] = pre_length
         stack["event_window_post_quarters"] = post_length
         stack["event_window_total_quarters"] = pre_length + 1 + post_length
-        stack["is_treated_market"] = (
-            stack["market"].eq(first["treated_market"]).astype(int)
-        )
+        stack["is_treated_market"] = stack["market"].eq(first["treated_market"]).astype(int)
         stack["event_time"] = stack["quarter"].astype("int64") - cohort.ordinal
         stack["stack_post"] = stack["event_time"].ge(0).astype(int)
         stack["treated_post"] = stack["is_treated_market"] * stack["stack_post"]

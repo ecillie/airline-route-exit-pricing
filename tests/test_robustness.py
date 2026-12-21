@@ -65,9 +65,7 @@ class TestSpecificationStability:
     def test_all_includes_specification_stability(self) -> None:
         assert "specification-stability" in resolve_checks(["all"])
 
-    def test_expected_order_coefficients_and_metadata(
-        self, synthetic_panel: pd.DataFrame
-    ) -> None:
+    def test_expected_order_coefficients_and_metadata(self, synthetic_panel: pd.DataFrame) -> None:
         results = estimate_specification_stability(
             synthetic_panel,
             "log_average_fare",
@@ -84,12 +82,8 @@ class TestSpecificationStability:
         assert results.loc[5, "fixed_effects"] == "stack-by-market; stack-by-quarter"
         assert results.loc[5, "preferred_specification"]
 
-    def test_missing_outcome_has_useful_error(
-        self, synthetic_panel: pd.DataFrame
-    ) -> None:
-        with pytest.raises(
-            ValueError, match="Outcome 'missing_outcome' is unavailable"
-        ):
+    def test_missing_outcome_has_useful_error(self, synthetic_panel: pd.DataFrame) -> None:
+        with pytest.raises(ValueError, match="Outcome 'missing_outcome' is unavailable"):
             estimate_specification_stability(
                 synthetic_panel,
                 "missing_outcome",

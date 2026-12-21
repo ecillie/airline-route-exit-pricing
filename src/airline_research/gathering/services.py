@@ -109,9 +109,7 @@ class SourceCatalog:
     def registered(self, directory: Path) -> list[Path]:
         directory = Path(directory).resolve()
         data_root = (self.root / "data").resolve()
-        if not directory.is_relative_to(data_root) and not data_root.is_relative_to(
-            directory
-        ):
+        if not directory.is_relative_to(data_root) and not data_root.is_relative_to(directory):
             return []
         rows = json.loads(self.read_inventory())
         paths = [self.root / row["path"] for row in rows]
@@ -122,9 +120,7 @@ class SourceCatalog:
                     paths.append(path)
                 except (OSError, ValueError, KeyError):
                     continue
-        return sorted(
-            {p.resolve() for p in paths if p.resolve().is_relative_to(directory)}
-        )
+        return sorted({p.resolve() for p in paths if p.resolve().is_relative_to(directory)})
 
 
 @dataclass(slots=True, kw_only=True, frozen=True)
@@ -146,9 +142,7 @@ class SourcePathService:
         source = path.resolve()
         if not self.managed(source):
             raise ValueError(f"Not a registered repository source location: {source}")
-        folder = self.paths.cache_root.joinpath(
-            source.relative_to(self.paths.root).with_suffix("")
-        )
+        folder = self.paths.cache_root.joinpath(source.relative_to(self.paths.root).with_suffix(""))
         for parent in (folder, *folder.parents):
             if parent.is_symlink():
                 raise ValueError("Storage symlinks are not supported")

@@ -16,8 +16,7 @@ from .raw_download import download_raw_t100_year
 
 DB1B_LAST_QUARTER = cast(pd.Period, pd.Period("2025Q2", freq="Q"))
 DB1B_URL = (
-    "https://transtats.bts.gov/PREZIP/"
-    "Origin_and_Destination_Survey_DB1BMarket_{year}_{quarter}.zip"
+    "https://transtats.bts.gov/PREZIP/Origin_and_Destination_Survey_DB1BMarket_{year}_{quarter}.zip"
 )
 
 
@@ -45,9 +44,7 @@ def requested_period_from_bounds(
 
 def first_directory(inputs: Sequence[str], label: str) -> Path:
     if len(inputs) != 1:
-        raise ValueError(
-            f"--download expects one {label} directory, not multiple paths."
-        )
+        raise ValueError(f"--download expects one {label} directory, not multiple paths.")
     path = Path(inputs[0]).expanduser()
     if path.exists() and not path.is_dir():
         raise ValueError(f"Download destination is not a directory: {path}")
@@ -61,9 +58,7 @@ def download_db1b(
     start: pd.Period,
     end: pd.Period,
 ) -> None:
-    available_end = (
-        end if end.ordinal <= DB1B_LAST_QUARTER.ordinal else DB1B_LAST_QUARTER
-    )
+    available_end = end if end.ordinal <= DB1B_LAST_QUARTER.ordinal else DB1B_LAST_QUARTER
     if start.ordinal > available_end.ordinal:
         raise ValueError(
             "Quarterly DB1B is only available through 2025Q2. "
@@ -120,9 +115,7 @@ def download_inputs_with_options(
     t100_directory = first_directory(options.t100, "T-100")
     db1b_directory = first_directory(options.db1b, "DB1B")
     session = requests.Session()
-    session.headers.update(
-        {"User-Agent": "EconResearch-ULCCExit/1.0 (BTS public-data download)"}
-    )
+    session.headers.update({"User-Agent": "EconResearch-ULCCExit/1.0 (BTS public-data download)"})
     for year in range(start.year, end.year + 1):
         for attempt in range(1, 4):
             try:

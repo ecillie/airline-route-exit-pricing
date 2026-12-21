@@ -17,8 +17,7 @@ from ..bts import (
 
 BTS_FORM_URL = "https://www.transtats.bts.gov/DL_SelectFields.aspx"
 DB1B_URL = (
-    "https://transtats.bts.gov/PREZIP/"
-    "Origin_and_Destination_Survey_DB1BMarket_{year}_{quarter}.zip"
+    "https://transtats.bts.gov/PREZIP/Origin_and_Destination_Survey_DB1BMarket_{year}_{quarter}.zip"
 )
 
 
@@ -67,8 +66,7 @@ def archive_columns(path: Path) -> set[str]:
         members = [
             member
             for member in archive.namelist()
-            if member.lower().endswith((".csv", ".txt"))
-            and not member.startswith("__MACOSX/")
+            if member.lower().endswith((".csv", ".txt")) and not member.startswith("__MACOSX/")
         ]
         if not members:
             return set()

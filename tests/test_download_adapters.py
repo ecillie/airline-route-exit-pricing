@@ -17,9 +17,7 @@ def marketing_download_case(
 ) -> tuple[argparse.Namespace, list[tuple[int, int]]]:
     requested: list[tuple[int, int]] = []
 
-    def record_month(
-        session: requests.Session, directory: Path, year: int, month: int
-    ) -> None:
+    def record_month(session: requests.Session, directory: Path, year: int, month: int) -> None:
         assert directory == tmp_path.joinpath("marketing")
         requested.append((year, month))
 
@@ -75,9 +73,7 @@ def quarterly_download_case(
 
 
 def test_quarterly_download_accepts_partial_namespace_across_years(
-    quarterly_download_case: tuple[
-        argparse.Namespace, list[int], list[tuple[str, str]]
-    ],
+    quarterly_download_case: tuple[argparse.Namespace, list[int], list[tuple[str, str]]],
 ) -> None:
     args, requested_years, requested_quarters = quarterly_download_case
     quarterly_download.download_inputs(args)

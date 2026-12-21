@@ -168,9 +168,7 @@ class TestDatasetBuilder:
             "quarter": 3,
             "carrier": "AA",
         }
-        ontime = pd.DataFrame(
-            [{**keys, "scheduled_flights": 10, "performed_flights": 9}]
-        )
+        ontime = pd.DataFrame([{**keys, "scheduled_flights": 10, "performed_flights": 9}])
         t100 = pd.DataFrame([{**keys, "departures": 9.0}])
         db1b = pd.DataFrame(columns=pd.Index([*keys, "db1b_passengers", "avg_fare"]))
 

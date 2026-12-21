@@ -31,9 +31,7 @@ class DownloadDb1b(Protocol):
 
 @runtime_checkable
 class DownloadT100(Protocol):
-    def __call__(
-        self, session: requests.Session, directory: Path, year: int
-    ) -> None: ...
+    def __call__(self, session: requests.Session, directory: Path, year: int) -> None: ...
 
 
 @runtime_checkable
@@ -80,9 +78,7 @@ def acquire_raw_source(
 ) -> None:
     name = logical_path.name
     with dependencies.open_session() as session:
-        session.headers["User-Agent"] = (
-            "EconResearch-ParquetGathering/1.0 (BTS public data)"
-        )
+        session.headers["User-Agent"] = "EconResearch-ParquetGathering/1.0 (BTS public data)"
         if match := re.fullmatch(r"DB1BMarket_(\d{4})Q([1-4])\.zip", name):
             dependencies.db1b(
                 session,
@@ -95,12 +91,8 @@ def acquire_raw_source(
         if match := re.fullmatch(r"T100_Domestic_Segment_(\d{4})\.zip", name):
             dependencies.t100(session, destination.parent, int(match[1]))
             return
-        if match := re.fullmatch(
-            r"Marketing_Carrier_On_Time_(\d{4})_(\d{1,2})\.zip", name
-        ):
-            dependencies.marketing(
-                session, destination.parent, int(match[1]), int(match[2])
-            )
+        if match := re.fullmatch(r"Marketing_Carrier_On_Time_(\d{4})_(\d{1,2})\.zip", name):
+            dependencies.marketing(session, destination.parent, int(match[1]), int(match[2]))
             return
         if name == "bts_master_coordinate.zip":
             dependencies.master(destination, refresh=True)

@@ -65,9 +65,7 @@ def _metric_score_table(
     *,
     decimals: int | None,
 ) -> pd.DataFrame:
-    identifiers = raw_metrics[
-        [column for column in IDENTIFIER_COLUMNS if column in raw_metrics]
-    ]
+    identifiers = raw_metrics[[column for column in IDENTIFIER_COLUMNS if column in raw_metrics]]
     pieces: list[pd.DataFrame] = []
     for metric in METRIC_SPECS:
         raw = (
@@ -86,9 +84,7 @@ def _metric_score_table(
         piece["raw_value"] = pd.to_numeric(raw, errors="coerce")
         piece["percent_rank"] = scores
         piece["higher_is_fsnc"] = metric.higher_is_fsnc
-        piece["direction"] = (
-            "higher_to_fsnc" if metric.higher_is_fsnc else "higher_to_lcc"
-        )
+        piece["direction"] = "higher_to_fsnc" if metric.higher_is_fsnc else "higher_to_lcc"
         piece["source"] = metric.source
         piece["implementation_status"] = metric.implementation_status
         pieces.append(piece)
@@ -97,18 +93,14 @@ def _metric_score_table(
 
 def _carrier_year_indices(metric_scores: pd.DataFrame) -> pd.DataFrame:
     keys = [column for column in IDENTIFIER_COLUMNS if column in metric_scores]
-    grouped = metric_scores.groupby(
-        keys + ["index"], observed=True, as_index=False
-    ).agg(
+    grouped = metric_scores.groupby(keys + ["index"], observed=True, as_index=False).agg(
         index_score=("percent_rank", "mean"),
         metrics_present=("percent_rank", "count"),
     )
     expected = {index: len(metrics) for index, metrics in METRICS_BY_INDEX.items()}
     grouped["metrics_expected"] = grouped["index"].map(expected).astype(int)
     grouped["coverage_ratio"] = grouped["metrics_present"] / grouped["metrics_expected"]
-    grouped["index_complete"] = (
-        grouped["metrics_present"] == grouped["metrics_expected"]
-    )
+    grouped["index_complete"] = grouped["metrics_present"] == grouped["metrics_expected"]
 
     scores = grouped.pivot(index=keys, columns="index", values="index_score")
     coverage = grouped.pivot(index=keys, columns="index", values="coverage_ratio")
@@ -121,37 +113,25 @@ def _carrier_year_indices(metric_scores: pd.DataFrame) -> pd.DataFrame:
     result["spectrum_score"] = result[score_columns].mean(axis=1)
     result["index_standard_deviation"] = result[score_columns].std(axis=1, ddof=1)
     result["indices_present"] = result[score_columns].notna().sum(axis=1)
-    result["score_complete"] = result[
-        [f"{index}_complete" for index in INDEX_NAMES]
-    ].all(axis=1)
+    result["score_complete"] = result[[f"{index}_complete" for index in INDEX_NAMES]].all(axis=1)
     return result.sort_values(["year", "spectrum_score", "carrier"])
 
 
 def _carrier_scores(metric_scores: pd.DataFrame) -> pd.DataFrame:
     keys = [column for column in ("carrier", "carrier_name") if column in metric_scores]
-    grouped = metric_scores.groupby(
-        keys + ["index"], observed=True, as_index=False
-    ).agg(
+    grouped = metric_scores.groupby(keys + ["index"], observed=True, as_index=False).agg(
         index_score=("percent_rank", "mean"),
         metric_years_present=("percent_rank", "count"),
     )
-    year_counts = cast(
-        pd.Series, metric_scores.groupby(keys, observed=True)["year"].nunique()
-    )
+    year_counts = cast(pd.Series, metric_scores.groupby(keys, observed=True)["year"].nunique())
     years = year_counts.rename("years_present")
     grouped = grouped.merge(years.reset_index(), on=keys, how="left")
-    expected_per_year = {
-        index: len(metrics) for index, metrics in METRICS_BY_INDEX.items()
-    }
+    expected_per_year = {index: len(metrics) for index, metrics in METRICS_BY_INDEX.items()}
     grouped["metric_years_expected"] = (
         grouped["index"].map(expected_per_year) * grouped["years_present"]
     )
-    grouped["coverage_ratio"] = (
-        grouped["metric_years_present"] / grouped["metric_years_expected"]
-    )
-    grouped["index_complete"] = (
-        grouped["metric_years_present"] == grouped["metric_years_expected"]
-    )
+    grouped["coverage_ratio"] = grouped["metric_years_present"] / grouped["metric_years_expected"]
+    grouped["index_complete"] = grouped["metric_years_present"] == grouped["metric_years_expected"]
 
     scores = grouped.pivot(index=keys, columns="index", values="index_score")
     coverage = grouped.pivot(index=keys, columns="index", values="coverage_ratio")
@@ -165,9 +145,7 @@ def _carrier_scores(metric_scores: pd.DataFrame) -> pd.DataFrame:
     result["spectrum_score"] = result[score_columns].mean(axis=1)
     result["index_standard_deviation"] = result[score_columns].std(axis=1, ddof=1)
     result["indices_present"] = result[score_columns].notna().sum(axis=1)
-    result["score_complete"] = result[
-        [f"{index}_complete" for index in INDEX_NAMES]
-    ].all(axis=1)
+    result["score_complete"] = result[[f"{index}_complete" for index in INDEX_NAMES]].all(axis=1)
     result["spectrum_side"] = np.select(
         [result["spectrum_score"] < 0.5, result["spectrum_score"] > 0.5],
         ["closer_to_lcc", "closer_to_fsnc"],

@@ -88,20 +88,14 @@ def build_text_report(
         ),
         f"Exit requirement: at least {options.min_absence_months} consecutive inactive months",
         f"Minimum active months in prior 12: {options.min_active_months_before_exit}",
-        (
-            "Minimum performed flights in prior 12: "
-            f"{options.min_performed_flights_before_exit:g}"
-        ),
+        (f"Minimum performed flights in prior 12: {options.min_performed_flights_before_exit:g}"),
         (
             "Competition at exit: "
             + (
                 "required; at least one other airline must have a performed "
                 "nonstop flight on the exact airport pair in the exit-start month"
                 if options.require_competing_airline_at_exit
-                else (
-                    "recorded as a statistic only and not required for an event "
-                    "to qualify"
-                )
+                else ("recorded as a statistic only and not required for an event to qualify")
             )
         ),
         (
@@ -120,9 +114,7 @@ def build_text_report(
         if pd.notna(event.city_1) or pd.notna(event.city_2):
             location += f" ({event.city_1} / {event.city_2})"
         airline = event.airline if pd.notna(event.airline) else "Name unavailable"
-        carrier_label = (
-            "Marketing carrier" if options.carrier_level == "marketing" else "Carrier"
-        )
+        carrier_label = "Marketing carrier" if options.carrier_level == "marketing" else "Carrier"
         prior_service_line = (
             (
                 "   Prior 12 months: "
@@ -174,10 +166,7 @@ def build_text_report(
                 (
                     f"   Return: {event.return_month}"
                     if event.return_month
-                    else (
-                        "   Return: none observed through "
-                        f"{event.absence_observed_through}"
-                    )
+                    else (f"   Return: none observed through {event.absence_observed_through}")
                 ),
                 (
                     f"   Observed absence: {event.observed_absence_months} month(s); "

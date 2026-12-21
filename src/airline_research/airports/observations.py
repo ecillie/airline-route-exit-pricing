@@ -106,9 +106,7 @@ def _year_series(frame: pd.DataFrame, path: Path) -> pd.Series:
     return pd.Series(value, index=frame.index, dtype="Int64")
 
 
-def _endpoint_records(
-    frame: pd.DataFrame, path: Path, spec: EndpointFields
-) -> pd.DataFrame:
+def _endpoint_records(frame: pd.DataFrame, path: Path, spec: EndpointFields) -> pd.DataFrame:
     code_column = _first_column(frame, spec.code)
     id_column = _first_column(frame, spec.airport_id)
     if code_column is None and id_column is None:
@@ -179,9 +177,7 @@ class ObservedEvidenceFetch:
         return _observed_source_pieces(self.path, self.chunksize)
 
 
-def collect_observed_airports(
-    files: Sequence[Path], *, chunksize: int
-) -> tuple[pd.DataFrame, int]:
+def collect_observed_airports(files: Sequence[Path], *, chunksize: int) -> tuple[pd.DataFrame, int]:
     pieces: list[pd.DataFrame] = []
     rows_scanned = 0
     for index, path in enumerate(files, start=1):

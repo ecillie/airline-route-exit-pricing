@@ -46,9 +46,7 @@ def run_matching_analysis(
     rules = options.exit_rules
     settings = options.match_settings
     carrier_market, panel, events = dependencies.read(options.input_dir)
-    pairs, features, audit = dependencies.select(
-        carrier_market, panel, events, rules, settings
-    )
+    pairs, features, audit = dependencies.select(carrier_market, panel, events, rules, settings)
     stacked = dependencies.stack(panel, pairs, settings)
     balance = dependencies.balance(features)
     summary = dependencies.summarize(pairs, stacked, balance, audit, rules, settings)

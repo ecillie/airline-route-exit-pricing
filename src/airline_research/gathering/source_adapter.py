@@ -63,9 +63,7 @@ class GatheringSourceStore:
         wanted_columns: set[str] | None,
         chunksize: int,
     ) -> Iterable[pd.DataFrame]:
-        return self.read_source_chunks(
-            path, wanted_columns=wanted_columns, chunksize=chunksize
-        )
+        return self.read_source_chunks(path, wanted_columns=wanted_columns, chunksize=chunksize)
 
 
 def gathering_source_store() -> GatheringSourceStore:

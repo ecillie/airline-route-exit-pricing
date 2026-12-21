@@ -22,9 +22,7 @@ class GatheringRequestPolicy:
         if (
             options.apply or options.clear_views or options.view_budget_mib is not None
         ) and not options.maintain:
-            return ValueError(
-                "--apply, --clear-views and --view-budget-mib require --maintain"
-            )
+            return ValueError("--apply, --clear-views and --view-budget-mib require --maintain")
         if options.view_budget_mib is not None and options.view_budget_mib < 0:
             return ValueError("--view-budget-mib must be nonnegative")
         return None

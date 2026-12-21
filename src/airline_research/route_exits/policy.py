@@ -37,9 +37,7 @@ class EpisodeEligibilityPolicy:
             return EpisodeExclusion.PRE_FLIGHTS_TOO_FEW
         return None
 
-    def find_competitor_violation(
-        self, has_competitor: bool
-    ) -> EpisodeExclusion | None:
+    def find_competitor_violation(self, has_competitor: bool) -> EpisodeExclusion | None:
         if self.require_competing_airline_at_exit and has_competitor is False:
             return EpisodeExclusion.COMPETITOR_MISSING
         return None
@@ -53,9 +51,7 @@ class MonthlyExitPolicy:
         if self.options.min_absence_months < 1:
             return ValueError("--min-absence-months must be at least 1.")
         if not 1 <= self.options.min_active_months_before_exit <= 12:
-            return ValueError(
-                "--min-active-months-before-exit must be between 1 and 12."
-            )
+            return ValueError("--min-active-months-before-exit must be between 1 and 12.")
         if self.options.min_performed_flights_before_exit < 0:
             return ValueError("--min-performed-flights-before-exit cannot be negative.")
         if self.options.min_active_departures <= 0:

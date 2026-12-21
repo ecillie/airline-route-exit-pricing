@@ -40,12 +40,8 @@ def files_for_quarter_range(
     return select_files_for_quarter_range(inputs, kind=kind, start=start, end=end)
 
 
-def choose_column(
-    frame: pd.DataFrame, logical_name: str, *, required: bool = False
-) -> str | None:
-    return standardization.choose_column(
-        frame, logical_name, required=required, catalog=CATALOG
-    )
+def choose_column(frame: pd.DataFrame, logical_name: str, *, required: bool = False) -> str | None:
+    return standardization.choose_column(frame, logical_name, required=required, catalog=CATALOG)
 
 
 def make_quarter(frame: pd.DataFrame, source: Path) -> pd.Series:
@@ -83,18 +79,14 @@ def load_standardized(inputs: Sequence[str], kind: str) -> pd.DataFrame:
     if kind not in {"t100", "db1b"}:
         raise ValueError("kind must be 't100' or 'db1b'.")
     pieces = [
-        frame
-        for path in discover_files(inputs, label=kind)
-        for frame in _read_kind(path, kind)
+        frame for path in discover_files(inputs, label=kind) for frame in _read_kind(path, kind)
     ]
     if not pieces:
         raise ValueError(f"No usable {kind} records found.")
     return pd.concat(pieces, ignore_index=True)
 
 
-def filter_quarters(
-    frame: pd.DataFrame, start: str | None, end: str | None
-) -> pd.DataFrame:
+def filter_quarters(frame: pd.DataFrame, start: str | None, end: str | None) -> pd.DataFrame:
     return source_service.filter_quarters(frame, start, end)
 
 
@@ -160,9 +152,7 @@ class DB1BSourceBuild:
     fare_max: float
 
     def __call__(self) -> tuple[list[pd.DataFrame], int]:
-        return _db1b_source_pieces(
-            self.path, self.start, self.end, self.fare_min, self.fare_max
-        )
+        return _db1b_source_pieces(self.path, self.start, self.end, self.fare_min, self.fare_max)
 
 
 def load_db1b_aggregated(
@@ -179,9 +169,7 @@ def load_db1b_aggregated(
             path,
             "ulcc.db1b",
             {"start": start, "end": end, "fare_min": fare_min, "fare_max": fare_max},
-            DB1BSourceBuild(
-                path=path, start=start, end=end, fare_min=fare_min, fare_max=fare_max
-            ),
+            DB1BSourceBuild(path=path, start=start, end=end, fare_min=fare_min, fare_max=fare_max),
         )
         pieces.extend(source_pieces)
         row_count += source_rows
@@ -190,7 +178,5 @@ def load_db1b_aggregated(
     return aggregation.combine_db1b_pieces(pieces), row_count
 
 
-def aggregate_db1b(
-    db1b: pd.DataFrame, fare_min: float, fare_max: float
-) -> pd.DataFrame:
+def aggregate_db1b(db1b: pd.DataFrame, fare_min: float, fare_max: float) -> pd.DataFrame:
     return aggregation.aggregate_db1b(db1b, fare_min, fare_max)

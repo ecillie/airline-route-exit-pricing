@@ -31,9 +31,7 @@ def _metric_definitions() -> pd.DataFrame:
             {
                 "index": metric.index,
                 "metric": metric.name,
-                "direction": "higher_to_fsnc"
-                if metric.higher_is_fsnc
-                else "higher_to_lcc",
+                "direction": "higher_to_fsnc" if metric.higher_is_fsnc else "higher_to_lcc",
                 "source": metric.source,
                 "description": metric.description,
                 "implementation_status": metric.implementation_status,
@@ -47,9 +45,7 @@ def _coverage(raw_metrics: pd.DataFrame) -> pd.DataFrame:
     rows = []
     total = len(raw_metrics)
     for metric in METRIC_SPECS:
-        present = int(
-            raw_metrics.get(metric.name, pd.Series(dtype=float)).notna().sum()
-        )
+        present = int(raw_metrics.get(metric.name, pd.Series(dtype=float)).notna().sum())
         rows.append(
             {
                 "index": metric.index,
@@ -84,17 +80,13 @@ def run_business_model_options(options: BusinessModelOptions) -> dict[str, objec
         publish_cbd_template=publish_cbd_template,
         score=score_business_models,
     )
-    raw_metrics, _, build_diagnostics, results = run_business_model_analysis(
-        options, dependencies
-    )
+    raw_metrics, _, build_diagnostics, results = run_business_model_analysis(options, dependencies)
     coverage = _coverage(raw_metrics)
     definitions = _metric_definitions()
 
     raw_metrics.to_csv(output / "carrier_year_raw_metrics.csv", index=False)
     results.metric_scores.to_csv(output / "carrier_year_metric_scores.csv", index=False)
-    results.carrier_year_indices.to_csv(
-        output / "carrier_year_index_scores.csv", index=False
-    )
+    results.carrier_year_indices.to_csv(output / "carrier_year_index_scores.csv", index=False)
     results.carrier_scores.to_csv(output / "carrier_spectrum_scores.csv", index=False)
     coverage.to_csv(output / "metric_coverage.csv", index=False)
     definitions.to_csv(output / "metric_definitions.csv", index=False)
@@ -179,9 +171,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--start-year", type=int)
     parser.add_argument("--end-year", type=int)
-    parser.add_argument(
-        "--carriers", nargs="+", help="Optional two-character carrier codes."
-    )
+    parser.add_argument("--carriers", nargs="+", help="Optional two-character carrier codes.")
     parser.add_argument("--min-departures", type=float, default=1_000)
     parser.add_argument("--min-db1b-quarters", type=int, default=4)
     parser.add_argument("--min-ontime-months", type=int, default=12)
@@ -210,11 +200,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     options = business_model_options_from_namespace(build_parser().parse_args(argv))
-    if (
-        options.start_year
-        and options.end_year
-        and options.end_year < options.start_year
-    ):
+    if options.start_year and options.end_year and options.end_year < options.start_year:
         raise ValueError("--end-year must not precede --start-year")
     diagnostics = run_business_model_options(options)
     print(

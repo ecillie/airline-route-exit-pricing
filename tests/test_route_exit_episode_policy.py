@@ -59,19 +59,12 @@ def test_episode_policy_includes_thresholds_and_names_each_rejection(
     assert eligibility_policy.find_pre_activity_violation(12) is None
     assert eligibility_policy.find_departures_violation(10) is None
     assert eligibility_policy.find_competitor_violation(True) is None
-    assert (
-        eligibility_policy.find_absence_violation(11)
-        is EpisodeExclusion.ABSENCE_TOO_SHORT
-    )
+    assert eligibility_policy.find_absence_violation(11) is EpisodeExclusion.ABSENCE_TOO_SHORT
     assert (
         eligibility_policy.find_pre_activity_violation(11)
         is EpisodeExclusion.PRE_ACTIVE_MONTHS_TOO_FEW
     )
+    assert eligibility_policy.find_departures_violation(9) is EpisodeExclusion.PRE_FLIGHTS_TOO_FEW
     assert (
-        eligibility_policy.find_departures_violation(9)
-        is EpisodeExclusion.PRE_FLIGHTS_TOO_FEW
-    )
-    assert (
-        eligibility_policy.find_competitor_violation(False)
-        is EpisodeExclusion.COMPETITOR_MISSING
+        eligibility_policy.find_competitor_violation(False) is EpisodeExclusion.COMPETITOR_MISSING
     )

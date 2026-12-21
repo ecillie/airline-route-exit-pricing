@@ -73,8 +73,6 @@ class TestBusinessDownloadUseCase:
         request = DownloadOptions(start_year=2023, end_year=2022)
 
         with pytest.raises(ValueError, match="end year must not precede start year"):
-            run_business_model_collection(
-                request, DownloadDependencies(collect=collector)
-            )
+            run_business_model_collection(request, DownloadDependencies(collect=collector))
 
         assert collector.calls == []

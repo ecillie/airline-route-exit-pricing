@@ -49,7 +49,8 @@ def run_gathering_command(
     if action in (GatheringAction.REPORT, GatheringAction.MAINTAIN):
         if len(options.inputs) > 0:
             return ValueError(
-                "Storage reporting and maintenance operate on the whole reader cache; omit input paths"
+                "Storage reporting and maintenance operate on the whole reader cache; "
+                "omit input paths"
             )
         result = (
             dependencies.report(verify=options.verify)
@@ -67,9 +68,7 @@ def run_gathering_command(
             return ValueError("--recover requires exactly one logical source ZIP path")
         generation = options.recover
         assert generation is not None
-        dependencies.display_storage(
-            dependencies.recover(options.inputs[0], generation)
-        )
+        dependencies.display_storage(dependencies.recover(options.inputs[0], generation))
         return None
     selected = (
         options.inputs

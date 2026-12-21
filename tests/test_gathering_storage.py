@@ -136,9 +136,7 @@ def _worker(root, source, action, ready, release, result):
             original = cache._csv_reader
 
             def stop(*args, **kwargs):
-                return PausedReader(
-                    reader=original(*args, **kwargs), ready=ready, release=release
-                )
+                return PausedReader(reader=original(*args, **kwargs), ready=ready, release=release)
 
             patch.object(cache, "_csv_reader", stop).start()
             cache.ensure(
@@ -194,9 +192,7 @@ class TestStorage:
                     result,
                 ),
             )
-            handle = WorkerHandle(
-                process=process, ready=ready, release=release, result=result
-            )
+            handle = WorkerHandle(process=process, ready=ready, release=release, result=result)
             handles.append(handle)
             process.start()
             return handle
@@ -244,9 +240,7 @@ class TestStorage:
         self, gathering_scenario: GatheringScenario
     ) -> None:
         expected = list(
-            pd.read_csv(
-                io.BytesIO(gathering_scenario.csv), chunksize=2, low_memory=False
-            )
+            pd.read_csv(io.BytesIO(gathering_scenario.csv), chunksize=2, low_memory=False)
         )
         storage.maintain(budget=0, dry_run=False)
         assert_frames_equal(
@@ -275,9 +269,7 @@ class TestStorage:
         unrelated, _ = cache.ensure(other)
 
         def write_stored_zip(payload: bytes) -> None:
-            with zipfile.ZipFile(
-                source, "w", compression=zipfile.ZIP_STORED
-            ) as archive:
+            with zipfile.ZipFile(source, "w", compression=zipfile.ZIP_STORED) as archive:
                 archive.writestr("records.csv", payload)
 
         write_stored_zip(gathering_scenario.csv)
@@ -332,9 +324,7 @@ class TestStorage:
                 ),
                 patch.object(cache, "_fetch", side_effect=AssertionError("network")),
             ):
-                assert_frames_equal(
-                    list(cache.read_chunks(source, chunksize=2)), expected
-                )
+                assert_frames_equal(list(cache.read_chunks(source, chunksize=2)), expected)
         assert len(list(generation.glob("view_*"))) == 6
 
     def test_loaded_reader_identity_stays_stable_when_source_file_changes(
@@ -345,9 +335,7 @@ class TestStorage:
         path.write_bytes(Path(cache.__file__).read_bytes())
 
         def load():
-            spec = importlib.util.spec_from_file_location(
-                "src.gathering.isolated_reader", path
-            )
+            spec = importlib.util.spec_from_file_location("src.gathering.isolated_reader", path)
             assert spec is not None and spec.loader is not None
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
@@ -386,9 +374,7 @@ class TestStorage:
         reader.release.set()
         assert finish_worker(reader) == [2, 2]
         assert finish_worker(maintenance) == "maintained"
-        assert not list(
-            cache.bundle(gathering_scenario.source).glob("generation_*/view_*")
-        )
+        assert not list(cache.bundle(gathering_scenario.source).glob("generation_*/view_*"))
 
     def test_readers_closed_out_of_order_keep_shared_lease(
         self,
@@ -463,9 +449,7 @@ class TestStorage:
         kill_worker_after_ready(start_worker("crash_after_pointer"))
         new, _ = cache.ensure(source)
         assert new != generation
-        assert all(
-            item["current_valid"] for item in storage.report(verify=True)["sources"]
-        )
+        assert all(item["current_valid"] for item in storage.report(verify=True)["sources"])
         storage.maintain(dry_run=False)
         assert generation.exists()
 
@@ -489,9 +473,7 @@ class TestStorage:
         list(cache.read_chunks(source, chunksize=2))
         generation, _ = cache.ensure(source)
         with (
-            patch.object(
-                gather_data, "ensure", side_effect=AssertionError("gathered data")
-            ),
+            patch.object(gather_data, "ensure", side_effect=AssertionError("gathered data")),
             contextlib.redirect_stdout(io.StringIO()) as output,
         ):
             assert gather_data.main(["--maintain", "--clear-views"]) == 0
@@ -557,9 +539,7 @@ class TestStorage:
         response = Mock(headers={}, iter_content=Mock(return_value=iter([b"too big"])))
 
         def fetch(destination: Path) -> None:
-            with patch.object(
-                cache.shutil, "disk_usage", return_value=SimpleNamespace(free=1)
-            ):
+            with patch.object(cache.shutil, "disk_usage", return_value=SimpleNamespace(free=1)):
                 stream_response_to_zip(cast(requests.Response, response), destination)
 
         with pytest.raises(OSError):
@@ -594,9 +574,7 @@ class TestStorage:
         list(cache.read_chunks(source, chunksize=2))
         generation, _ = cache.ensure(source)
         original = next(generation.glob("view_*"))
-        with patch.object(
-            cache.shutil, "disk_usage", return_value=SimpleNamespace(free=1)
-        ):
+        with patch.object(cache.shutil, "disk_usage", return_value=SimpleNamespace(free=1)):
             with pytest.raises(OSError):
                 list(cache.read_chunks(source, chunksize=3))
         assert original.exists()
@@ -616,9 +594,7 @@ class TestStorage:
         external.mkdir()
         sentinel = external.joinpath("keep.txt")
         sentinel.write_text("protected")
-        generation.joinpath("view_" + "a" * 24).symlink_to(
-            external, target_is_directory=True
-        )
+        generation.joinpath("view_" + "a" * 24).symlink_to(external, target_is_directory=True)
         storage.maintain(clear_views=True, dry_run=False)
         assert sentinel.read_text() == "protected"
         with pytest.raises(ValueError):

@@ -181,9 +181,7 @@ def _standardize_marketing_chunk(
 
 
 def _marketing_source_pieces(path, directional, start, end):
-    options = source_service.MarketingSourceOptions(
-        directional=directional, start=start, end=end
-    )
+    options = source_service.MarketingSourceOptions(directional=directional, start=start, end=end)
     return source_service.prepare_marketing_source(
         path,
         options,
@@ -201,9 +199,7 @@ class MarketingSourceBuild:
     end: pd.Period | None
 
     def __call__(self) -> tuple[list[pd.DataFrame], int]:
-        return _marketing_source_pieces(
-            self.path, self.directional, self.start, self.end
-        )
+        return _marketing_source_pieces(self.path, self.directional, self.start, self.end)
 
 
 def load_marketing_monthly_routes(
@@ -237,9 +233,7 @@ def load_marketing_monthly_routes_with_options(
             path,
             "monthly.marketing",
             {"directional": options.directional, "start": start, "end": end},
-            MarketingSourceBuild(
-                path=path, directional=options.directional, start=start, end=end
-            ),
+            MarketingSourceBuild(path=path, directional=options.directional, start=start, end=end),
         )
         pieces.extend(source_pieces)
         rows_read += source_rows

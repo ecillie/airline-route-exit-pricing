@@ -54,9 +54,7 @@ def alternate_gathering_package(
 def test_gathering_and_reader_use_loaded_package_name(
     alternate_gathering_package: AlternatePackageCase,
 ) -> None:
-    cache = importlib.import_module(
-        f"{alternate_gathering_package.package_name}.gathering.cache"
-    )
+    cache = importlib.import_module(f"{alternate_gathering_package.package_name}.gathering.cache")
     bts = importlib.import_module(f"{alternate_gathering_package.package_name}.bts")
     summaries = importlib.import_module(
         f"{alternate_gathering_package.package_name}.gathering.summaries"
@@ -68,20 +66,15 @@ def test_gathering_and_reader_use_loaded_package_name(
     summaries._loaded_code_sha256.cache_clear()
 
     assert (
-        cache._read_source_inventory()
-        == alternate_gathering_package.source_inventory.read_text()
+        cache._read_source_inventory() == alternate_gathering_package.source_inventory.read_text()
     )
     assert len(cache._reader_code_sha256()) == 64
     assert summaries._loaded_code_sha256() != original_code
-    pd.testing.assert_frame_equal(
-        chunks[0], pd.DataFrame({"Code": ["A"], "Value": [1]})
-    )
+    pd.testing.assert_frame_equal(chunks[0], pd.DataFrame({"Code": ["A"], "Value": [1]}))
 
 
 @pytest.fixture
-def installed_code_tree(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> Generator[Path]:
+def installed_code_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Path]:
     source = tmp_path / "src/airline_research/gathering/summaries.py"
     source.parent.mkdir(parents=True)
     source.write_bytes(b"first revision")
@@ -119,9 +112,7 @@ def test_code_identity_is_lazy_and_stable(
     identity_function: str,
 ) -> None:
     module_path = (
-        Path(__file__).resolve().parents[1]
-        / "src/airline_research/gathering"
-        / f"{module_name}.py"
+        Path(__file__).resolve().parents[1] / "src/airline_research/gathering" / f"{module_name}.py"
     )
     store_path = module_path.with_name("store.py")
     schemas_path = module_path.with_name("schemas.py")
@@ -129,9 +120,7 @@ def test_code_identity_is_lazy_and_stable(
     original_read_bytes = Path.read_bytes
 
     def track_read_bytes(path: Path) -> bytes:
-        if path == module_path or (
-            module_name == "cache" and path in (schemas_path, store_path)
-        ):
+        if path == module_path or (module_name == "cache" and path in (schemas_path, store_path)):
             reads.append(path)
         return original_read_bytes(path)
 
@@ -147,9 +136,7 @@ def test_code_identity_is_lazy_and_stable(
 
     assert first == second
     expected_reads = (
-        [module_path, schemas_path, store_path]
-        if module_name == "cache"
-        else [module_path]
+        [module_path, schemas_path, store_path] if module_name == "cache" else [module_path]
     )
     assert reads == expected_reads
 
@@ -162,9 +149,7 @@ def test_code_identity_is_lazy_and_stable(
     ],
 )
 def test_dependency_code_change_invalidates_reader_identity(filename: str) -> None:
-    cache_path = (
-        Path(__file__).resolve().parents[1] / "src/airline_research/gathering/cache.py"
-    )
+    cache_path = Path(__file__).resolve().parents[1] / "src/airline_research/gathering/cache.py"
     dependency_path = cache_path.with_name(filename)
     original_read_bytes = Path.read_bytes
 
@@ -174,9 +159,7 @@ def test_dependency_code_change_invalidates_reader_identity(filename: str) -> No
 
     first = runpy.run_path(str(cache_path), run_name="airline_research.gathering.cache")
     with patch.object(Path, "read_bytes", changed_dependency_bytes):
-        second = runpy.run_path(
-            str(cache_path), run_name="airline_research.gathering.cache"
-        )
+        second = runpy.run_path(str(cache_path), run_name="airline_research.gathering.cache")
         changed = second["_reader_identity"]()
 
     assert first["_reader_identity"]()["reader_code"] != changed["reader_code"]

@@ -35,9 +35,7 @@ def prepared_dependencies() -> BusinessModelDependencies:
         raise AssertionError("Prepared metrics unexpectedly resolved source inputs")
 
     def unused_build(**kwargs):
-        raise AssertionError(
-            f"Prepared metrics unexpectedly built raw sources: {kwargs}"
-        )
+        raise AssertionError(f"Prepared metrics unexpectedly built raw sources: {kwargs}")
 
     def unused_publish(frame, output_dir):
         raise AssertionError("Prepared metrics unexpectedly published a CBD template")
@@ -55,9 +53,7 @@ def test_prepared_path_scores_without_raw_source_access(
     prepared_metrics: Path, prepared_dependencies: BusinessModelDependencies
 ) -> None:
     options = BusinessModelOptions(metrics_csv=prepared_metrics, strict=True)
-    raw, airports, build, results = run_business_model_analysis(
-        options, prepared_dependencies
-    )
+    raw, airports, build, results = run_business_model_analysis(options, prepared_dependencies)
     assert len(raw) == 3
     assert airports.empty
     assert build == {}
@@ -107,9 +103,7 @@ def test_source_path_preserves_explicit_empty_ontime_and_carriers() -> None:
         on_time_carrier_basis=OnTimeCarrierBasis.MARKETING,
         percentile_decimals=2,
     )
-    actual_raw, actual_airports, build, _ = run_business_model_analysis(
-        options, dependencies
-    )
+    actual_raw, actual_airports, build, _ = run_business_model_analysis(options, dependencies)
     assert actual_raw is raw
     assert actual_airports is airports
     assert build == {"t100_rows": 1}

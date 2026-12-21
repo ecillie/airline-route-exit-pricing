@@ -10,14 +10,10 @@ import pandas as pd
 
 @runtime_checkable
 class ChunkReader(Protocol):
-    def __call__(
-        self, path: Path, *, wanted_columns: set[str]
-    ) -> Iterable[pd.DataFrame]: ...
+    def __call__(self, path: Path, *, wanted_columns: set[str]) -> Iterable[pd.DataFrame]: ...
 
 
-def filter_quarters(
-    frame: pd.DataFrame, start: str | None, end: str | None
-) -> pd.DataFrame:
+def filter_quarters(frame: pd.DataFrame, start: str | None, end: str | None) -> pd.DataFrame:
     keep = pd.Series(True, index=frame.index)
     if start:
         keep &= frame["quarter"] >= pd.Period(start, freq="Q")
@@ -36,9 +32,7 @@ class SourceReadService:
 
     def read_kind(self, path: Path, kind: str) -> Iterable[pd.DataFrame]:
         columns = self.t100_columns if kind == "t100" else self.db1b_columns
-        standardizer = (
-            self.standardize_t100 if kind == "t100" else self.standardize_db1b
-        )
+        standardizer = self.standardize_t100 if kind == "t100" else self.standardize_db1b
         for raw_frame in self.read_chunks(path, wanted_columns=set(columns)):
             yield standardizer(raw_frame, path)
 

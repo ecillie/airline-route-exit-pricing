@@ -49,11 +49,7 @@ def selected_actual_columns(
 ) -> list[object] | None:
     if wanted_columns is None:
         return None
-    return [
-        column
-        for column in columns
-        if normalize_bts_column_name(column) in wanted_columns
-    ]
+    return [column for column in columns if normalize_bts_column_name(column) in wanted_columns]
 
 
 def read_csv_chunks(
@@ -85,9 +81,7 @@ def read_source_table_chunks(
     store: SourceStore,
 ) -> Iterable[pd.DataFrame]:
     if store.managed(path):
-        yield from store.read_chunks(
-            path, wanted_columns=wanted_columns, chunksize=chunksize
-        )
+        yield from store.read_chunks(path, wanted_columns=wanted_columns, chunksize=chunksize)
         return
     lower = path.name.lower()
     if lower.endswith(".parquet"):
@@ -100,8 +94,7 @@ def read_source_table_chunks(
             members = [
                 name
                 for name in archive.namelist()
-                if name.lower().endswith((".csv", ".txt"))
-                and not name.startswith("__MACOSX/")
+                if name.lower().endswith((".csv", ".txt")) and not name.startswith("__MACOSX/")
             ]
             if not members:
                 raise ValueError(f"No CSV/TXT member found in {path}")

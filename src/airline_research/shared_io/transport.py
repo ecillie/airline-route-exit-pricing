@@ -88,9 +88,7 @@ def stream_zip_response(
     response.raise_for_status()
     if "text/html" in response.headers.get("Content-Type", "").lower():
         preview = response.text[:300].replace("\n", " ")
-        raise RuntimeError(
-            f"BTS returned HTML instead of a ZIP for {destination.name}: {preview}"
-        )
+        raise RuntimeError(f"BTS returned HTML instead of a ZIP for {destination.name}: {preview}")
     temporary = destination.with_suffix(destination.suffix + ".part")
     with temporary.open("wb") as output:
         for chunk in response.iter_content(chunk_size=1024 * 1024):

@@ -210,9 +210,7 @@ class TestControlMatching:
         assert audit.loc[0, "eligible_controls"] == 3
         assert pairs.loc[0, "control_market"] == "AAA-EEE"
         assert (
-            stacked.loc[stacked["is_treated_market"].eq(0), "event_window_is_complete"]
-            .eq(0)
-            .all()
+            stacked.loc[stacked["is_treated_market"].eq(0), "event_window_is_complete"].eq(0).all()
         )
 
     @pytest.fixture

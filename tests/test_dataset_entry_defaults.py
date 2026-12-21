@@ -21,9 +21,7 @@ def normalized_path(path: str | Path) -> str:
     return str(path).replace(str(Path.cwd()), "<tmp>")
 
 
-def record_excel_output(
-    frame: pd.DataFrame, path: str | Path, *, index: bool = False
-) -> None:
+def record_excel_output(frame: pd.DataFrame, path: str | Path, *, index: bool = False) -> None:
     print(f"write:{normalized_path(path)}:{index}")
 
 
@@ -32,9 +30,7 @@ def build_example_flights(raw_data_dir: str | Path) -> pd.DataFrame:
     return pd.DataFrame({"carrier": ["F9"]})
 
 
-def build_example_final_panel(
-    output_path: str | Path, diagnostics_dir: str | Path
-) -> pd.DataFrame:
+def build_example_final_panel(output_path: str | Path, diagnostics_dir: str | Path) -> pd.DataFrame:
     print(f"final:{normalized_path(output_path)}:{normalized_path(diagnostics_dir)}")
     return pd.DataFrame({"carrier": ["F9"]})
 
@@ -50,9 +46,7 @@ def match_example_exits(flights: pd.DataFrame) -> pd.DataFrame:
 
 
 @pytest.fixture
-def default_command_dependencies(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def default_command_dependencies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(domain, "default_project_root", working_directory)
     monkeypatch.setattr(final_command, "default_project_root", working_directory)

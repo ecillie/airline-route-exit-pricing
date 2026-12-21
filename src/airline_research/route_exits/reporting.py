@@ -42,9 +42,7 @@ def write_text_report_with_options(
         min_performed_flights_before_exit=options.min_performed_flights_before_exit,
         require_competing_airline_at_exit=options.require_competing_airline_at_exit,
     )
-    text = report_text.build_text_report(
-        events, options=text_options, rows_read=rows_read
-    )
+    text = report_text.build_text_report(events, options=text_options, rows_read=rows_read)
     output.write_text(text, encoding="utf-8")
 
 

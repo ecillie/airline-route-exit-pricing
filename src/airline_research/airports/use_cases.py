@@ -18,9 +18,7 @@ class DownloadAirportMaster(Protocol):
 
 @runtime_checkable
 class CollectAirports(Protocol):
-    def __call__(
-        self, files: Sequence[Path], *, chunksize: int
-    ) -> tuple[pd.DataFrame, int]: ...
+    def __call__(self, files: Sequence[Path], *, chunksize: int) -> tuple[pd.DataFrame, int]: ...
 
 
 @runtime_checkable

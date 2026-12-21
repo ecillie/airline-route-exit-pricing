@@ -63,9 +63,7 @@ def gathering_case(tmp_path: Path):
     "force",
     [pytest.param(False, id="cached"), pytest.param(True, id="refresh")],
 )
-def test_default_gathering_deduplicates_and_orders_sources(
-    gathering_case, force: bool
-) -> None:
+def test_default_gathering_deduplicates_and_orders_sources(gathering_case, force: bool) -> None:
     dependencies, calls, first, second = gathering_case
     assert run_gathering_command(GatheringOptions(force=force), dependencies) is None
     assert [call[1] for call in calls if call[0] == "ensure"] == [first, second]

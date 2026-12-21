@@ -36,9 +36,7 @@ class TestLeaseLifecycle:
         assert lifecycle.active_record() is None
         assert record["count"] == 0
 
-    def test_out_of_order_closure_keeps_shared_record(
-        self, lifecycle: LeaseLifecycle
-    ) -> None:
+    def test_out_of_order_closure_keeps_shared_record(self, lifecycle: LeaseLifecycle) -> None:
         first = lifecycle.lease()
         second = lifecycle.lease()
         first.__enter__()
@@ -52,9 +50,7 @@ class TestLeaseLifecycle:
         assert lifecycle.active_record() is None
         assert record["count"] == 0
 
-    def test_summary_depth_restores_after_nested_exit(
-        self, lifecycle: LeaseLifecycle
-    ) -> None:
+    def test_summary_depth_restores_after_nested_exit(self, lifecycle: LeaseLifecycle) -> None:
         assert lifecycle.summary_depth() == 0
         with lifecycle.summary_build():
             assert lifecycle.summary_depth() == 1
@@ -96,9 +92,7 @@ class TestDownloadCapacityGuard:
                 guard(destination, 11)
 
     @pytest.fixture
-    def legacy_destination(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> Path:
+    def legacy_destination(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         cache_root = tmp_path.joinpath("legacy", "data", "parquet")
         monkeypatch.setattr(cache, "CACHE_ROOT", cache_root)
         monkeypatch.setattr(cache, "RESERVE", 100)
@@ -109,9 +103,7 @@ class TestDownloadCapacityGuard:
         monkeypatch.setattr(cache, "_disk_free", free_bytes)
         return cache_root.joinpath(".download_test", "part.zip")
 
-    def test_default_guard_uses_current_cache_root(
-        self, legacy_destination: Path
-    ) -> None:
+    def test_default_guard_uses_current_cache_root(self, legacy_destination: Path) -> None:
         cache.guard_download(legacy_destination, 11)
         with cache._lease():
             cache.guard_download(legacy_destination, 10)

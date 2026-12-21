@@ -10,9 +10,7 @@ import pandas as pd
 
 @runtime_checkable
 class ChunkReader(Protocol):
-    def __call__(
-        self, path: Path, *, wanted_columns: set[str]
-    ) -> Iterable[pd.DataFrame]: ...
+    def __call__(self, path: Path, *, wanted_columns: set[str]) -> Iterable[pd.DataFrame]: ...
 
 
 @runtime_checkable
@@ -87,9 +85,7 @@ def prepare_t100_source(
 ) -> tuple[list[pd.DataFrame], int]:
     pieces: list[pd.DataFrame] = []
     rows_read = 0
-    service_classes = (
-        set(options.service_classes) if options.service_classes is not None else None
-    )
+    service_classes = set(options.service_classes) if options.service_classes is not None else None
     for raw in read_file(path):
         rows_read += len(raw)
         clean = standardize(

@@ -10,23 +10,15 @@ from .config import ExitRules
 from .policy import ExitEligibilityPolicy
 
 
-def complete_ulcc_grid(
-    carrier_market: pd.DataFrame, ulcc_codes: set[str]
-) -> pd.DataFrame:
+def complete_ulcc_grid(carrier_market: pd.DataFrame, ulcc_codes: set[str]) -> pd.DataFrame:
     observed = carrier_market[carrier_market["carrier"].isin(ulcc_codes)].copy()
     if observed.empty:
-        raise ValueError(
-            "No ULCC observations found. Check --ulcc codes and carrier columns."
-        )
+        raise ValueError("No ULCC observations found. Check --ulcc codes and carrier columns.")
     global_quarters = pd.period_range(
         carrier_market["quarter"].min(), carrier_market["quarter"].max(), freq="Q"
     )
-    identities = observed[
-        ["market", "airport_1", "airport_2", "carrier"]
-    ].drop_duplicates()
-    grid = identities.merge(
-        pd.DataFrame({"quarter": global_quarters}), how="cross"
-    ).merge(
+    identities = observed[["market", "airport_1", "airport_2", "carrier"]].drop_duplicates()
+    grid = identities.merge(pd.DataFrame({"quarter": global_quarters}), how="cross").merge(
         observed,
         on=["market", "airport_1", "airport_2", "carrier", "quarter"],
         how="left",
@@ -46,14 +38,10 @@ def complete_ulcc_grid(
 def active_carrier_index(
     carrier_market: pd.DataFrame,
 ) -> dict[tuple[str, pd.Period], frozenset[str]]:
-    active = carrier_market.loc[
-        carrier_market["active"], ["market", "quarter", "carrier"]
-    ]
+    active = carrier_market.loc[carrier_market["active"], ["market", "quarter", "carrier"]]
     return {
         key: frozenset(group["carrier"].dropna().astype(str))
-        for key, group in active.groupby(
-            ["market", "quarter"], observed=True, sort=False
-        )
+        for key, group in active.groupby(["market", "quarter"], observed=True, sort=False)
     }
 
 
@@ -95,9 +83,7 @@ def identify_exits(
         remaining_carriers: set[str] = set()
         other_active_quarters = 0
         for quarter_offset in range(rules.require_other_service_quarters):
-            quarter_carriers = set(
-                active_carriers.get((market, exit_quarter + quarter_offset), ())
-            )
+            quarter_carriers = set(active_carriers.get((market, exit_quarter + quarter_offset), ()))
             quarter_carriers.discard(str(carrier))
             if len(quarter_carriers) > 0:
                 other_active_quarters += 1

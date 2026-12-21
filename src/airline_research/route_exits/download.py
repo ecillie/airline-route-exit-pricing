@@ -43,9 +43,7 @@ def _inferred_year_range(
         if (match := re.search(r"(20\d{2})", path.name))
     ]
     if not t100_years:
-        raise ValueError(
-            "Could not infer years; provide --start-month and --end-month."
-        )
+        raise ValueError("Could not infer years; provide --start-month and --end-month.")
     return min(t100_years), max(t100_years)
 
 
@@ -73,14 +71,10 @@ def ensure_marketing_data_with_options(
 
     def fetch(period: pd.Period) -> None:
         session = requests.Session()
-        session.headers.update(
-            {"User-Agent": "EconResearch-CarrierExit/1.0 (BTS public data)"}
-        )
+        session.headers.update({"User-Agent": "EconResearch-CarrierExit/1.0 (BTS public data)"})
         for attempt in range(1, 4):
             try:
-                download_marketing_month(
-                    session, options.marketing_data, period.year, period.month
-                )
+                download_marketing_month(session, options.marketing_data, period.year, period.month)
                 break
             except (requests.RequestException, RuntimeError) as exc:
                 if attempt == 3:

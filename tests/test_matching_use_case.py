@@ -43,9 +43,7 @@ def matching_dependencies() -> MatchingDependencies:
         assert actual_features is features
         return balance
 
-    def summarize(
-        actual_pairs, actual_stacked, actual_balance, actual_audit, rules, settings
-    ):
+    def summarize(actual_pairs, actual_stacked, actual_balance, actual_audit, rules, settings):
         assert actual_pairs is pairs
         assert actual_stacked is stacked
         assert actual_balance is balance
@@ -76,9 +74,7 @@ def test_matching_use_case_accepts_typed_options(matching_dependencies) -> None:
         pytest.param({}, 0.05, 1, id="default"),
         pytest.param({"controls_per_treated": 2}, None, None, id="multiple"),
         pytest.param({"disable_global_balance": True}, None, None, id="independent"),
-        pytest.param(
-            {"allow_unlimited_control_reuse": True}, 0.05, None, id="unlimited"
-        ),
+        pytest.param({"allow_unlimited_control_reuse": True}, 0.05, None, id="unlimited"),
     ],
 )
 def test_matching_options_preserve_cli_setting_rules(

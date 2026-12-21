@@ -43,9 +43,7 @@ def write_json(path: Path, value: object) -> None:
 
 
 @contextlib.contextmanager
-def file_lock(
-    path: Path, *, shared: bool = False, blocking: bool = True
-) -> Generator[BinaryIO]:
+def file_lock(path: Path, *, shared: bool = False, blocking: bool = True) -> Generator[BinaryIO]:
     import fcntl
 
     with path.open("a+b") as stream:
@@ -88,10 +86,7 @@ def removable_view(path: Path) -> bool:
     return all(
         not part.is_symlink()
         and part.is_file()
-        and (
-            part.name == "manifest.json"
-            or re.fullmatch(r"part_\d+\.parquet", part.name)
-        )
+        and (part.name == "manifest.json" or re.fullmatch(r"part_\d+\.parquet", part.name))
         for part in path.iterdir()
     )
 
@@ -171,9 +166,7 @@ class GenerationStore:
             pointer = parse_current_pointer(
                 json.loads((self.resolve_bundle(path) / "current.json").read_text())
             )
-            if pointer["source_path"] != str(
-                Path(path).resolve().relative_to(self.root)
-            ):
+            if pointer["source_path"] != str(Path(path).resolve().relative_to(self.root)):
                 return None
             existing = self.validate(path, pointer["generation"])
             if existing is None:
@@ -227,9 +220,7 @@ class RetentionStore:
                 or ".source.lock" in files
                 or any(n.startswith((".build_", ".download_")) for n in names)
             ):
-                logical = self.root / (
-                    str(folder.relative_to(self.cache_root)) + ".zip"
-                )
+                logical = self.root / (str(folder.relative_to(self.cache_root)) + ".zip")
                 if self.managed(logical) and self.resolve_bundle(logical) == folder:
                     yield logical, folder, generations
                     names[:] = []
@@ -238,11 +229,7 @@ class RetentionStore:
         for _, _, generations in self.bundles():
             for generation in generations:
                 for path in generation.iterdir():
-                    if (
-                        VIEW_NAME.fullmatch(path.name)
-                        and path.is_dir()
-                        and not path.is_symlink()
-                    ):
+                    if VIEW_NAME.fullmatch(path.name) and path.is_dir() and not path.is_symlink():
                         yield path
 
     def trim_views(
@@ -257,14 +244,10 @@ class RetentionStore:
         for path in self.views():
             try:
                 spec = json.loads(local_file(path, "manifest.json").read_text())
-                summary = isinstance(spec, dict) and isinstance(
-                    spec.get("summary_identity"), dict
-                )
+                summary = isinstance(spec, dict) and isinstance(spec.get("summary_identity"), dict)
             except (OSError, ValueError, TypeError):
                 summary = False
-            entries.append(
-                (summary, path.stat().st_mtime_ns, str(path), path, tree_bytes(path))
-            )
+            entries.append((summary, path.stat().st_mtime_ns, str(path), path, tree_bytes(path)))
         entries.sort()
         total = sum(size for _, _, _, _, size in entries)
         for summary, _, _, path, size in entries:
@@ -292,9 +275,7 @@ class RetentionStore:
                 continue
         return total
 
-    def record_operation(
-        self, kind: str, peak_bytes: int, reservation_bytes: int
-    ) -> None:
+    def record_operation(self, kind: str, peak_bytes: int, reservation_bytes: int) -> None:
         path = local_file(self.cache_root, "operations.json")
         records = read_operation_records(path)
         previous = records.get(kind, {})

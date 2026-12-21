@@ -15,9 +15,7 @@ from airline_research.airports.use_cases import (
 def airport_case(tmp_path: Path):
     source = tmp_path / "source.csv"
     master_cache = tmp_path / "master.zip"
-    options = AirportLocationOptions(
-        inputs=(source,), master_cache=master_cache, chunksize=7
-    )
+    options = AirportLocationOptions(inputs=(source,), master_cache=master_cache, chunksize=7)
     observed = pd.DataFrame({"input_airport_code": ["AAA"]})
     master = pd.DataFrame({"AIRPORT": ["AAA"]})
     airports = pd.DataFrame({"airport_code": ["AAA"]})
@@ -81,9 +79,7 @@ def airport_case(tmp_path: Path):
 
 def test_airport_use_case_preserves_progress_and_source_time(airport_case) -> None:
     options, dependencies, airports, calls = airport_case
-    actual, file_count, rows_scanned, action = run_airport_location_analysis(
-        options, dependencies
-    )
+    actual, file_count, rows_scanned, action = run_airport_location_analysis(options, dependencies)
     assert actual is airports
     assert (file_count, rows_scanned, action) == (1, 2, "reused")
     assert calls == [

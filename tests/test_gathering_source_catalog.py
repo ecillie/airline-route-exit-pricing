@@ -32,14 +32,10 @@ class TestSourceCatalog:
             read_inventory=read_inventory,
         )
 
-    def test_inventory_and_markers_share_directory_selection(
-        self, catalog: SourceCatalog
-    ) -> None:
+    def test_inventory_and_markers_share_directory_selection(self, catalog: SourceCatalog) -> None:
         folder = catalog.cache_root / "data/raw/period/source"
         folder.mkdir(parents=True)
-        (folder / "current.json").write_text(
-            json.dumps({"source_path": "data/raw/period/new.zip"})
-        )
+        (folder / "current.json").write_text(json.dumps({"source_path": "data/raw/period/new.zip"}))
         malformed = catalog.cache_root / "data/raw/period/malformed"
         malformed.mkdir(parents=True)
         (malformed / "current.json").write_text("{")
@@ -115,9 +111,7 @@ class TestSourcePathService:
         bundle = paths.paths.cache_root.joinpath("data/raw/db1b/DB1BMarket_2021Q1")
 
         assert paths.managed(source)
-        assert (
-            paths.paths.source_identity(source) == "data/raw/db1b/DB1BMarket_2021Q1.zip"
-        )
+        assert paths.paths.source_identity(source) == "data/raw/db1b/DB1BMarket_2021Q1.zip"
         assert paths.paths.build_lock == paths.paths.cache_root.joinpath(".build.lock")
         assert paths.registered(paths.paths.raw_root) == [source]
         assert paths.bundle(source) == bundle

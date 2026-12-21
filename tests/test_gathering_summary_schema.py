@@ -66,7 +66,5 @@ class TestSummaryManifest:
 
 def write_summary_manifest(path: Path, spec: dict[str, object]) -> None:
     spec.pop("manifest_sha256")
-    spec["manifest_sha256"] = hashlib.sha256(
-        json.dumps(spec, sort_keys=True).encode()
-    ).hexdigest()
+    spec["manifest_sha256"] = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
     store.write_json(path, spec)

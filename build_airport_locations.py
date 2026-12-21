@@ -93,9 +93,7 @@ def read_input_chunks(path: Path, *, chunksize: int) -> Iterable[pd.DataFrame]:
     yield from source_service.read_airport_input_chunks(path, chunksize=chunksize)
 
 
-def collect_observed_airports(
-    files: Sequence[Path], *, chunksize: int
-) -> tuple[pd.DataFrame, int]:
+def collect_observed_airports(files: Sequence[Path], *, chunksize: int) -> tuple[pd.DataFrame, int]:
     return observations.collect_observed_airports(files, chunksize=chunksize)
 
 
@@ -106,9 +104,7 @@ def load_master_coordinate(path: Path) -> pd.DataFrame:
 def build_airport_dimension(
     observed: pd.DataFrame, master: pd.DataFrame, *, retrieved_at: str
 ) -> pd.DataFrame:
-    return dimension.build_airport_dimension(
-        observed, master, retrieved_at=retrieved_at
-    )
+    return dimension.build_airport_dimension(observed, master, retrieved_at=retrieved_at)
 
 
 def build_parser() -> argparse.ArgumentParser:

@@ -103,9 +103,7 @@ def test_installed_library_defaults_use_working_directory(
         "lib", "output", "initial_flights.xlsx"
     )
 
-    assert options.raw_data_dir == project_path_scenario.working_directory.joinpath(
-        "data", "raw"
-    )
+    assert options.raw_data_dir == project_path_scenario.working_directory.joinpath("data", "raw")
     assert options.output_path == project_path_scenario.working_directory.joinpath(
         "output", "initial_flights.xlsx"
     )

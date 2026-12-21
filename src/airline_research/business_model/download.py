@@ -104,9 +104,7 @@ def download_form_archive(
 
     if managed(destination):
         reused = cached(destination) and not force
-        shared_t100 = spec.key == "t100" and destination.name == spec.filename.format(
-            year=year
-        )
+        shared_t100 = spec.key == "t100" and destination.name == spec.filename.format(year=year)
         fetch = (
             None
             if shared_t100
@@ -159,9 +157,7 @@ def download_db1b_quarter(
             fetch=Db1bArchiveFetch(session=session, year=year, quarter=quarter),
         )
         return "reused" if reused else "downloaded"
-    return download_raw_db1b_quarter(
-        session, destination, year=year, quarter=quarter, force=force
-    )
+    return download_raw_db1b_quarter(session, destination, year=year, quarter=quarter, force=force)
 
 
 @dataclass(slots=True, kw_only=True, frozen=True)
@@ -231,9 +227,7 @@ def collect(
         raise ValueError(f"Unknown datasets: {sorted(invalid)}")
     session = requests.Session()
     session.headers.update(
-        {
-            "User-Agent": "EconResearch-AirlineBusinessModel/1.0 (BTS public-data download)"
-        }
+        {"User-Agent": "EconResearch-AirlineBusinessModel/1.0 (BTS public-data download)"}
     )
     counts = {"downloaded": 0, "reused": 0}
 
@@ -316,9 +310,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         options,
         DownloadDependencies(collect=collect),
     )
-    print(
-        f"Collection complete: {counts['downloaded']} downloaded, {counts['reused']} reused."
-    )
+    print(f"Collection complete: {counts['downloaded']} downloaded, {counts['reused']} reused.")
     return 0
 
 

@@ -37,12 +37,8 @@ class RecordingDownloads:
     def t100(self, session: requests.Session, directory: Path, year: int) -> None:
         self.calls.append(("t100", directory, year, session.headers["User-Agent"]))
 
-    def marketing(
-        self, session: requests.Session, directory: Path, year: int, month: int
-    ) -> None:
-        self.calls.append(
-            ("marketing", directory, year, month, session.headers["User-Agent"])
-        )
+    def marketing(self, session: requests.Session, directory: Path, year: int, month: int) -> None:
+        self.calls.append(("marketing", directory, year, month, session.headers["User-Agent"]))
 
     def master(self, destination: Path, *, refresh: bool) -> str:
         self.calls.append(("master", destination, refresh))
@@ -85,9 +81,7 @@ class FalsyFetcher:
 
 class TestRawSourceAcquisition:
     recipes = (
-        FormArchiveRecipe(
-            key="t100", filename="T100_Domestic_Segment_{year}.zip", monthly=False
-        ),
+        FormArchiveRecipe(key="t100", filename="T100_Domestic_Segment_{year}.zip", monthly=False),
         FormArchiveRecipe(
             key="on_time",
             filename="Marketing_Carrier_On_Time_Full_{year}_{month}.zip",

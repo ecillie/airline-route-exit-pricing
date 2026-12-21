@@ -40,9 +40,7 @@ def _loaded_code_sha256() -> str:
         return f"{_PACKAGE_ROOT.name}/{path.relative_to(_PACKAGE_ROOT)}"
 
     return hashlib.sha256(
-        b"".join(
-            source_name(path).encode() + b"\0" + path.read_bytes() for path in paths
-        )
+        b"".join(source_name(path).encode() + b"\0" + path.read_bytes() for path in paths)
     ).hexdigest()
 
 
@@ -100,11 +98,7 @@ def _write_value(value, work, parts):
         nulls = {}
         for col in value:
             if str(value[col].dtype) == "object":
-                nulls[col] = {
-                    str(i): _null_kind(v)
-                    for i, v in enumerate(value[col])
-                    if pd.isna(v)
-                }
+                nulls[col] = {str(i): _null_kind(v) for i, v in enumerate(value[col]) if pd.isna(v)}
         part = {
             "file": f"part_{len(parts):05d}.parquet",
             "rows": len(value),
@@ -156,17 +150,13 @@ def _load(view, identity):
             raise ValueError("Storage symlinks are not supported")
         spec = json.loads(store.local_file(view, "manifest.json").read_text())
         digest = spec.pop("manifest_sha256")
-        if (
-            hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
-            != digest
-        ):
+        if hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest() != digest:
             return None
         spec = parse_summary_manifest(spec)
         if spec["summary_identity"] != identity:
             return None
         if not all(
-            (path := store.local_file(view, part["file"])).name
-            == f"part_{index:05d}.parquet"
+            (path := store.local_file(view, part["file"])).name == f"part_{index:05d}.parquet"
             and cache.sha256(path) == part["sha256"]
             for index, part in enumerate(spec["parts"])
         ):
@@ -194,9 +184,7 @@ def legacy_summary_services() -> SummaryServices:
 
 
 def prepared(path, name, parameters, build):
-    return prepared_with_services(
-        legacy_summary_services(), path, name, parameters, build
-    )
+    return prepared_with_services(legacy_summary_services(), path, name, parameters, build)
 
 
 def prepared_with_services(
@@ -225,9 +213,7 @@ def prepared_with_services(
             "code": services.code_hash(),
             "reader": services.reader_identity(),
         }
-        key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[
-            :24
-        ]
+        key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:24]
         view = generation / ("view_" + key)
         lock = generation / (".view_" + key + ".lock")
         with source.lifecycle.lock_factory(lock, shared=True):
@@ -248,20 +234,12 @@ def prepared_with_services(
 
                     def memory(v):
                         if isinstance(v, pd.DataFrame):
-                            return (
-                                int(v.memory_usage(index=True, deep=True).sum()) + 65536
-                            )
-                        return (
-                            sum(memory(x) for x in v)
-                            if isinstance(v, (tuple, list))
-                            else 4096
-                        )
+                            return int(v.memory_usage(index=True, deep=True).sum()) + 65536
+                        return sum(memory(x) for x in v) if isinstance(v, (tuple, list)) else 4096
 
                     reservation = 3 * memory(value)
                     source.check_headroom(generation, reservation)
-                    with tempfile.TemporaryDirectory(
-                        prefix=".view_", dir=generation
-                    ) as temporary:
+                    with tempfile.TemporaryDirectory(prefix=".view_", dir=generation) as temporary:
                         work = Path(temporary)
                         spec = {"summary_identity": identity, "parts": []}
                         spec["value"] = _write_value(value, work, spec["parts"])
@@ -277,9 +255,7 @@ def prepared_with_services(
                         if size <= budget:
                             with source.lifecycle.lock_factory(lock):
                                 if view.exists():
-                                    if view.is_symlink() or not store.removable_view(
-                                        view
-                                    ):
+                                    if view.is_symlink() or not store.removable_view(view):
                                         return value
                                     import shutil
 

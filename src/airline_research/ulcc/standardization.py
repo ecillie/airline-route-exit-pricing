@@ -17,13 +17,9 @@ class ColumnCatalog:
     t100_logical_columns: frozenset[str]
     db1b_logical_columns: frozenset[str]
 
-    def wanted_columns(
-        self, logical_columns: frozenset[str] | set[str]
-    ) -> frozenset[str]:
+    def wanted_columns(self, logical_columns: frozenset[str] | set[str]) -> frozenset[str]:
         return frozenset(
-            alias
-            for logical_name in logical_columns
-            for alias in self.aliases[logical_name]
+            alias for logical_name in logical_columns for alias in self.aliases[logical_name]
         )
 
     @property
@@ -125,9 +121,7 @@ def choose_column(
     return column
 
 
-def make_quarter(
-    frame: pd.DataFrame, source: Path, catalog: ColumnCatalog
-) -> pd.Series:
+def make_quarter(frame: pd.DataFrame, source: Path, catalog: ColumnCatalog) -> pd.Series:
     year_col = choose_column(frame, "year", required=False, catalog=catalog)
     quarter_col = choose_column(frame, "quarter", required=False, catalog=catalog)
     if year_col and quarter_col:
@@ -139,17 +133,13 @@ def make_quarter(
         )
     inferred = quarter_from_filename(source)
     if inferred is None:
-        raise ValueError(
-            f"{source}: need YEAR and QUARTER columns or a YYYYQ# filename token."
-        )
+        raise ValueError(f"{source}: need YEAR and QUARTER columns or a YYYYQ# filename token.")
     return pd.Series(inferred, index=frame.index, dtype="period[Q-DEC]")
 
 
 def canonical_market(origin: pd.Series, destination: pd.Series) -> pd.DataFrame:
     airport_1, airport_2, market = canonical_airport_pair(origin, destination)
-    return pd.DataFrame(
-        {"airport_1": airport_1, "airport_2": airport_2, "market": market}
-    )
+    return pd.DataFrame({"airport_1": airport_1, "airport_2": airport_2, "market": market})
 
 
 def numeric(
@@ -164,9 +154,7 @@ def numeric(
     return pd.to_numeric(frame[column], errors="coerce").fillna(default)
 
 
-def standardize_t100(
-    frame: pd.DataFrame, source: Path, catalog: ColumnCatalog
-) -> pd.DataFrame:
+def standardize_t100(frame: pd.DataFrame, source: Path, catalog: ColumnCatalog) -> pd.DataFrame:
     frame = normalize_columns(frame)
     origin = choose_column(frame, "origin", required=True, catalog=catalog)
     destination = choose_column(frame, "destination", required=True, catalog=catalog)
@@ -185,17 +173,13 @@ def standardize_t100(
     return result.dropna(subset=["quarter", "airport_1", "airport_2", "carrier"])
 
 
-def standardize_db1b(
-    frame: pd.DataFrame, source: Path, catalog: ColumnCatalog
-) -> pd.DataFrame:
+def standardize_db1b(frame: pd.DataFrame, source: Path, catalog: ColumnCatalog) -> pd.DataFrame:
     frame = normalize_columns(frame)
     origin = choose_column(frame, "origin", required=True, catalog=catalog)
     destination = choose_column(frame, "destination", required=True, catalog=catalog)
     carrier = choose_column(frame, "carrier", required=False, catalog=catalog)
     fare = choose_column(frame, "fare", required=True, catalog=catalog)
-    passengers = choose_column(
-        frame, "db1b_passengers", required=False, catalog=catalog
-    )
+    passengers = choose_column(frame, "db1b_passengers", required=False, catalog=catalog)
     market = canonical_market(frame[origin], frame[destination])
     result = market.assign(
         quarter=make_quarter(frame, source, catalog),
@@ -206,9 +190,7 @@ def standardize_db1b(
         ),
         fare=pd.to_numeric(frame[fare], errors="coerce"),
         fare_passengers=(
-            pd.to_numeric(frame[passengers], errors="coerce").fillna(1)
-            if passengers
-            else 1.0
+            pd.to_numeric(frame[passengers], errors="coerce").fillna(1) if passengers else 1.0
         ),
         db1b_distance=numeric(frame, "distance", np.nan, catalog),
     )
