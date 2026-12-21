@@ -7,22 +7,13 @@ from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, cast, runtime_checkable
+from typing import cast
 
 from .domain import GatheringPaths
 from .policy import CapacityPolicy, ManagedSourcePolicy
 from .schemas import LeaseRecord
 
-
-@runtime_checkable
-class LockFactory(Protocol):
-    def __call__(
-        self,
-        path: Path,
-        *,
-        shared: bool = False,
-        blocking: bool = True,
-    ) -> AbstractContextManager[object]: ...
+type LockFactory = Callable[..., AbstractContextManager[object]]
 
 
 @dataclass(slots=True, frozen=True)

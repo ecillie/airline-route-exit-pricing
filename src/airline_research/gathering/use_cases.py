@@ -3,30 +3,12 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 
 from .domain import GatheringAction, GatheringOptions
 
-
-@runtime_checkable
-class EnsureSource(Protocol):
-    def __call__(self, path: Path, *, force: bool = False) -> tuple[Path, dict]: ...
-
-
-@runtime_checkable
-class ReportStorage(Protocol):
-    def __call__(self, *, verify: bool = False) -> dict: ...
-
-
-@runtime_checkable
-class MaintainStorage(Protocol):
-    def __call__(
-        self,
-        *,
-        budget: int | None = None,
-        clear_views: bool = False,
-        dry_run: bool = True,
-    ) -> dict: ...
+type EnsureSource = Callable[..., tuple[Path, dict]]
+type ReportStorage = Callable[..., dict]
+type MaintainStorage = Callable[..., dict]
 
 
 @dataclass(slots=True, frozen=True)

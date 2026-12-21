@@ -1,25 +1,15 @@
 """Adapt the gathering cache to shared source readers."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 
 import pandas as pd
 
 from . import cache
 from .services import SourcePathService
 
-
-@runtime_checkable
-class SourceChunkReader(Protocol):
-    def __call__(
-        self,
-        path: Path,
-        *,
-        wanted_columns: set[str] | None,
-        chunksize: int,
-    ) -> Iterable[pd.DataFrame]: ...
+type SourceChunkReader = Callable[..., Iterable[pd.DataFrame]]
 
 
 @dataclass(slots=True, frozen=True)

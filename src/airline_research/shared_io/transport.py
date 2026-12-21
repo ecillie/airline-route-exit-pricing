@@ -3,7 +3,7 @@
 import html
 import re
 import zipfile
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
@@ -28,14 +28,8 @@ class ZipResponse(Protocol):
     def iter_content(self, chunk_size: int) -> Iterator[bytes]: ...
 
 
-@runtime_checkable
-class DownloadGuard(Protocol):
-    def __call__(self, destination: Path, additional: int) -> None: ...
-
-
-@runtime_checkable
-class ValidateArchive(Protocol):
-    def __call__(self, path: Path) -> bool: ...
+type DownloadGuard = Callable[[Path, int], None]
+type ValidateArchive = Callable[[Path], bool]
 
 
 @dataclass(slots=True, frozen=True)

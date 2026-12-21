@@ -4,7 +4,6 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 
 import requests
 
@@ -16,48 +15,11 @@ class FormArchiveRecipe:
     monthly: bool
 
 
-@runtime_checkable
-class DownloadDb1b(Protocol):
-    def __call__(
-        self,
-        session: requests.Session,
-        destination: Path,
-        *,
-        year: int,
-        quarter: int,
-        force: bool,
-    ) -> str: ...
-
-
-@runtime_checkable
-class DownloadT100(Protocol):
-    def __call__(self, session: requests.Session, directory: Path, year: int) -> None: ...
-
-
-@runtime_checkable
-class DownloadMarketing(Protocol):
-    def __call__(
-        self, session: requests.Session, directory: Path, year: int, month: int
-    ) -> None: ...
-
-
-@runtime_checkable
-class DownloadMaster(Protocol):
-    def __call__(self, destination: Path, *, refresh: bool) -> str: ...
-
-
-@runtime_checkable
-class DownloadForm(Protocol):
-    def __call__(
-        self,
-        session: requests.Session,
-        key: str,
-        destination: Path,
-        *,
-        year: int,
-        month: int | None,
-        force: bool,
-    ) -> str: ...
+type DownloadDb1b = Callable[..., str]
+type DownloadT100 = Callable[[requests.Session, Path, int], None]
+type DownloadMarketing = Callable[[requests.Session, Path, int, int], None]
+type DownloadMaster = Callable[..., str]
+type DownloadForm = Callable[..., str]
 
 
 @dataclass(slots=True, frozen=True)
