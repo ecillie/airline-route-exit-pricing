@@ -17,7 +17,7 @@ class RobustnessCheck(StrEnum):
     ALL = "all"
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class RobustnessOptions:
     checks: tuple[RobustnessCheck, ...]
     outcomes: tuple[str, ...] = DEFAULT_OUTCOMES

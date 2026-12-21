@@ -40,7 +40,7 @@ class MarketingStandardizer(Protocol):
     ) -> pd.DataFrame: ...
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class SourceReadService:
     read_chunks: ChunkReader
     normalize_columns: Callable[[pd.DataFrame], pd.DataFrame]
@@ -60,7 +60,7 @@ class SourceReadService:
             yield self.resolve_marketing_columns(frame)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class T100SourceOptions:
     directional: bool
     service_classes: frozenset[str] | None
@@ -68,7 +68,7 @@ class T100SourceOptions:
     end: pd.Period | None
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class MarketingSourceOptions:
     directional: bool
     start: pd.Period | None

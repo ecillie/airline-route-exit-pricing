@@ -100,7 +100,7 @@ def _t100_source_pieces(path, start, end):
     )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class T100SourceBuild:
     path: Path
     start: str | None
@@ -143,7 +143,7 @@ def _db1b_source_pieces(path, start, end, fare_min, fare_max):
     )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class DB1BSourceBuild:
     path: Path
     start: str | None

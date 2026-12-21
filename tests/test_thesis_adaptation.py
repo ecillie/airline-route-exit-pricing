@@ -10,7 +10,7 @@ from airline_research.ulcc.thesis_adaptation.services import (
 )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ThesisScenario:
     fare: pd.DataFrame
     passengers: pd.DataFrame

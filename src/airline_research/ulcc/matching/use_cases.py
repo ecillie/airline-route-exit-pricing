@@ -11,7 +11,7 @@ from ..control_matching import MatchSettings
 from .domain import MatchingOptions
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class MatchingDependencies:
     read: Callable[[Path], tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]]
     select: Callable[

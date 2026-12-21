@@ -11,7 +11,7 @@ from ..bts import canonical_airport_pair, normalize_columns
 from .source_selection import quarter_from_filename
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ColumnCatalog:
     aliases: MappingProxyType[str, tuple[str, ...]]
     t100_logical_columns: frozenset[str]

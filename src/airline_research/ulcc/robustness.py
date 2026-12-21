@@ -360,7 +360,7 @@ def _pre_treatment_slope(group: pd.DataFrame, outcome: str) -> float:
     return float(np.dot(x, y - y.mean()) / denominator)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class PreTreatmentSlope:
     outcome: str
 

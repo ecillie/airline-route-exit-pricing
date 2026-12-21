@@ -97,7 +97,7 @@ class MatchingControlRow(Protocol):
     match_distance: float
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class MatchingAuditBase:
     cohort: str
     exiting_carrier: str
@@ -109,7 +109,7 @@ class MatchingAuditBase:
     absence_right_censored: bool
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class MatchingRiskSet:
     stack_id: str
     event: MatchingEventRow

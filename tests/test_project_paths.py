@@ -12,7 +12,7 @@ from airline_research.gathering import cache
 from airline_research.paths import resolve_project_root
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ProjectPathScenario:
     checkout_package: Path
     installed_package: Path
@@ -20,7 +20,7 @@ class ProjectPathScenario:
     checkout_root: Path
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class InstalledAirportDiscoveryScenario:
     input_root: Path
     source: Path

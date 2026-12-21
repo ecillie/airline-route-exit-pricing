@@ -191,7 +191,7 @@ def _marketing_source_pieces(path, directional, start, end):
     )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class MarketingSourceBuild:
     path: Path
     directional: bool

@@ -7,7 +7,7 @@ from pathlib import Path
 from .config import ULCC_DEFAULT, ExitRules
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class QuarterlyExitOptions:
     t100: tuple[str, ...] = ("data/raw/t100",)
     db1b: tuple[str, ...] = ("data/raw/db1b",)

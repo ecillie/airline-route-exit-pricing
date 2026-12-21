@@ -16,7 +16,7 @@ class PlotRobustnessResult(Protocol):
     def __call__(self, frame: pd.DataFrame, path: Path, /, *, title: str) -> None: ...
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class RobustnessDependencies:
     read_stacked: Callable[[Path], pd.DataFrame]
     estimate_event: Callable[

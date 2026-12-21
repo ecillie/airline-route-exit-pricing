@@ -15,7 +15,7 @@ from airline_research.ulcc.control_followup.domain import CensorMode, FollowupOp
 from airline_research.ulcc.control_followup.weighting import fit_simplex_weights
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class FollowupScenario:
     chosen: pd.DataFrame
     pairs: pd.DataFrame

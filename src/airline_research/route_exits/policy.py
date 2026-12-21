@@ -15,7 +15,7 @@ class EpisodeExclusion(StrEnum):
     COMPETITOR_MISSING = auto()
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class EpisodeEligibilityPolicy:
     min_absence_months: int
     min_active_months_before_exit: int
@@ -43,7 +43,7 @@ class EpisodeEligibilityPolicy:
         return None
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class MonthlyExitPolicy:
     options: MonthlyExitOptions
 

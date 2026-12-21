@@ -18,7 +18,7 @@ class ExitExclusion(StrEnum):
     OTHER_SERVICE_TOO_LOW = auto()
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ExitEligibilityPolicy:
     rules: ExitRules
 
@@ -61,7 +61,7 @@ class ExitEligibilityPolicy:
         return None
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class QuarterlyExitPolicy:
     options: QuarterlyExitOptions
 

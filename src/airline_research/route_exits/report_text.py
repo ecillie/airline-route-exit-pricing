@@ -7,7 +7,7 @@ from typing import Protocol, cast, runtime_checkable
 import pandas as pd
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class TextReportOptions:
     directional: bool
     carrier_level: str

@@ -16,7 +16,7 @@ from airline_research.ulcc.control_matching import (
 from airline_research.ulcc.matching.domain import MatchingOptions
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class OptimizerRiskSetFixture:
     stack_id: str
     ranked: pd.DataFrame
@@ -24,7 +24,7 @@ class OptimizerRiskSetFixture:
     eligible_features: pd.DataFrame = field(default_factory=pd.DataFrame)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ControlMatchScenario:
     carrier_market: pd.DataFrame
     panel: pd.DataFrame

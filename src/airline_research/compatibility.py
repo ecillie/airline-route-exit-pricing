@@ -10,7 +10,7 @@ from importlib.machinery import ModuleSpec
 from types import CodeType, ModuleType
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class LegacyModuleLoader(importlib.abc.Loader):
     canonical_name: str
     canonical_spec: ModuleSpec

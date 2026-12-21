@@ -22,7 +22,7 @@ def filter_quarters(frame: pd.DataFrame, start: str | None, end: str | None) -> 
     return frame.loc[keep].copy()
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class SourceReadService:
     read_chunks: ChunkReader
     t100_columns: frozenset[str]

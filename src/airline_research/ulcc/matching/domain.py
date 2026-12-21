@@ -8,7 +8,7 @@ from ..config import ExitRules
 from ..control_matching import MatchSettings, ProspectiveMatchSettings
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class MatchingOptions:
     input_dir: Path = Path("output/expanded_dataset")
     output_dir: Path = Path("output/expanded_dataset/control_matching")
