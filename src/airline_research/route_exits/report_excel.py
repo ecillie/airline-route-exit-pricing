@@ -20,7 +20,7 @@ def write_excel_tables(
         from openpyxl.worksheet.table import Table, TableStyleInfo
     except ImportError as exc:
         raise RuntimeError(
-            "Excel output requires openpyxl. Install the packages in requirements.txt."
+            "Excel output requires openpyxl. Install the project dependencies with `uv sync`."
         ) from exc
 
     event_table = build_event_table(events)

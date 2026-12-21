@@ -166,7 +166,6 @@ uv run ruff check
 uv run ruff format --check
 uv run ty check
 uv run pytest
-uv run python verify_migration_interfaces.py
 ```
 
 The new directory contains the analysis cells, treated/control fare trends,
@@ -496,7 +495,6 @@ uv run ruff check
 uv run ruff format --check
 uv run ty check
 uv run pytest
-uv run python verify_migration_interfaces.py
 ```
 
 The archived Phase 6 matching files are in

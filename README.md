@@ -16,7 +16,6 @@ uv run ruff check
 uv run ruff format --check
 uv run ty check
 uv run pytest
-uv run python verify_migration_interfaces.py
 ```
 
 Source records and generated results are local: `data/`, `planning/`, and
@@ -110,6 +109,5 @@ business-model categories. Its input attribution and fare rules are in
 [DATASET_BUILDER_METHODOLOGY.md](DATASET_BUILDER_METHODOLOGY.md).
 
 The top-level scripts are stable entry points; implementation lives under
-`src/airline_research/`. `uv.lock` is the dependency lockfile, and
-`requirements.txt` is a compatibility export. The original thesis is in
+`src/airline_research/`. `uv.lock` is the dependency lockfile. The original thesis is in
 `Papers/Evan_Cille_Thesis_Final.pdf`.
