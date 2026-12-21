@@ -38,7 +38,7 @@ class ValidateArchive(Protocol):
     def __call__(self, path: Path) -> bool: ...
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class TransportDependencies:
     guard_download: DownloadGuard
     valid_zip: ValidateArchive

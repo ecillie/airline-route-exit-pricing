@@ -25,7 +25,7 @@ class LockFactory(Protocol):
     ) -> AbstractContextManager[object]: ...
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class LeaseLifecycle:
     state: threading.local
     cache_root: Path
@@ -85,7 +85,7 @@ class LeaseLifecycle:
             self.release_record(record)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class DownloadCapacityGuard:
     lifecycle: LeaseLifecycle
     capacity: CapacityPolicy
@@ -100,7 +100,7 @@ class DownloadCapacityGuard:
             raise violation
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class SourceCatalog:
     root: Path
     cache_root: Path
@@ -123,7 +123,7 @@ class SourceCatalog:
         return sorted({p.resolve() for p in paths if p.resolve().is_relative_to(directory)})
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class SourcePathService:
     paths: GatheringPaths
     read_inventory: Callable[[], str]

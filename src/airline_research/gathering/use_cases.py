@@ -29,7 +29,7 @@ class MaintainStorage(Protocol):
     ) -> dict: ...
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class GatheringDependencies:
     root: Path
     registered: Callable[[Path], list[Path]]

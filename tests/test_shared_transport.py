@@ -16,7 +16,7 @@ from airline_research.shared_io.transport import (
 )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ExampleResponse:
     chunks: tuple[bytes, ...] = ()
     content_type: str = "application/zip"
@@ -40,7 +40,7 @@ class ExampleResponse:
         return iter(self.chunks)
 
 
-@dataclass(slots=True, kw_only=True)
+@dataclass(slots=True)
 class RecordingGuard:
     calls: list[tuple[Path, int]] = field(default_factory=list)
     failure: OSError | None = None

@@ -107,7 +107,7 @@ def publish_generation(folder: Path, generation: Path, identity: str) -> None:
     sync_directory(folder)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class GenerationStore:
     root: Path
     version: int
@@ -182,7 +182,7 @@ class GenerationStore:
             return None
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class RetentionStore:
     root: Path
     cache_root: Path

@@ -24,20 +24,20 @@ from airline_research.shared_io.services import (
 )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ConversionCase:
     services: cache.SourceBuildServices
     source: Path
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class MissingSourceCase:
     services: cache.SourceBuildServices
     warm_services: cache.SourceBuildServices
     source: Path
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class WarmViewCase:
     services: cache.SourceBuildServices
     source: Path
@@ -45,7 +45,7 @@ class WarmViewCase:
     view: Path
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class SharedReaderCase:
     adapter: GatheringSourceStore
     source: Path
@@ -55,7 +55,7 @@ class SharedReaderCase:
     options: TableReaderOptions
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class SummaryCase:
     services: summaries.SummaryServices
     source: Path

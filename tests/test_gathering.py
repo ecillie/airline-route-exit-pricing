@@ -14,7 +14,7 @@ from airline_research.gathering import cache
 from build_airport_locations import read_input_chunks
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class GatheringScenario:
     root: Path
     source: Path

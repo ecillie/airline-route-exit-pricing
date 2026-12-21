@@ -200,7 +200,7 @@ def _csv_reader(stream, columns):
     )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class SourceBuildServices:
     paths: SourcePathService
     lifecycle: LeaseLifecycle
@@ -355,7 +355,7 @@ def _fetch(logical_path: Path, destination: Path) -> None:
     acquire_default_raw_source(logical_path, destination)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class RawSourceFetch:
     logical_path: Path
     fetch_raw: Callable[[Path, Path], None] = _fetch

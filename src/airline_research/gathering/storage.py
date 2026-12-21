@@ -19,7 +19,7 @@ VIEW_NAME = store.VIEW_NAME
 GENERATION_NAME = store.GENERATION_NAME
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class StorageServices:
     paths: GatheringPaths
     lifecycle: LeaseLifecycle

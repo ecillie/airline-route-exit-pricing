@@ -26,7 +26,7 @@ from tests.test_gathering import (
 )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class FrameBuilder:
     frame: pd.DataFrame
 

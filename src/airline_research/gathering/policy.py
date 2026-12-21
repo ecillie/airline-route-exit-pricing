@@ -7,7 +7,7 @@ from pathlib import Path
 from .domain import GatheringOptions, GatheringPaths
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class GatheringRequestPolicy:
     options: GatheringOptions
 
@@ -28,7 +28,7 @@ class GatheringRequestPolicy:
         return None
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class CapacityPolicy:
     reserve_bytes: int
     free_bytes: Callable[[Path], int]
@@ -44,7 +44,7 @@ class CapacityPolicy:
         )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ManagedSourcePolicy:
     paths: GatheringPaths
 

@@ -16,7 +16,7 @@ from airline_research.shared_io.services import read_source_table_chunks
 from airline_research.shared_io.util import normalize_bts_column_name
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class UnmanagedStore:
     cache_root: Path
 

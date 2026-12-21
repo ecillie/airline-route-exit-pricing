@@ -168,7 +168,7 @@ def _load(view, identity):
         return None
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class SummaryServices:
     source: cache.SourceBuildServices
     code_hash: Callable[[], str]

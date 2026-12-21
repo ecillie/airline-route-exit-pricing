@@ -13,7 +13,7 @@ from airline_research.shared_io.services import (
 )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ExampleSourceStore:
     cache_root: Path
     catalog_directory: Path

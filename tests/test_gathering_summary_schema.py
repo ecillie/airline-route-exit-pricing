@@ -12,7 +12,7 @@ import pytest
 from airline_research.gathering import cache, store, summaries
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class SummaryCase:
     source: Path
     manifest: Path

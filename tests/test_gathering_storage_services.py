@@ -15,7 +15,7 @@ from airline_research.gathering.domain import GatheringPaths
 from airline_research.gathering.services import LeaseLifecycle, SourcePathService
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class StorageCase:
     services: storage.StorageServices
     source: Path

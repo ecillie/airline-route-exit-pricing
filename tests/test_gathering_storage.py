@@ -35,7 +35,7 @@ from tests.test_gathering import (
 )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class WorkerHandle:
     process: SpawnProcess
     ready: Event
@@ -43,7 +43,7 @@ class WorkerHandle:
     result: Queue
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class PausedReader:
     reader: pacsv.CSVStreamingReader
     ready: Event

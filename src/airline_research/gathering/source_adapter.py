@@ -22,7 +22,7 @@ class SourceChunkReader(Protocol):
     ) -> Iterable[pd.DataFrame]: ...
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class BoundSourceChunkReader:
     services: cache.SourceBuildServices
 
@@ -41,7 +41,7 @@ class BoundSourceChunkReader:
         )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class GatheringSourceStore:
     paths: SourcePathService
     read_source_chunks: SourceChunkReader

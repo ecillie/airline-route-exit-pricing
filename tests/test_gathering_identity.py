@@ -14,7 +14,7 @@ import pytest
 from airline_research.gathering import summaries
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class AlternatePackageCase:
     package_name: str
     package_root: Path

@@ -9,7 +9,7 @@ from typing import Protocol, runtime_checkable
 import requests
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class FormArchiveRecipe:
     key: str
     filename: str
@@ -60,7 +60,7 @@ class DownloadForm(Protocol):
     ) -> str: ...
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class RawSourceDependencies:
     open_session: Callable[[], requests.Session]
     db1b: DownloadDb1b

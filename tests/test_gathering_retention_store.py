@@ -8,7 +8,7 @@ import pytest
 from airline_research.gathering import store
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class RetentionCase:
     repository: store.RetentionStore
     generation: Path

@@ -16,7 +16,7 @@ from airline_research.gathering.acquisition import (
 )
 
 
-@dataclass(slots=True, kw_only=True)
+@dataclass(slots=True)
 class RecordingDownloads:
     calls: list[tuple[object, ...]] = field(default_factory=list)
 
@@ -68,7 +68,7 @@ class RecordingDownloads:
         return "downloaded"
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class FalsyFetcher:
     archive: bytes
 
