@@ -81,7 +81,7 @@ def test_gathering_and_reader_use_loaded_package_name(
 @pytest.fixture
 def installed_code_tree(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> Generator[Path, None, None]:
+) -> Generator[Path]:
     source = tmp_path / "src/airline_research/gathering/summaries.py"
     source.parent.mkdir(parents=True)
     source.write_bytes(b"first revision")

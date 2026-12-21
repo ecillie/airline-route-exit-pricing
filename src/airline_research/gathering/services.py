@@ -45,7 +45,7 @@ class LeaseLifecycle:
         return cast(int, getattr(self.state, "summary_depth", 0))
 
     @contextlib.contextmanager
-    def summary_build(self) -> Generator[None, None, None]:
+    def summary_build(self) -> Generator[None]:
         previous = self.summary_depth()
         self.state.summary_depth = previous + 1
         try:
@@ -77,7 +77,7 @@ class LeaseLifecycle:
             record["lock"].__exit__(None, None, None)
 
     @contextlib.contextmanager
-    def lease(self, *, exclusive: bool = False) -> Generator[None, None, None]:
+    def lease(self, *, exclusive: bool = False) -> Generator[None]:
         record = self.acquire_record(exclusive=exclusive)
         try:
             yield

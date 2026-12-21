@@ -45,7 +45,7 @@ def write_json(path: Path, value: object) -> None:
 @contextlib.contextmanager
 def file_lock(
     path: Path, *, shared: bool = False, blocking: bool = True
-) -> Generator[BinaryIO, None, None]:
+) -> Generator[BinaryIO]:
     import fcntl
 
     with path.open("a+b") as stream:
@@ -68,7 +68,7 @@ def local_file(directory: Path, name: str) -> Path:
     return path
 
 
-def files_under(path: Path) -> Generator[Path, None, None]:
+def files_under(path: Path) -> Generator[Path]:
     path = Path(path)
     if path.is_symlink() or not path.exists():
         return
@@ -211,7 +211,7 @@ class RetentionStore:
                 "Invalid reader-view policy; repair policy.json before building a view"
             ) from exc
 
-    def bundles(self) -> Generator[tuple[Path, Path, list[Path]], None, None]:
+    def bundles(self) -> Generator[tuple[Path, Path, list[Path]]]:
         root = self.cache_root / "data"
         if root.is_symlink():
             raise ValueError("Storage symlinks are not supported")
@@ -234,7 +234,7 @@ class RetentionStore:
                     yield logical, folder, generations
                     names[:] = []
 
-    def views(self) -> Generator[Path, None, None]:
+    def views(self) -> Generator[Path]:
         for _, _, generations in self.bundles():
             for generation in generations:
                 for path in generation.iterdir():

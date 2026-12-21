@@ -177,7 +177,7 @@ class TestStorage:
     @pytest.fixture
     def start_worker(
         self, gathering_scenario: GatheringScenario
-    ) -> Generator[Callable[[str], WorkerHandle], None, None]:
+    ) -> Generator[Callable[[str], WorkerHandle]]:
         context = multiprocessing.get_context("spawn")
         handles: list[WorkerHandle] = []
 
