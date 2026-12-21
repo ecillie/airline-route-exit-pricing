@@ -16,11 +16,11 @@ class DownloadDataset(StrEnum):
     B43 = auto()
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class DownloadOptions:
-    root: Path = Path("data/raw")
     start_year: int
     end_year: int
+    root: Path = Path("data/raw")
     datasets: tuple[DownloadDataset, ...] = tuple(DownloadDataset)
     force: bool = False
 

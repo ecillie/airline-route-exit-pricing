@@ -16,7 +16,7 @@ from airline_research.business_model.downloading.use_cases import (
 )
 
 
-@dataclass(slots=True, kw_only=True)
+@dataclass(slots=True)
 class RecordingCollector:
     calls: list[dict[str, object]] = field(default_factory=list)
 

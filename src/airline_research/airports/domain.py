@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class AirportLocationOptions:
     inputs: tuple[Path, ...] = (Path("data/raw/t100"), Path("data/raw/db1b"))
     master_cache: Path = Path("data/reference/bts_master_coordinate.zip")

@@ -37,17 +37,17 @@ class MatchExits(Protocol):
     def __call__(self, flights: pd.DataFrame) -> pd.DataFrame: ...
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class FlightBuildDependencies:
     build: BuildFlights
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class FinalBuildDependencies:
     build: BuildFinalPanel
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ExitMatchDependencies:
     read_workbook: ReadWorkbook
     match: MatchExits

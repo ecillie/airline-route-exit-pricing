@@ -22,7 +22,7 @@ class CollectSources(Protocol):
     ) -> dict[str, int]: ...
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class DownloadDependencies:
     collect: CollectSources
 

@@ -152,7 +152,7 @@ def read_flights_workbook(path: Path) -> pd.DataFrame:
     return pd.read_excel(path)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ExitMatcher:
     raw_data_dir: Path
 

@@ -41,7 +41,7 @@ class SpectrumScorer(Protocol):
     ) -> ScoreResults: ...
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class BusinessModelDependencies:
     read_prepared: Callable[[Path], pd.DataFrame]
     default_ontime: Callable[[], list[str]]

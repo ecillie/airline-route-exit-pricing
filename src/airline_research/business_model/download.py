@@ -73,7 +73,7 @@ def _payload(spec: DownloadSpec, *, year: int, period: str) -> dict[str, str]:
     return form_payload(spec, year=year, period=period)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class FormArchiveFetch:
     session: requests.Session
     spec: DownloadSpec
@@ -123,7 +123,7 @@ def download_form_archive(
     )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class Db1bArchiveFetch:
     session: requests.Session
     year: int
@@ -160,7 +160,7 @@ def download_db1b_quarter(
     return download_raw_db1b_quarter(session, destination, year=year, quarter=quarter, force=force)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class Db1bDownloadAction:
     session: requests.Session
     destination: Path
@@ -178,7 +178,7 @@ class Db1bDownloadAction:
         )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class FormDownloadAction:
     session: requests.Session
     spec: DownloadSpec

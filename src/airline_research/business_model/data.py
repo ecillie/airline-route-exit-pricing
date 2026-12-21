@@ -645,7 +645,7 @@ def _db1b_source_pieces(path, start_year, end_year, carriers):
     return pieces, rows_read
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class DB1BSourceBuild:
     path: Path
     start_year: int | None
@@ -758,7 +758,7 @@ def _ontime_source_pieces(path, start_year, end_year, carriers, carrier_aliases,
     return pieces, rows_read
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class OnTimeSourceBuild:
     path: Path
     start_year: int | None

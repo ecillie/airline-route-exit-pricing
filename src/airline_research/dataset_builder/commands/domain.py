@@ -34,13 +34,13 @@ def default_exit_output_path() -> Path:
     return default_project_root().joinpath("output", "flights_with_exits.xlsx")
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class FlightBuildOptions:
     raw_data_dir: Path = field(default_factory=default_raw_data_dir)
     output_path: Path = field(default_factory=default_combined_output_path)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class FinalBuildOptions:
     raw_data_dir: Path = field(default_factory=default_raw_data_dir)
     score_path: Path = field(default_factory=default_score_path)
@@ -48,7 +48,7 @@ class FinalBuildOptions:
     diagnostics_dir: Path = field(default_factory=default_diagnostics_dir)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ExitMatchOptions:
     raw_data_dir: Path = field(default_factory=default_raw_data_dir)
     input_path: Path = field(default_factory=default_combined_output_path)

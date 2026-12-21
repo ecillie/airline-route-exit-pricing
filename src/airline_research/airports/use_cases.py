@@ -28,7 +28,7 @@ class BuildAirportDimension(Protocol):
     ) -> pd.DataFrame: ...
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class AirportDependencies:
     discover: Callable[[Sequence[Path]], list[Path]]
     download_master: DownloadAirportMaster

@@ -18,7 +18,7 @@ from .master_download import (
 BTS_FORM_PARAMS = MappingProxyType(default_form_params())
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class MasterArchiveFetch:
     dependencies: MasterDownloadDependencies
 

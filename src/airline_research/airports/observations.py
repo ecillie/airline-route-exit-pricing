@@ -12,7 +12,7 @@ from .master_download import normalize_column_name
 from .source_service import read_airport_input_chunks
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class EndpointFields:
     code: tuple[str, ...]
     airport_id: tuple[str, ...]
@@ -168,7 +168,7 @@ def _observed_source_pieces(path, chunksize):
     return pieces, rows_scanned
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ObservedEvidenceFetch:
     path: Path
     chunksize: int

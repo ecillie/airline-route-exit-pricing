@@ -35,7 +35,7 @@ MASTER_FIELDS = (
 )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class MasterDownloadDependencies:
     open_session: Callable[[], requests.Session]
     guard_capacity: Callable[[Path, int], None]

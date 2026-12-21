@@ -11,7 +11,7 @@ class OnTimeCarrierBasis(StrEnum):
     MARKETING = auto()
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class BusinessModelOptions:
     t100: tuple[str, ...] = ("data/raw/t100",)
     db1b: tuple[str, ...] = ("data/raw/db1b",)

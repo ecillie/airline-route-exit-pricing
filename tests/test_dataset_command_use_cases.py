@@ -46,7 +46,7 @@ def match_example_exits(flights: pd.DataFrame) -> pd.DataFrame:
     return flights.assign(affected=1)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class CommandPaths:
     raw: Path
     score: Path

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from .domain import AirportLocationOptions
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class AirportChunkPolicy:
     options: AirportLocationOptions
 
