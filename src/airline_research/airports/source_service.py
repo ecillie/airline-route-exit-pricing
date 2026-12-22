@@ -1,118 +1,41 @@
-"""Discover airport inputs and read only identifier columns."""
+"""Discover airport input folders and load the master coordinate table."""
 
 import zipfile
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
-from typing import IO
 
 import pandas as pd
 
 from ..ingestion.common.gathering import cache
+from ..ingestion.common.manifest import read_manifest
 from .master_download import normalize_column_name
 
-SUPPORTED_SUFFIXES = (".csv", ".csv.gz", ".zip", ".parquet")
-INPUT_FIELDS = frozenset(
-    {
-        "YEAR",
-        "ORIGIN",
-        "ORIGIN_AIRPORT",
-        "ORIGIN_AIRPORT_ID",
-        "ORIGIN_AIRPORT_SEQ_ID",
-        "ORIGIN_CITY_MARKET_ID",
-        "ORIGIN_CITY_NAME",
-        "ORIGIN_STATE",
-        "ORIGIN_STATE_ABR",
-        "ORIGIN_COUNTRY",
-        "DEST",
-        "DESTINATION",
-        "DEST_AIRPORT",
-        "DEST_AIRPORT_ID",
-        "DEST_AIRPORT_SEQ_ID",
-        "DEST_CITY_MARKET_ID",
-        "DEST_CITY_NAME",
-        "DEST_STATE",
-        "DEST_STATE_ABR",
-        "DEST_COUNTRY",
-        "AIRPORT_1",
-        "AIRPORT_2",
-    }
-)
+SOURCE_LABELS = ("t100", "db1b")
 
 
-def discover_airport_inputs(inputs: Sequence[Path]) -> list[Path]:
-    cache_root = cache.default_gathering_paths().cache_root
-    files: list[Path] = []
-    for path in inputs:
-        path = path.expanduser()
-        logical = cache.registered(path) if path.suffix.lower() != ".zip" else []
-        if path.is_dir():
-            files.extend(
-                candidate
-                for candidate in path.rglob("*")
-                if candidate.is_file()
-                and candidate.name.lower().endswith(SUPPORTED_SUFFIXES)
-                and not candidate.resolve().is_relative_to(cache_root)
+@dataclass(slots=True, frozen=True)
+class AirportSource:
+    label: str
+    folder: Path
+    periods: tuple[str, ...]
+
+
+def discover_airport_sources(inputs: Sequence[Path]) -> list[AirportSource]:
+    sources: list[AirportSource] = []
+    for folder in inputs:
+        folder = folder.expanduser()
+        label = folder.name.lower()
+        if label not in SOURCE_LABELS:
+            raise ValueError(
+                f"Input folder {folder} is not a supported source; "
+                f"name it {' or '.join(SOURCE_LABELS)}."
             )
-            files.extend(logical)
-        elif (path.is_file() and path.name.lower().endswith(SUPPORTED_SUFFIXES)) or cache.managed(
-            path
-        ):
-            files.append(path)
-        elif logical:
-            files.extend(logical)
-        else:
-            raise FileNotFoundError(f"Input does not exist or is unsupported: {path}")
-    result = sorted({path.resolve() for path in files})
-    if not result:
-        raise FileNotFoundError("No supported airport input files were found.")
-    return result
-
-
-def selected_input_columns(columns: Iterable[object]) -> list[object]:
-    return [column for column in columns if normalize_column_name(column) in INPUT_FIELDS]
-
-
-def read_csv_chunks(stream: IO[bytes] | Path, *, chunksize: int) -> Iterable[pd.DataFrame]:
-    header = pd.read_csv(stream, nrows=0)
-    selected = selected_input_columns(header.columns)
-    if not isinstance(stream, Path):
-        stream.seek(0)
-    if not selected:
-        return
-    yield from pd.read_csv(
-        stream,
-        usecols=pd.Index(selected),
-        chunksize=chunksize,
-        low_memory=False,
-    )
-
-
-def read_airport_input_chunks(path: Path, *, chunksize: int) -> Iterable[pd.DataFrame]:
-    if cache.managed(path):
-        selected = selected_input_columns(cache.columns(path))
-        if selected:
-            yield from cache.read_chunks(
-                path,
-                exact_columns=[str(c).strip() for c in selected],
-                chunksize=chunksize,
-            )
-        return
-    lower = path.name.lower()
-    if lower.endswith(".parquet"):
-        frame = pd.read_parquet(path)
-        selected = selected_input_columns(frame.columns)
-        if selected:
-            yield frame[selected]
-        return
-    if lower.endswith(".zip"):
-        with zipfile.ZipFile(path) as archive:
-            for member in archive.namelist():
-                if not member.lower().endswith((".csv", ".txt")):
-                    continue
-                with archive.open(member) as stream:
-                    yield from read_csv_chunks(stream, chunksize=chunksize)
-        return
-    yield from read_csv_chunks(path, chunksize=chunksize)
+        periods = tuple(sorted(read_manifest(folder)))
+        if not periods:
+            raise FileNotFoundError(f"No downloaded periods found in input folder {folder}.")
+        sources.append(AirportSource(label=label, folder=folder, periods=periods))
+    return sources
 
 
 def load_master_coordinate(path: Path) -> pd.DataFrame:

@@ -27,7 +27,10 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="+",
         type=Path,
         default=[Path("data/raw/t100"), Path("data/raw/db1b")],
-        help=("Input files/directories. Defaults to data/raw/t100 and data/raw/db1b."),
+        help=(
+            "Input folders named t100 or db1b, each with a manifest. "
+            "Defaults to data/raw/t100 and data/raw/db1b."
+        ),
     )
     parser.add_argument(
         "--master-cache",
@@ -64,7 +67,7 @@ def get_airport_master_mtime(path: Path) -> float:
 
 
 def report_airport_discovery(file_count: int) -> None:
-    print(f"Found {file_count} input files.")
+    print(f"Found {file_count} input period files.")
 
 
 def report_airport_master(action: str, path: Path) -> None:
@@ -76,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     if violation := AirportChunkPolicy(options=options).find_violation():
         raise violation
     dependencies = AirportDependencies(
-        discover=source_service.discover_airport_inputs,
+        discover=source_service.discover_airport_sources,
         download_master=acquisition.download_master_coordinate,
         collect=observations.collect_observed_airports,
         load_master=source_service.load_master_coordinate,

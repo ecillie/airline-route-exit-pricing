@@ -8,6 +8,7 @@ from pathlib import Path
 import pandas as pd
 
 from .domain import AirportLocationOptions
+from .source_service import AirportSource
 
 type DownloadAirportMaster = Callable[..., str]
 
@@ -20,7 +21,7 @@ type BuildAirportDimension = Callable[..., pd.DataFrame]
 
 @dataclass(slots=True, frozen=True)
 class AirportDependencies:
-    discover: Callable[[Sequence[Path]], list[Path]]
+    discover: Callable[[Sequence[Path]], list[AirportSource]]
     download_master: DownloadAirportMaster
     collect: CollectAirports
     load_master: Callable[[Path], pd.DataFrame]
@@ -33,15 +34,16 @@ class AirportDependencies:
 def run_airport_location_analysis(
     options: AirportLocationOptions, dependencies: AirportDependencies
 ) -> tuple[pd.DataFrame, int, int, str]:
-    files = dependencies.discover(options.inputs)
-    dependencies.report_discovery(len(files))
+    sources = dependencies.discover(options.inputs)
+    period_count = sum(len(source.periods) for source in sources)
+    dependencies.report_discovery(period_count)
     master_action = dependencies.download_master(
         options.master_cache, refresh=options.refresh_master
     )
     dependencies.report_master(master_action, options.master_cache)
-    observed, rows_scanned = dependencies.collect(files, chunksize=options.chunksize)
+    observed, rows_scanned = dependencies.collect(sources, chunksize=options.chunksize)
     master = dependencies.load_master(options.master_cache)
     master_mtime = dependencies.source_mtime(options.master_cache)
     retrieved_at = datetime.fromtimestamp(master_mtime, tz=UTC).isoformat()
     airports = dependencies.build_dimension(observed, master, retrieved_at=retrieved_at)
-    return airports, len(files), rows_scanned, master_action
+    return airports, period_count, rows_scanned, master_action
