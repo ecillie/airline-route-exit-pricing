@@ -71,7 +71,7 @@ def download_db1b(
         )
     for quarter in pd.period_range(start, available_end, freq="Q"):
         destination = directory / f"DB1BMarket_{quarter}.zip"
-        from ..gathering.cache import ensure, managed
+        from ..ingestion.common.gathering.cache import ensure, managed
 
         if managed(destination):
             ensure(destination)
@@ -88,7 +88,7 @@ def download_db1b(
 
 def download_t100_year(session: requests.Session, directory: Path, year: int) -> None:
     destination = directory / f"T100_Domestic_Segment_{year}.zip"
-    from ..gathering.cache import ensure, managed
+    from ..ingestion.common.gathering.cache import ensure, managed
 
     if managed(destination):
         ensure(destination)

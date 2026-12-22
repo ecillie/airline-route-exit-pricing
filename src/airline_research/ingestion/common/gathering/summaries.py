@@ -21,8 +21,8 @@ import pandas as pd
 from . import cache, store
 from .schemas import parse_summary_manifest
 
-_CODE_ROOT = Path(__file__).absolute().parents[3]
-_PACKAGE_ROOT = Path(__file__).absolute().parents[1]
+_CODE_ROOT = Path(__file__).absolute().parents[5]
+_PACKAGE_ROOT = Path(__file__).absolute().parents[3]
 
 
 @functools.cache

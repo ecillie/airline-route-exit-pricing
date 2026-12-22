@@ -100,7 +100,7 @@ def download_form_archive(
     month: int | None = None,
     force: bool = False,
 ) -> str:
-    from ..gathering.cache import cached, columns, ensure, managed
+    from ..ingestion.common.gathering.cache import cached, columns, ensure, managed
 
     if managed(destination):
         reused = cached(destination) and not force
@@ -147,7 +147,7 @@ def download_db1b_quarter(
     quarter: int,
     force: bool = False,
 ) -> str:
-    from ..gathering.cache import cached, ensure, managed
+    from ..ingestion.common.gathering.cache import cached, ensure, managed
 
     if managed(destination):
         reused = cached(destination) and not force

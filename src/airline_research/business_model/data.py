@@ -10,8 +10,8 @@ from typing import cast
 import numpy as np
 import pandas as pd
 
-from ..gathering.summaries import prepared
 from ..ingestion.common.bts import clean_code, discover_files, normalize_columns, read_table_chunks
+from ..ingestion.common.gathering.summaries import prepared
 from .config import DEFAULT_CARRIER_NAMES, METRIC_SPECS
 
 T100_COLUMNS = frozenset(
@@ -70,7 +70,7 @@ ONTIME_COLUMNS = frozenset(
 def existing_files(inputs: Sequence[str | Path] | None, *, label: str) -> list[Path]:
     if not inputs:
         return []
-    from ..gathering.cache import managed, registered
+    from ..ingestion.common.gathering.cache import managed, registered
 
     existing = [
         Path(value).expanduser()

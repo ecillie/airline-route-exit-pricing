@@ -148,7 +148,7 @@ def merge_datasets(
 
 
 def _source_summary(path: Path, kind: str):
-    from ..gathering.summaries import prepared
+    from ..ingestion.common.gathering.summaries import prepared
 
     def build():
         if kind == "ontime":
@@ -416,7 +416,7 @@ def load_ontime(
 def load_ontime_file(
     zip_path: str | Path,
 ) -> pd.DataFrame:
-    from ..gathering.cache import columns, managed, read_chunks
+    from ..ingestion.common.gathering.cache import columns, managed, read_chunks
 
     if managed(zip_path):
         available = {column.strip(): column for column in columns(zip_path, first_csv=True)}
@@ -602,7 +602,7 @@ def unzip_to_df(
     zip_path: str | Path,
     usecols: list[str] | None = None,
 ) -> pd.DataFrame:
-    from ..gathering.cache import managed, read_chunks
+    from ..ingestion.common.gathering.cache import managed, read_chunks
 
     if managed(zip_path):
         frame = next(read_chunks(zip_path, chunksize=None, first_csv=True, exact_columns=usecols))

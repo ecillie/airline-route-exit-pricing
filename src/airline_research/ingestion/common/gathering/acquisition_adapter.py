@@ -20,8 +20,8 @@ def download_form_by_key(
     month: int | None,
     force: bool,
 ) -> str:
-    from ..business_model.raw_download import download_raw_form_archive
-    from ..ingestion.common.form_catalog import form_specs
+    from ....business_model.raw_download import download_raw_form_archive
+    from ..form_catalog import form_specs
 
     spec = next((item for item in form_specs() if item.key == key), None)
     if spec is None:
@@ -38,7 +38,7 @@ def download_form_by_key(
 
 
 def download_master_raw(destination: Path, *, refresh: bool) -> str:
-    from ..airports.master_download import (
+    from ....airports.master_download import (
         default_master_dependencies,
         download_raw_master_coordinate,
     )
@@ -52,10 +52,10 @@ def download_master_raw(destination: Path, *, refresh: bool) -> str:
 
 
 def default_raw_source_dependencies() -> RawSourceDependencies:
-    from ..business_model.raw_download import download_raw_db1b_quarter
-    from ..ingestion.common.form_catalog import form_specs
-    from ..route_exits.raw_download import download_raw_marketing_month
-    from ..ulcc.raw_download import download_raw_t100_year
+    from ....business_model.raw_download import download_raw_db1b_quarter
+    from ....route_exits.raw_download import download_raw_marketing_month
+    from ....ulcc.raw_download import download_raw_t100_year
+    from ..form_catalog import form_specs
 
     recipes = tuple(
         FormArchiveRecipe(key=spec.key, filename=spec.filename, monthly=spec.monthly)

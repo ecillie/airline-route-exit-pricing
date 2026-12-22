@@ -6,7 +6,7 @@ from types import MappingProxyType
 
 import requests
 
-from ..gathering import cache
+from ..ingestion.common.gathering import cache
 from .master_download import (
     BTS_FORM_URL,
     MASTER_FIELDS,

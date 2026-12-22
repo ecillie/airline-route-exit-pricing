@@ -57,7 +57,7 @@ def canonical_airport_pair(
 
 
 def discover_files(inputs: Sequence[str | Path], *, label: str = "input") -> list[Path]:
-    from ...gathering.source_adapter import gathering_source_store
+    from .gathering.source_adapter import gathering_source_store
 
     return discover_source_files(
         inputs,
@@ -92,7 +92,7 @@ def read_table_chunks(
     wanted_columns: set[str] | None = None,
     chunksize: int = DEFAULT_CHUNK_SIZE,
 ) -> Iterable[pd.DataFrame]:
-    from ...gathering.source_adapter import gathering_source_store
+    from .gathering.source_adapter import gathering_source_store
 
     yield from read_source_table_chunks(
         path,
@@ -115,7 +115,7 @@ def webform_state(page: str, *, form_name: str = "BTS form") -> dict[str, str]:
 
 
 def stream_response_to_zip(response: requests.Response, destination: Path) -> None:
-    from ...gathering.cache import guard_download
+    from .gathering.cache import guard_download
 
     stream_zip_response(
         response,

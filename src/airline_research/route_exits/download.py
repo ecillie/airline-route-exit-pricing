@@ -20,7 +20,7 @@ def download_marketing_month(
     session: requests.Session, directory: Path, year: int, month: int
 ) -> None:
     destination = directory / f"Marketing_Carrier_On_Time_{year}_{month}.zip"
-    from ..gathering.cache import ensure, managed
+    from ..ingestion.common.gathering.cache import ensure, managed
 
     if managed(destination):
         ensure(destination)

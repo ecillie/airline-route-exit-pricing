@@ -29,7 +29,7 @@ import pyarrow.csv as pacsv
 import pyarrow.parquet as pq
 from pydantic import __version__ as pydantic_version
 
-from ..util.paths import default_project_root, is_checkout_package
+from ....util.paths import default_project_root, is_checkout_package
 from . import schemas, store
 from .domain import GatheringPaths
 from .policy import CapacityPolicy
@@ -44,7 +44,7 @@ from .store import local_file as _local_file
 from .store import sync_directory as _sync_directory
 from .store import write_json as _json
 
-ROOT = Path(__file__).absolute().parents[3]
+ROOT = Path(__file__).absolute().parents[5]
 RAW_ROOT = ROOT / "data/raw"
 CACHE_ROOT = ROOT / "data/parquet"
 VERSION = 1
@@ -722,7 +722,7 @@ def _read_chunks_with_services(
         members = [m for m in members if m["member"].lower().endswith(".csv")][:1]
         if not members:
             raise ValueError(f"No CSV file found in ZIP archive: {Path(path).name}")
-    from ..ingestion.common.bts import normalize_column_name
+    from ..bts import normalize_column_name
 
     for member in members:
         available = member["columns"]

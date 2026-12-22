@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..gathering.summaries import prepared
+from ..ingestion.common.gathering.summaries import prepared
 from .master_download import normalize_column_name
 from .source_service import read_airport_input_chunks
 
