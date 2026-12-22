@@ -5,12 +5,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..ingestion.common.bts import discover_files, normalize_column_name, read_table_chunks
+from ..ingestion.common.bts import normalize_column_name
 from ..ingestion.db1b import DB1B_SCHEMA, read_db1b
 from ..ingestion.t100 import T100_SCHEMA, read_t100
 from . import aggregation, source_service, standardization
 from .source_selection import db1b_periods_in_range, t100_years_in_range
-from .source_selection import files_for_quarter_range as select_files_for_quarter_range
 from .source_selection import quarter_from_filename as source_quarter_from_filename
 
 CATALOG = standardization.column_catalog()
@@ -29,16 +28,6 @@ DB1B_COLUMNS = CATALOG.db1b_columns
 
 def quarter_from_filename(path: Path) -> pd.Period | None:
     return source_quarter_from_filename(path)
-
-
-def files_for_quarter_range(
-    inputs: Sequence[str],
-    *,
-    kind: str,
-    start: str | None,
-    end: str | None,
-) -> list[Path]:
-    return select_files_for_quarter_range(inputs, kind=kind, start=start, end=end)
 
 
 def choose_column(frame: pd.DataFrame, logical_name: str, *, required: bool = False) -> str | None:
@@ -63,28 +52,6 @@ def standardize_t100(frame: pd.DataFrame, source: Path) -> pd.DataFrame:
 
 def standardize_db1b(frame: pd.DataFrame, source: Path) -> pd.DataFrame:
     return standardization.standardize_db1b(frame, source, CATALOG)
-
-
-def _read_kind(path: Path, kind: str) -> Iterable[pd.DataFrame]:
-    service = source_service.SourceReadService(
-        read_chunks=read_table_chunks,
-        t100_columns=T100_COLUMNS,
-        db1b_columns=DB1B_COLUMNS,
-        standardize_t100=standardize_t100,
-        standardize_db1b=standardize_db1b,
-    )
-    return service.read_kind(path, kind)
-
-
-def load_standardized(inputs: Sequence[str], kind: str) -> pd.DataFrame:
-    if kind not in {"t100", "db1b"}:
-        raise ValueError("kind must be 't100' or 'db1b'.")
-    pieces = [
-        frame for path in discover_files(inputs, label=kind) for frame in _read_kind(path, kind)
-    ]
-    if not pieces:
-        raise ValueError(f"No usable {kind} records found.")
-    return pd.concat(pieces, ignore_index=True)
 
 
 def filter_quarters(frame: pd.DataFrame, start: str | None, end: str | None) -> pd.DataFrame:

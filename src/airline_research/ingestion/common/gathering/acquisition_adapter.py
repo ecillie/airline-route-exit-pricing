@@ -52,9 +52,6 @@ def download_master_raw(destination: Path, *, refresh: bool) -> str:
 
 
 def default_raw_source_dependencies() -> RawSourceDependencies:
-    from ....business_model.raw_download import download_raw_db1b_quarter
-    from ....route_exits.raw_download import download_raw_marketing_month
-    from ....ulcc.raw_download import download_raw_t100_year
     from ..form_catalog import form_specs
 
     recipes = tuple(
@@ -63,9 +60,6 @@ def default_raw_source_dependencies() -> RawSourceDependencies:
     )
     return RawSourceDependencies(
         open_session=requests.Session,
-        db1b=download_raw_db1b_quarter,
-        t100=download_raw_t100_year,
-        marketing=download_raw_marketing_month,
         master=download_master_raw,
         form=download_form_by_key,
         form_recipes=recipes,

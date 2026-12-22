@@ -240,7 +240,7 @@ def collect(
     if end_year < start_year:
         raise ValueError("end year must not precede start year")
     requested = list(dict.fromkeys(datasets))
-    invalid = set(requested) - ({"db1b"} | set(SPECS))
+    invalid = set(requested) - ({"db1b", "t100", "on_time"} | set(SPECS))
     if invalid:
         raise ValueError(f"Unknown datasets: {sorted(invalid)}")
     session = requests.Session()

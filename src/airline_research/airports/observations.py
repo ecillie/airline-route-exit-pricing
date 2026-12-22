@@ -85,11 +85,7 @@ def _numeric_series(frame: pd.DataFrame, aliases: Sequence[str]) -> pd.Series:
 def _source_dataset(path: Path) -> str:
     lower_parts = [part.lower() for part in path.parts]
     label = next(
-        (
-            name
-            for name in ("db1b", "t100", "marketing_on_time", "expanded_dataset")
-            if name in lower_parts
-        ),
+        (name for name in ("db1b", "t100", "expanded_dataset") if name in lower_parts),
         None,
     )
     if label is not None:

@@ -14,29 +14,8 @@ from ..ingestion.common.bts import (
     valid_zip,
     webform_state,
 )
-from ..ingestion.db1b.download import URL as DB1B_URL
 
 BTS_FORM_URL = "https://www.transtats.bts.gov/DL_SelectFields.aspx"
-
-
-def download_raw_db1b_quarter(
-    session: requests.Session,
-    destination: Path,
-    *,
-    year: int,
-    quarter: int,
-    force: bool = False,
-) -> str:
-    if not force and valid_zip(destination):
-        return "reused"
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    response = session.get(
-        DB1B_URL.format(year=year, quarter=quarter),
-        stream=True,
-        timeout=(30, 1800),
-    )
-    stream_response_to_zip(response, destination)
-    return "downloaded"
 
 
 @runtime_checkable
