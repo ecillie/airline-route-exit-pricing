@@ -11,6 +11,7 @@ from types import MappingProxyType
 import requests
 
 from ..ingestion import db1b as db1b_ingestion
+from ..ingestion import on_time as on_time_ingestion
 from ..ingestion import t100 as t100_ingestion
 from ..ingestion.common.bts import (
     normalize_column_name,
@@ -142,6 +143,30 @@ def download_t100_year(
     return "downloaded" if fetched else "reused"
 
 
+def download_on_time_month(
+    session: requests.Session, folder: Path, *, year: int, month: int, force: bool = False
+) -> str:
+    period = f"{year}-{month:02d}"
+    if force:
+        (folder / f"{period}.parquet").unlink(missing_ok=True)
+    fetched = on_time_ingestion.download_on_time(folder, start=period, end=period, session=session)
+    return "downloaded" if fetched else "reused"
+
+
+@dataclass(slots=True, frozen=True)
+class OnTimeDownloadAction:
+    session: requests.Session
+    folder: Path
+    year: int
+    month: int
+    force: bool
+
+    def __call__(self) -> str:
+        return download_on_time_month(
+            self.session, self.folder, year=self.year, month=self.month, force=self.force
+        )
+
+
 @dataclass(slots=True, frozen=True)
 class T100DownloadAction:
     session: requests.Session
@@ -254,6 +279,21 @@ def collect(
                 )
                 counts[status] += 1
                 print(f"{status.capitalize()} {description}: {directory}")
+            continue
+
+        if key == "on_time":
+            directory = root / "on_time"
+            for year in range(start_year, end_year + 1):
+                for month in range(1, 13):
+                    description = f"on_time {year}-{month:02d}"
+                    status = _attempt(
+                        OnTimeDownloadAction(
+                            session=session, folder=directory, year=year, month=month, force=force
+                        ),
+                        description,
+                    )
+                    counts[status] += 1
+                    print(f"{status.capitalize()} {description}: {directory}")
             continue
 
         spec = SPECS[key]

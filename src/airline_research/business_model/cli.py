@@ -16,13 +16,8 @@ from .use_cases import BusinessModelDependencies, run_business_model_analysis
 
 
 def _default_ontime_inputs() -> list[str]:
-    from ..ingestion.common.gathering.cache import registered
-
-    complete = Path("data/raw/business_model/on_time")
-    limited = Path("data/raw/marketing_on_time")
-    if complete.exists() or registered(complete):
-        return [str(complete)]
-    return [str(limited)] if limited.exists() or registered(limited) else []
+    folder = Path("data/raw/on_time")
+    return [str(folder)] if folder.exists() else []
 
 
 def _metric_definitions() -> pd.DataFrame:
@@ -150,10 +145,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--on-time",
         nargs="+",
         default=None,
-        help=(
-            "On-time input(s). Defaults to data/raw/business_model/on_time when "
-            "present, otherwise data/raw/marketing_on_time."
-        ),
+        help="On-time monthly Parquet folder(s). Defaults to data/raw/on_time when present.",
     )
     parser.add_argument("--p12", nargs="+", default=["data/raw/business_model/p12"])
     parser.add_argument("--p6", nargs="+", default=["data/raw/business_model/p6"])

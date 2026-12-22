@@ -1,32 +1,20 @@
-"""Marketing-carrier data downloads for monthly route-exit analysis."""
-
 import argparse
-import re
 import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pandas as pd
 import requests
 
-from ..ingestion.common.bts import discover_files
-from .config import MARKETING_FORM_PARAMS as MARKETING_FORM_PARAMS
-from .config import MARKETING_FORM_URL as MARKETING_FORM_URL
+from ..ingestion import on_time as on_time_ingestion
+from ..ingestion.common.manifest import read_manifest
 from .domain import MonthlyExitOptions
-from .raw_download import download_raw_marketing_month
 
 
 def download_marketing_month(
     session: requests.Session, directory: Path, year: int, month: int
 ) -> None:
-    destination = directory / f"Marketing_Carrier_On_Time_{year}_{month}.zip"
-    from ..ingestion.common.gathering.cache import ensure, managed
-
-    if managed(destination):
-        ensure(destination)
-        print(f"Using Parquet data for {destination}")
-        return
-    download_raw_marketing_month(session, directory, year, month)
+    period = f"{year}-{month:02d}"
+    on_time_ingestion.download_on_time(directory, start=period, end=period, session=session)
 
 
 def _inferred_year_range(
@@ -38,9 +26,7 @@ def _inferred_year_range(
             int(pd.Period(options.end_month, freq="M").year),
         )
     t100_years = [
-        int(match.group(1))
-        for path in discover_files(list(options.t100), label="T-100 input")
-        if (match := re.search(r"(20\d{2})", path.name))
+        int(year) for value in options.t100 for year in read_manifest(Path(value).expanduser())
     ]
     if not t100_years:
         raise ValueError("Could not infer years; provide --start-month and --end-month.")
@@ -67,11 +53,9 @@ def ensure_marketing_data_with_options(
     options.marketing_data.mkdir(parents=True, exist_ok=True)
     first_period = start or pd.Period(f"{first_year}-01", freq="M")
     last_period = end or pd.Period(f"{last_year}-12", freq="M")
-    periods = list(pd.period_range(first_period, last_period, freq="M"))
-
-    def fetch(period: pd.Period) -> None:
-        session = requests.Session()
-        session.headers.update({"User-Agent": "EconResearch-CarrierExit/1.0 (BTS public data)"})
+    session = requests.Session()
+    session.headers.update({"User-Agent": "EconResearch-CarrierExit/1.0 (BTS public data)"})
+    for period in pd.period_range(first_period, last_period, freq="M"):
         for attempt in range(1, 4):
             try:
                 download_marketing_month(session, options.marketing_data, period.year, period.month)
@@ -83,6 +67,3 @@ def ensure_marketing_data_with_options(
                     ) from exc
                 print(f"Download attempt {attempt} failed; retrying ...")
                 time.sleep(2**attempt)
-
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        list(pool.map(fetch, periods))

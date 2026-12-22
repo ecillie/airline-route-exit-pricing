@@ -6,26 +6,22 @@ from pathlib import Path
 
 import pandas as pd
 
-type ChunkReader = Callable[..., Iterable[pd.DataFrame]]
 type T100Standardizer = Callable[..., pd.DataFrame]
 type MarketingStandardizer = Callable[..., pd.DataFrame]
 
 
 @dataclass(slots=True, frozen=True)
 class SourceReadService:
-    read_chunks: ChunkReader
     normalize_columns: Callable[[pd.DataFrame], pd.DataFrame]
     select_t100_columns: Callable[[Iterable[object]], list[str]]
     resolve_marketing_columns: Callable[[pd.DataFrame], pd.DataFrame]
-    marketing_columns: frozenset[str]
 
     def read_t100(self, frame: pd.DataFrame) -> pd.DataFrame:
         frame = self.normalize_columns(frame)
         return frame[self.select_t100_columns(frame.columns)]
 
-    def read_marketing(self, path: Path) -> Iterable[pd.DataFrame]:
-        for frame in self.read_chunks(path, wanted_columns=set(self.marketing_columns)):
-            yield self.resolve_marketing_columns(frame)
+    def read_marketing(self, frame: pd.DataFrame) -> pd.DataFrame:
+        return self.resolve_marketing_columns(frame)
 
 
 @dataclass(slots=True, frozen=True)

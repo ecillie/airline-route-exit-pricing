@@ -1,5 +1,4 @@
 import argparse
-import zipfile
 from collections.abc import Sequence
 from pathlib import Path
 from types import MappingProxyType
@@ -8,6 +7,7 @@ import pandas as pd
 
 from ..ingestion.common.periods import expand
 from ..ingestion.db1b import read_db1b
+from ..ingestion.on_time import read_on_time
 from ..ingestion.t100 import read_t100
 from ..util.paths import resolve_legacy_default_path
 from .commands.domain import (
@@ -60,24 +60,15 @@ DB1B_COLUMNS = (
     "MktCoupons",
 )
 
-ONTIME_ALIASES = MappingProxyType(
+ONTIME_COLUMNS = MappingProxyType(
     {
-        "year": ("Year", "YEAR"),
-        "quarter": ("Quarter", "QUARTER"),
-        "month": ("Month", "MONTH"),
-        "carrier": (
-            "IATA_Code_Marketing_Airline",
-            "MKT_UNIQUE_CARRIER",
-        ),
-        "operating_carrier": (
-            "IATA_Code_Operating_Airline",
-            "OP_UNIQUE_CARRIER",
-        ),
-        "origin": ("Origin", "ORIGIN"),
-        "dest": ("Dest", "DEST"),
-        "cancelled": ("Cancelled", "CANCELLED"),
-        "flights": ("Flights",),
-        "distance": ("Distance", "DISTANCE"),
+        "YEAR": "year",
+        "MONTH": "month",
+        "MKT_UNIQUE_CARRIER": "carrier",
+        "OP_UNIQUE_CARRIER": "operating_carrier",
+        "ORIGIN": "origin",
+        "DEST": "dest",
+        "CANCELLED": "cancelled",
     }
 )
 
@@ -148,15 +139,6 @@ def merge_datasets(
     ).astype("int8")
 
     return merged_df
-
-
-def _source_summary(path: Path, kind: str):
-    from ..ingestion.common.gathering.summaries import prepared
-
-    def build():
-        return clean_ontime_detail(load_ontime_file(path))
-
-    return prepared(path, "combined." + kind, {}, build)
 
 
 def load_t100(
@@ -376,17 +358,15 @@ def load_ontime(
     return_crosswalk: bool = False,
 ) -> pd.DataFrame | tuple[pd.DataFrame, pd.DataFrame]:
     raw_data_dir = resolve_legacy_default_path(raw_data_dir, DEFAULT_RAW_DATA_DIR, "data", "raw")
+    folder = raw_data_dir / "on_time"
     cleaned_dfs = []
 
-    for year in range(2021, 2026):
-        for month in range(1, 13):
-            path = (
-                raw_data_dir / "marketing_on_time" / f"Marketing_Carrier_On_Time_{year}_{month}.zip"
-            )
+    for period in expand("month", "2021-01", "2025-12"):
+        print(f"  Loading On-Time {period}...")
 
-            print(f"  Loading On-Time {year}-{month:02d}...")
-
-            cleaned_dfs.append(_source_summary(path, "ontime"))
+        raw = read_on_time(folder, [period], columns=list(ONTIME_COLUMNS))
+        raw = raw.rename(columns=dict(ONTIME_COLUMNS)).astype({"year": "int64", "month": "int64"})
+        cleaned_dfs.append(clean_ontime_detail(raw))
 
     combined_df = pd.concat(
         cleaned_dfs,
@@ -409,99 +389,6 @@ def load_ontime(
     if return_crosswalk:
         return marketing_df, carrier_crosswalk
     return marketing_df
-
-
-def load_ontime_file(
-    zip_path: str | Path,
-) -> pd.DataFrame:
-    from ..ingestion.common.gathering.cache import columns, managed, read_chunks
-
-    if managed(zip_path):
-        available = {column.strip(): column for column in columns(zip_path, first_csv=True)}
-        resolved = {}
-        for logical_name, aliases in ONTIME_ALIASES.items():
-            match = next((alias for alias in aliases if alias in available), None)
-            if match is None:
-                if logical_name in {"quarter", "flights", "distance"}:
-                    continue
-                raise ValueError(
-                    f"Could not resolve On-Time column '{logical_name}' in {Path(zip_path).name}.\n"
-                    f"Expected one of: {aliases}\nAvailable columns: {list(available)}"
-                )
-            resolved[logical_name] = match
-        frame = next(
-            read_chunks(
-                zip_path,
-                chunksize=None,
-                first_csv=True,
-                exact_columns=list(resolved.values()),
-            )
-        )
-        frame.columns = frame.columns.str.strip()
-        return frame.rename(columns={actual: logical for logical, actual in resolved.items()})
-    with zipfile.ZipFile(zip_path, "r") as zip_ref:
-        csv_files = [file for file in zip_ref.namelist() if file.lower().endswith(".csv")]
-
-        if not csv_files:
-            raise ValueError(f"No CSV file found in ZIP archive: {zip_path}")
-
-        csv_name = csv_files[0]
-
-        with zip_ref.open(csv_name) as csv_file:
-            header = pd.read_csv(
-                csv_file,
-                nrows=0,
-            )
-
-        available_columns = {column.strip(): column for column in header.columns}
-
-        resolved = {}
-
-        optional_columns = {
-            "quarter",
-            "flights",
-            "distance",
-        }
-
-        for logical_name, aliases in ONTIME_ALIASES.items():
-            match = next(
-                (alias for alias in aliases if alias in available_columns),
-                None,
-            )
-
-            if match is None:
-                if logical_name in optional_columns:
-                    continue
-
-                raise ValueError(
-                    f"Could not resolve On-Time column "
-                    f"'{logical_name}' in {Path(zip_path).name}.\n"
-                    f"Expected one of: {aliases}\n"
-                    f"Available columns: "
-                    f"{list(available_columns.keys())}"
-                )
-
-            resolved[logical_name] = match
-
-        columns_to_read = [available_columns[column] for column in resolved.values()]
-
-        with zip_ref.open(csv_name) as csv_file:
-            df = pd.read_csv(
-                csv_file,
-                usecols=pd.Index(columns_to_read),
-                low_memory=False,
-            )
-
-    df.columns = df.columns.str.strip()
-
-    rename_map = {actual_name: logical_name for logical_name, actual_name in resolved.items()}
-
-    df.rename(
-        columns=rename_map,
-        inplace=True,
-    )
-
-    return df
 
 
 def clean_ontime_detail(
@@ -594,60 +481,6 @@ def build_carrier_crosswalk(
 
 def clean_ontime(df: pd.DataFrame) -> pd.DataFrame:
     return aggregate_ontime_marketing(clean_ontime_detail(df))
-
-
-def unzip_to_df(
-    zip_path: str | Path,
-    usecols: list[str] | None = None,
-) -> pd.DataFrame:
-    from ..ingestion.common.gathering.cache import managed, read_chunks
-
-    if managed(zip_path):
-        frame = next(read_chunks(zip_path, chunksize=None, first_csv=True, exact_columns=usecols))
-        frame.columns = frame.columns.str.strip()
-        return frame
-    with zipfile.ZipFile(zip_path, "r") as zip_ref:
-        csv_files = [file for file in zip_ref.namelist() if file.lower().endswith(".csv")]
-
-        if not csv_files:
-            raise ValueError(f"No CSV file found in ZIP archive: {zip_path}")
-
-        csv_name = csv_files[0]
-
-        with zip_ref.open(csv_name) as csv_file:
-            header = pd.read_csv(
-                csv_file,
-                nrows=0,
-            )
-
-        actual_columns = {column.strip(): column for column in header.columns}
-
-        if usecols is not None:
-            missing_columns = [column for column in usecols if column not in actual_columns]
-
-            if missing_columns:
-                raise ValueError(
-                    f"Missing columns in {Path(zip_path).name}: "
-                    f"{missing_columns}\n"
-                    f"Available columns: "
-                    f"{list(actual_columns.keys())}"
-                )
-
-            columns_to_read = [actual_columns[column] for column in usecols]
-
-        else:
-            columns_to_read = None
-
-        with zip_ref.open(csv_name) as csv_file:
-            df = pd.read_csv(
-                csv_file,
-                usecols=(pd.Index(columns_to_read) if columns_to_read is not None else None),
-                low_memory=False,
-            )
-
-    df.columns = df.columns.str.strip()
-
-    return df
 
 
 def build_parser() -> argparse.ArgumentParser:

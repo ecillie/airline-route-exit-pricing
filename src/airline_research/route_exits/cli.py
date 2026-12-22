@@ -30,7 +30,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--marketing-data",
         type=Path,
-        default=Path("data/raw/marketing_on_time"),
+        default=Path("data/raw/on_time"),
         help="Folder for BTS Marketing Carrier On-Time extracts.",
     )
     parser.add_argument(
