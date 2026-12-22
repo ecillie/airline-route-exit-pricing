@@ -1,5 +1,6 @@
 """Collect observed airport identity evidence from input sources."""
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,7 +10,6 @@ import pandas as pd
 from ..ingestion.common.manifest import read_manifest
 from ..ingestion.db1b.reader import read_db1b
 from ..ingestion.t100.reader import read_t100
-from .master_download import normalize_column_name
 from .source_service import AirportSource
 
 T100_COLUMNS = (
@@ -46,6 +46,12 @@ SOURCE_READERS = {
     "t100": (read_t100, T100_COLUMNS),
     "db1b": (read_db1b, DB1B_COLUMNS),
 }
+
+
+def normalize_column_name(value: object) -> str:
+    """Upper-snake a column name, splitting camelCase (DB1B ``OriginAirportID``)."""
+    value = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", str(value).strip())
+    return re.sub(r"[^A-Z0-9]+", "_", value.upper()).strip("_")
 
 
 @dataclass(slots=True, frozen=True)

@@ -1,15 +1,14 @@
 """Discover airport input folders and load the master coordinate table."""
 
-import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
 
-from ..ingestion.common.gathering import cache
+from ..ingestion.airports import download_master, read_master
+from ..ingestion.airports.download import PERIOD as MASTER_PERIOD
 from ..ingestion.common.manifest import read_manifest
-from .master_download import normalize_column_name
 
 SOURCE_LABELS = ("t100", "db1b")
 
@@ -38,17 +37,23 @@ def discover_airport_sources(inputs: Sequence[Path]) -> list[AirportSource]:
     return sources
 
 
-def load_master_coordinate(path: Path) -> pd.DataFrame:
-    if cache.managed(path):
-        master = next(cache.read_chunks(path, chunksize=None))
-    else:
-        with zipfile.ZipFile(path) as archive:
-            member = next(
-                name for name in archive.namelist() if name.lower().endswith((".csv", ".txt"))
-            )
-            with archive.open(member) as stream:
-                master = pd.read_csv(stream, low_memory=False)
-    master.columns = [normalize_column_name(column) for column in master.columns]
+def download_master_coordinate(folder: Path, *, refresh: bool = False) -> str:
+    """Fetch the master when it is not recorded (or on refresh); report what happened."""
+    return "downloaded" if download_master(folder, refresh=refresh) else "reused"
+
+
+def master_retrieved_at(folder: Path) -> str:
+    """Return the ISO timestamp the recorded master file was downloaded."""
+    record = read_manifest(folder).get(MASTER_PERIOD)
+    if record is None:
+        raise ValueError(f"The airports master is not in the manifest of {folder}.")
+    return record.downloaded_at
+
+
+def load_master_coordinate(folder: Path) -> pd.DataFrame:
+    master = read_master(folder)
+    for column in master.columns[master.dtypes.eq(object)]:
+        master[column] = master[column].mask(master[column].eq(""))
     for column in (
         "AIRPORT_SEQ_ID",
         "AIRPORT_ID",

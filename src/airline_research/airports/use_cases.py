@@ -2,7 +2,6 @@
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -25,7 +24,7 @@ class AirportDependencies:
     download_master: DownloadAirportMaster
     collect: CollectAirports
     load_master: Callable[[Path], pd.DataFrame]
-    source_mtime: Callable[[Path], float]
+    retrieved_at: Callable[[Path], str]
     build_dimension: BuildAirportDimension
     report_discovery: Callable[[int], None]
     report_master: Callable[[str, Path], None]
@@ -38,12 +37,11 @@ def run_airport_location_analysis(
     period_count = sum(len(source.periods) for source in sources)
     dependencies.report_discovery(period_count)
     master_action = dependencies.download_master(
-        options.master_cache, refresh=options.refresh_master
+        options.master_folder, refresh=options.refresh_master
     )
-    dependencies.report_master(master_action, options.master_cache)
+    dependencies.report_master(master_action, options.master_folder)
     observed, rows_scanned = dependencies.collect(sources, chunksize=options.chunksize)
-    master = dependencies.load_master(options.master_cache)
-    master_mtime = dependencies.source_mtime(options.master_cache)
-    retrieved_at = datetime.fromtimestamp(master_mtime, tz=UTC).isoformat()
+    master = dependencies.load_master(options.master_folder)
+    retrieved_at = dependencies.retrieved_at(options.master_folder)
     airports = dependencies.build_dimension(observed, master, retrieved_at=retrieved_at)
     return airports, period_count, rows_scanned, master_action
