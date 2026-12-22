@@ -6,9 +6,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..ingestion.common.bts import discover_files, read_table_chunks
+from ..ingestion.common.bts import discover_files, normalize_column_name, read_table_chunks
 from ..ingestion.common.gathering.summaries import prepared
+from ..ingestion.db1b import DB1B_SCHEMA, read_db1b
 from . import aggregation, source_service, standardization
+from .source_selection import db1b_periods_in_range
 from .source_selection import files_for_quarter_range as select_files_for_quarter_range
 from .source_selection import quarter_from_filename as source_quarter_from_filename
 
@@ -131,30 +133,26 @@ def load_t100_aggregated(
     return aggregation.combine_t100_pieces(pieces), row_count
 
 
-def _db1b_source_pieces(
-    path: Path, start: str | None, end: str | None, fare_min: float, fare_max: float
-):
+def _db1b_parquet_columns() -> list[str]:
+    return [name for name in DB1B_SCHEMA.names if normalize_column_name(name) in DB1B_COLUMNS]
+
+
+def _db1b_period_pieces(
+    folder: Path, period: str, start: str | None, end: str | None, fare_min: float, fare_max: float
+) -> tuple[list[pd.DataFrame], int]:
+    def read_period(path: Path, kind: str) -> Iterable[pd.DataFrame]:
+        raw = read_db1b(folder, [period], columns=_db1b_parquet_columns())
+        yield standardize_db1b(raw, path)
+
     return source_service.db1b_source_pieces(
-        path,
+        folder / f"{period}.parquet",
         start,
         end,
         fare_min,
         fare_max,
-        read_kind=_read_kind,
+        read_kind=read_period,
         aggregate_chunk=aggregation.aggregate_db1b_chunk,
     )
-
-
-@dataclass(slots=True, frozen=True)
-class DB1BSourceBuild:
-    path: Path
-    start: str | None
-    end: str | None
-    fare_min: float
-    fare_max: float
-
-    def __call__(self) -> tuple[list[pd.DataFrame], int]:
-        return _db1b_source_pieces(self.path, self.start, self.end, self.fare_min, self.fare_max)
 
 
 def load_db1b_aggregated(
@@ -166,15 +164,14 @@ def load_db1b_aggregated(
 ) -> tuple[pd.DataFrame, int]:
     pieces: list[pd.DataFrame] = []
     row_count = 0
-    for path in files_for_quarter_range(inputs, kind="db1b", start=start, end=end):
-        source_pieces, source_rows = prepared(
-            path,
-            "ulcc.db1b",
-            {"start": start, "end": end, "fare_min": fare_min, "fare_max": fare_max},
-            DB1BSourceBuild(path=path, start=start, end=end, fare_min=fare_min, fare_max=fare_max),
-        )
-        pieces.extend(source_pieces)
-        row_count += source_rows
+    for value in inputs:
+        folder = Path(value).expanduser()
+        for period in db1b_periods_in_range(folder, start, end):
+            source_pieces, source_rows = _db1b_period_pieces(
+                folder, period, start, end, fare_min, fare_max
+            )
+            pieces.extend(source_pieces)
+            row_count += source_rows
     if not pieces:
         raise ValueError("No usable DB1B fare records found in the requested period.")
     return aggregation.combine_db1b_pieces(pieces), row_count

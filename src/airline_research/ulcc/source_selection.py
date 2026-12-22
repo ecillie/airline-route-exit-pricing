@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 
 from ..ingestion.common.bts import discover_files
+from ..ingestion.common.manifest import read_manifest
 
 
 def quarter_from_filename(path: Path) -> pd.Period | None:
@@ -50,4 +51,14 @@ def files_for_quarter_range(
         selected.append(path)
     if not selected:
         raise FileNotFoundError(f"No {kind} files overlap the requested period.")
+    return selected
+
+
+def db1b_periods_in_range(folder: Path, start: str | None, end: str | None) -> list[str]:
+    """Return the recorded DB1B quarters of ``folder`` inside the inclusive range, oldest first."""
+    first = str(pd.Period(start, freq="Q")) if start else ""
+    last = str(pd.Period(end, freq="Q")) if end else "9999Q4"
+    selected = [period for period in sorted(read_manifest(folder)) if first <= period <= last]
+    if not selected:
+        raise FileNotFoundError(f"No db1b quarters in {folder} overlap the requested period.")
     return selected

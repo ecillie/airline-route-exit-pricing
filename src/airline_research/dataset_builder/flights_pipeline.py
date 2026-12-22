@@ -6,6 +6,8 @@ from types import MappingProxyType
 
 import pandas as pd
 
+from ..ingestion.common.periods import expand
+from ..ingestion.db1b import read_db1b
 from ..util.paths import resolve_legacy_default_path
 from .commands.domain import (
     FlightBuildOptions,
@@ -153,9 +155,7 @@ def _source_summary(path: Path, kind: str):
     def build():
         if kind == "ontime":
             return clean_ontime_detail(load_ontime_file(path))
-        columns = T100_COLUMNS if kind == "t100" else DB1B_COLUMNS
-        clean = clean_t100 if kind == "t100" else clean_db1b
-        return clean(unzip_to_df(path, usecols=list(columns)))
+        return clean_t100(unzip_to_df(path, usecols=list(T100_COLUMNS)))
 
     return prepared(path, "combined." + kind, {}, build)
 
@@ -306,17 +306,15 @@ def load_db1b(
     raw_data_dir: str | Path = DEFAULT_RAW_DATA_DIR,
 ) -> pd.DataFrame:
     raw_data_dir = resolve_legacy_default_path(raw_data_dir, DEFAULT_RAW_DATA_DIR, "data", "raw")
+    folder = raw_data_dir / "db1b"
     cleaned_dfs = []
 
-    for year in range(2021, 2026):
-        max_quarter = 2 if year == 2025 else 4
+    for period in expand("quarter", "2021Q1", "2025Q2"):
+        print(f"  Loading DB1B {period[:4]} Q{period[-1]}...")
 
-        for quarter in range(1, max_quarter + 1):
-            path = raw_data_dir / "db1b" / f"DB1BMarket_{year}Q{quarter}.zip"
-
-            print(f"  Loading DB1B {year} Q{quarter}...")
-
-            cleaned_dfs.append(_source_summary(path, "db1b"))
+        raw = read_db1b(folder, [period], columns=DB1B_COLUMNS)
+        raw = raw.astype({"Year": "int64", "Quarter": "int64"})
+        cleaned_dfs.append(clean_db1b(raw))
 
     return pd.concat(
         cleaned_dfs,

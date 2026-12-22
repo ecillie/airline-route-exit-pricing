@@ -10,6 +10,7 @@ from types import MappingProxyType
 
 import requests
 
+from ..ingestion import db1b as db1b_ingestion
 from ..ingestion.common.bts import (
     normalize_column_name,
 )
@@ -20,10 +21,8 @@ from .downloading.use_cases import (
     run_business_model_collection,
 )
 from .raw_download import BTS_FORM_URL as BTS_FORM_URL
-from .raw_download import DB1B_URL as DB1B_URL
 from .raw_download import (
     archive_columns,
-    download_raw_db1b_quarter,
     download_raw_form_archive,
     form_payload,
 )
@@ -123,47 +122,25 @@ def download_form_archive(
     )
 
 
-@dataclass(slots=True, frozen=True)
-class Db1bArchiveFetch:
-    session: requests.Session
-    year: int
-    quarter: int
-
-    def __call__(self, destination: Path) -> None:
-        download_raw_db1b_quarter(
-            self.session,
-            destination,
-            year=self.year,
-            quarter=self.quarter,
-            force=True,
-        )
-
-
 def download_db1b_quarter(
     session: requests.Session,
-    destination: Path,
+    folder: Path,
     *,
     year: int,
     quarter: int,
     force: bool = False,
 ) -> str:
-    from ..ingestion.common.gathering.cache import cached, ensure, managed
-
-    if managed(destination):
-        reused = cached(destination) and not force
-        ensure(
-            destination,
-            force=force,
-            fetch=Db1bArchiveFetch(session=session, year=year, quarter=quarter),
-        )
-        return "reused" if reused else "downloaded"
-    return download_raw_db1b_quarter(session, destination, year=year, quarter=quarter, force=force)
+    period = f"{year}Q{quarter}"
+    if force:
+        (folder / f"{period}.parquet").unlink(missing_ok=True)
+    fetched = db1b_ingestion.download_db1b(folder, start=period, end=period, session=session)
+    return "downloaded" if fetched else "reused"
 
 
 @dataclass(slots=True, frozen=True)
 class Db1bDownloadAction:
     session: requests.Session
-    destination: Path
+    folder: Path
     year: int
     quarter: int
     force: bool
@@ -171,7 +148,7 @@ class Db1bDownloadAction:
     def __call__(self) -> str:
         return download_db1b_quarter(
             self.session,
-            self.destination,
+            self.folder,
             year=self.year,
             quarter=self.quarter,
             force=self.force,
@@ -236,12 +213,11 @@ def collect(
             directory = root / "db1b"
             for year in range(start_year, end_year + 1):
                 for quarter in range(1, 5):
-                    destination = directory / f"DB1BMarket_{year}Q{quarter}.zip"
                     description = f"DB1B {year}Q{quarter}"
                     status = _attempt(
                         Db1bDownloadAction(
                             session=session,
-                            destination=destination,
+                            folder=directory,
                             year=year,
                             quarter=quarter,
                             force=force,
@@ -249,7 +225,7 @@ def collect(
                         description,
                     )
                     counts[status] += 1
-                    print(f"{status.capitalize()} {description}: {destination}")
+                    print(f"{status.capitalize()} {description}: {directory}")
             continue
 
         spec = SPECS[key]
