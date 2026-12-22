@@ -5,20 +5,20 @@ import argparse
 from collections.abc import Sequence
 from pathlib import Path
 
-from airline_research.gathering import cli
-from airline_research.gathering.cache import ROOT as ROOT
-from airline_research.gathering.cache import ensure as ensure
-from airline_research.gathering.cache import registered as registered
-from airline_research.gathering.domain import (
+from airline_research.ingestion.common.gathering import cli
+from airline_research.ingestion.common.gathering.cache import ROOT as ROOT
+from airline_research.ingestion.common.gathering.cache import ensure as ensure
+from airline_research.ingestion.common.gathering.cache import registered as registered
+from airline_research.ingestion.common.gathering.domain import (
     gathering_options_from_namespace as gathering_options_from_namespace,
 )
-from airline_research.gathering.policy import (
+from airline_research.ingestion.common.gathering.policy import (
     GatheringRequestPolicy as GatheringRequestPolicy,
 )
-from airline_research.gathering.use_cases import (
+from airline_research.ingestion.common.gathering.use_cases import (
     GatheringDependencies as GatheringDependencies,
 )
-from airline_research.gathering.use_cases import (
+from airline_research.ingestion.common.gathering.use_cases import (
     run_gathering_command as run_gathering_command,
 )
 

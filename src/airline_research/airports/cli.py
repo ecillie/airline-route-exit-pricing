@@ -8,7 +8,7 @@ from pathlib import Path
 
 import requests
 
-from ..gathering import cache
+from ..ingestion.common.gathering import cache
 from . import acquisition, dimension, observations, source_service
 from .domain import airport_options_from_namespace
 from .policy import AirportChunkPolicy

@@ -16,7 +16,7 @@ from .use_cases import BusinessModelDependencies, run_business_model_analysis
 
 
 def _default_ontime_inputs() -> list[str]:
-    from ..gathering.cache import registered
+    from ..ingestion.common.gathering.cache import registered
 
     complete = Path("data/raw/business_model/on_time")
     limited = Path("data/raw/marketing_on_time")

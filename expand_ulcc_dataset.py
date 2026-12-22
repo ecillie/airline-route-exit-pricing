@@ -6,10 +6,10 @@ from pathlib import Path
 
 import requests
 
-from airline_research.bts import (
+from airline_research.ingestion.common.bts import (
     SUPPORTED_SUFFIXES as SUPPORTED_SUFFIXES,
 )
-from airline_research.bts import (
+from airline_research.ingestion.common.bts import (
     read_table_chunks,
     webform_state,
 )

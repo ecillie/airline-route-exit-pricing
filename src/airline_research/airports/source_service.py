@@ -7,7 +7,7 @@ from typing import IO
 
 import pandas as pd
 
-from ..gathering import cache
+from ..ingestion.common.gathering import cache
 from .master_download import normalize_column_name
 
 SUPPORTED_SUFFIXES = (".csv", ".csv.gz", ".zip", ".parquet")

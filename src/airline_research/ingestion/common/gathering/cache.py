@@ -17,11 +17,10 @@ import tempfile
 import threading
 import time
 import uuid
-import zipfile
 from collections.abc import Callable, Collection, Generator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, Any, BinaryIO, cast
+from typing import Any, BinaryIO, cast
 
 import pandas as pd
 import pyarrow as pa
@@ -29,7 +28,8 @@ import pyarrow.csv as pacsv
 import pyarrow.parquet as pq
 from pydantic import __version__ as pydantic_version
 
-from ..util.paths import default_project_root, is_checkout_package
+from ....util.paths import default_project_root, is_checkout_package
+from .. import zip_to_parquet
 from . import schemas, store
 from .domain import GatheringPaths
 from .policy import CapacityPolicy
@@ -44,7 +44,7 @@ from .store import local_file as _local_file
 from .store import sync_directory as _sync_directory
 from .store import write_json as _json
 
-ROOT = Path(__file__).absolute().parents[3]
+ROOT = Path(__file__).absolute().parents[5]
 RAW_ROOT = ROOT / "data/raw"
 CACHE_ROOT = ROOT / "data/parquet"
 VERSION = 1
@@ -59,6 +59,7 @@ def _reader_code_sha256() -> str:
         ("cache.py", Path(__file__).read_bytes()),
         ("schemas.py", Path(schemas.__file__).read_bytes()),
         ("store.py", Path(store.__file__).read_bytes()),
+        ("zip_to_parquet.py", Path(zip_to_parquet.__file__).read_bytes()),
     )
     return hashlib.sha256(
         b"".join(name.encode() + b"\0" + content for name, content in sources)
@@ -187,19 +188,6 @@ def cached(path: Path):
     return managed(path) and _existing(path) is not None
 
 
-def _csv_reader(stream: IO[bytes], columns: list[str]):
-    return pacsv.open_csv(
-        stream,
-        read_options=pacsv.ReadOptions(column_names=columns, skip_rows=1, block_size=8 * 1024**2),
-        parse_options=pacsv.ParseOptions(newlines_in_values=True),
-        convert_options=pacsv.ConvertOptions(
-            column_types={c: pa.string() for c in columns},
-            strings_can_be_null=False,
-            null_values=[],
-        ),
-    )
-
-
 @dataclass(slots=True, frozen=True)
 class SourceBuildServices:
     paths: SourcePathService
@@ -279,55 +267,13 @@ def _convert_source_unlocked(services: SourceBuildServices, source: Path, logica
     }
     with tempfile.TemporaryDirectory(prefix=".build_", dir=folder) as temporary:
         work = Path(temporary)
-        with zipfile.ZipFile(source) as archive:
-            members = [
-                m
-                for m in archive.namelist()
-                if m.lower().endswith((".csv", ".txt")) and not m.startswith("__MACOSX/")
-            ]
-            if not members:
-                raise ValueError(f"No CSV/TXT member found in {source}")
-            reservation = 2 * sum(archive.getinfo(m).file_size for m in members) + 1024**2 * len(
-                members
-            )
-            services.check_headroom(folder, reservation)
-            for number, name in enumerate(members):
-                with archive.open(name) as stream:
-                    columns = list(pd.read_csv(stream, nrows=0).columns)
-                file = work / f"member_{number:03d}.parquet"
-                rows, groups = 0, 0
-                with archive.open(name) as stream:
-                    reader = _csv_reader(stream, columns)
-                    with pq.ParquetWriter(file, reader.schema, compression="zstd") as writer:
-                        for batch in reader:
-                            writer.write_batch(batch, row_group_size=batch.num_rows)
-                            rows += batch.num_rows
-                            groups += 1
-                            services.check_headroom(folder, 0)
-                parquet = pq.ParquetFile(file)
-                with archive.open(name) as stream:
-                    verified_groups = 0
-                    for i, batch in enumerate(_csv_reader(stream, columns)):
-                        if not parquet.read_row_group(i).equals(pa.Table.from_batches([batch])):
-                            raise AssertionError(
-                                f"Source/Parquet mismatch in {source.name}, {name}, batch {i}"
-                            )
-                        verified_groups += 1
-                if verified_groups != groups or parquet.metadata.num_rows != rows:
-                    raise AssertionError("Source row coverage differs")
-                parquet.close()
-                manifest["members"].append(
-                    {
-                        "member": name,
-                        "file": file.name,
-                        "columns": columns,
-                        "rows": rows,
-                        "row_groups": groups,
-                        "bytes": file.stat().st_size,
-                        "mtime_ns": file.stat().st_mtime_ns,
-                        "sha256": services.generations.sha256(file),
-                    }
-                )
+        members, reservation = zip_to_parquet.convert_zip_members(
+            source,
+            work,
+            check_headroom=lambda additional: services.check_headroom(folder, additional),
+            sha256=services.generations.sha256,
+        )
+        manifest["members"] = members
         if services.generations.sha256(source) != manifest["source_sha256"]:
             raise RuntimeError(
                 "Source archive changed during conversion; no generation was published"

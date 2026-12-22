@@ -10,15 +10,15 @@ from types import MappingProxyType
 
 import requests
 
-from ..bts import (
+from ..ingestion.common.bts import (
     normalize_column_name,
 )
+from ..ingestion.common.form_catalog import form_specs
 from .downloading.domain import download_options_from_namespace
 from .downloading.use_cases import (
     DownloadDependencies,
     run_business_model_collection,
 )
-from .form_catalog import form_specs
 from .raw_download import BTS_FORM_URL as BTS_FORM_URL
 from .raw_download import DB1B_URL as DB1B_URL
 from .raw_download import (
@@ -100,7 +100,7 @@ def download_form_archive(
     month: int | None = None,
     force: bool = False,
 ) -> str:
-    from ..gathering.cache import cached, columns, ensure, managed
+    from ..ingestion.common.gathering.cache import cached, columns, ensure, managed
 
     if managed(destination):
         reused = cached(destination) and not force
@@ -147,7 +147,7 @@ def download_db1b_quarter(
     quarter: int,
     force: bool = False,
 ) -> str:
-    from ..gathering.cache import cached, ensure, managed
+    from ..ingestion.common.gathering.cache import cached, ensure, managed
 
     if managed(destination):
         reused = cached(destination) and not force

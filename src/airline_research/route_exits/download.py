@@ -9,7 +9,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-from ..bts import discover_files
+from ..ingestion.common.bts import discover_files
 from .config import MARKETING_FORM_PARAMS as MARKETING_FORM_PARAMS
 from .config import MARKETING_FORM_URL as MARKETING_FORM_URL
 from .domain import MonthlyExitOptions
@@ -20,7 +20,7 @@ def download_marketing_month(
     session: requests.Session, directory: Path, year: int, month: int
 ) -> None:
     destination = directory / f"Marketing_Carrier_On_Time_{year}_{month}.zip"
-    from ..gathering.cache import ensure, managed
+    from ..ingestion.common.gathering.cache import ensure, managed
 
     if managed(destination):
         ensure(destination)

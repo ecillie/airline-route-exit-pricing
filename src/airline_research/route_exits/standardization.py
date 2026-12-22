@@ -4,7 +4,7 @@ from collections.abc import Iterable
 
 import pandas as pd
 
-from ..bts import canonical_airport_pair, clean_code, normalize_columns
+from ..ingestion.common.bts import canonical_airport_pair, clean_code, normalize_columns
 from .config import (
     MARKETING_ALIASES,
     MARKETING_COLUMNS,

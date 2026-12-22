@@ -8,7 +8,7 @@ from typing import Protocol, runtime_checkable
 
 import requests
 
-from ..bts import (
+from ..ingestion.common.bts import (
     normalize_column_name,
     stream_response_to_zip,
     valid_zip,
