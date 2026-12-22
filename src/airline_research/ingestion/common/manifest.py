@@ -60,7 +60,8 @@ def record_period(
 ) -> PeriodRecord:
     """Move ``staged`` into ``folder`` and add its manifest entry as one step.
 
-    When the manifest write fails the moved file is removed and the previous manifest is kept.
+    When the manifest write fails the previous period file, if any, is restored and the previous
+    manifest is kept.
     """
     folder.mkdir(parents=True, exist_ok=True)
     final = folder / f"{period}.parquet"
@@ -74,12 +75,19 @@ def record_period(
     )
     records = read_manifest(folder)
     records[period] = record
+    set_aside = final.with_name(f".{final.name}.previous")
+    set_aside.unlink(missing_ok=True)
+    if final.exists():
+        os.replace(final, set_aside)
     try:
         shutil.move(staged, final)
         _write_manifest(folder, records)
     except BaseException:
         final.unlink(missing_ok=True)
+        if set_aside.exists():
+            os.replace(set_aside, final)
         raise
+    set_aside.unlink(missing_ok=True)
     return record
 
 
