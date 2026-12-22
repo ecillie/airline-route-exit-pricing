@@ -9,15 +9,11 @@ from typing import cast
 import pandas as pd
 import requests
 
-from ..ingestion.common.bts import stream_response_to_zip, valid_zip
+from ..ingestion import db1b as db1b_ingestion
+from ..ingestion import t100 as t100_ingestion
 from .domain import QuarterlyExitOptions
-from .raw_download import T100_FORM_URL as T100_FORM_URL
-from .raw_download import download_raw_t100_year
 
 DB1B_LAST_QUARTER = cast(pd.Period, pd.Period("2025Q2", freq="Q"))
-DB1B_URL = (
-    "https://transtats.bts.gov/PREZIP/Origin_and_Destination_Survey_DB1BMarket_{year}_{quarter}.zip"
-)
 
 
 def requested_period(args: argparse.Namespace) -> tuple[pd.Period, pd.Period]:
@@ -69,32 +65,15 @@ def download_db1b(
             "Note: DB1B ended after 2025Q2; fare outcomes will stop there. "
             "Later T-100 operating quarters can still be included."
         )
-    for quarter in pd.period_range(start, available_end, freq="Q"):
-        destination = directory / f"DB1BMarket_{quarter}.zip"
-        from ..ingestion.common.gathering.cache import ensure, managed
-
-        if managed(destination):
-            ensure(destination)
-            print(f"Using Parquet data for {destination}")
-            continue
-        if valid_zip(destination):
-            print(f"Using existing {destination}")
-            continue
-        url = DB1B_URL.format(year=quarter.year, quarter=quarter.quarter)
-        print(f"Downloading DB1B {quarter} ...", flush=True)
-        response = session.get(url, stream=True, timeout=(30, 900))
-        stream_response_to_zip(response, destination)
+    print(f"Downloading DB1B {start} to {available_end} ...", flush=True)
+    db1b_ingestion.download_db1b(
+        directory, start=str(start), end=str(available_end), session=session
+    )
 
 
 def download_t100_year(session: requests.Session, directory: Path, year: int) -> None:
-    destination = directory / f"T100_Domestic_Segment_{year}.zip"
-    from ..ingestion.common.gathering.cache import ensure, managed
-
-    if managed(destination):
-        ensure(destination)
-        print(f"Using Parquet data for {destination}")
-        return
-    download_raw_t100_year(session, directory, year)
+    print(f"Downloading T-100 {year} ...", flush=True)
+    t100_ingestion.download_t100(directory, start=str(year), end=str(year), session=session)
 
 
 def download_inputs(args: argparse.Namespace) -> None:

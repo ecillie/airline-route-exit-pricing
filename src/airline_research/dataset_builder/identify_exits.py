@@ -125,7 +125,7 @@ def exits_pipeline(*, download: bool = False) -> pd.DataFrame:
 def exits_pipeline_with_raw(raw_data_dir: Path, *, download: bool = False) -> pd.DataFrame:
     options = MonthlyExitOptions(
         t100=(str(raw_data_dir / "t100"),),
-        marketing_data=raw_data_dir / "marketing_on_time",
+        marketing_data=raw_data_dir / "on_time",
         download_marketing_data=download,
     )
     events, _ = run_monthly_exit_analysis(options)

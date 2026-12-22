@@ -10,6 +10,9 @@ from types import MappingProxyType
 
 import requests
 
+from ..ingestion import db1b as db1b_ingestion
+from ..ingestion import on_time as on_time_ingestion
+from ..ingestion import t100 as t100_ingestion
 from ..ingestion.common.bts import (
     normalize_column_name,
 )
@@ -20,10 +23,8 @@ from .downloading.use_cases import (
     run_business_model_collection,
 )
 from .raw_download import BTS_FORM_URL as BTS_FORM_URL
-from .raw_download import DB1B_URL as DB1B_URL
 from .raw_download import (
     archive_columns,
-    download_raw_db1b_quarter,
     download_raw_form_archive,
     form_payload,
 )
@@ -104,12 +105,7 @@ def download_form_archive(
 
     if managed(destination):
         reused = cached(destination) and not force
-        shared_t100 = spec.key == "t100" and destination.name == spec.filename.format(year=year)
-        fetch = (
-            None
-            if shared_t100
-            else FormArchiveFetch(session=session, spec=spec, year=year, month=month)
-        )
+        fetch = FormArchiveFetch(session=session, spec=spec, year=year, month=month)
         ensure(destination, force=force, fetch=fetch)
         available = {normalize_column_name(c) for c in columns(destination)}
         if not all(
@@ -123,47 +119,69 @@ def download_form_archive(
     )
 
 
-@dataclass(slots=True, frozen=True)
-class Db1bArchiveFetch:
-    session: requests.Session
-    year: int
-    quarter: int
-
-    def __call__(self, destination: Path) -> None:
-        download_raw_db1b_quarter(
-            self.session,
-            destination,
-            year=self.year,
-            quarter=self.quarter,
-            force=True,
-        )
-
-
 def download_db1b_quarter(
     session: requests.Session,
-    destination: Path,
+    folder: Path,
     *,
     year: int,
     quarter: int,
     force: bool = False,
 ) -> str:
-    from ..ingestion.common.gathering.cache import cached, ensure, managed
+    period = f"{year}Q{quarter}"
+    if force:
+        (folder / f"{period}.parquet").unlink(missing_ok=True)
+    fetched = db1b_ingestion.download_db1b(folder, start=period, end=period, session=session)
+    return "downloaded" if fetched else "reused"
 
-    if managed(destination):
-        reused = cached(destination) and not force
-        ensure(
-            destination,
-            force=force,
-            fetch=Db1bArchiveFetch(session=session, year=year, quarter=quarter),
+
+def download_t100_year(
+    session: requests.Session, folder: Path, *, year: int, force: bool = False
+) -> str:
+    if force:
+        (folder / f"{year}.parquet").unlink(missing_ok=True)
+    fetched = t100_ingestion.download_t100(folder, start=str(year), end=str(year), session=session)
+    return "downloaded" if fetched else "reused"
+
+
+def download_on_time_month(
+    session: requests.Session, folder: Path, *, year: int, month: int, force: bool = False
+) -> str:
+    period = f"{year}-{month:02d}"
+    if force:
+        (folder / f"{period}.parquet").unlink(missing_ok=True)
+    fetched = on_time_ingestion.download_on_time(folder, start=period, end=period, session=session)
+    return "downloaded" if fetched else "reused"
+
+
+@dataclass(slots=True, frozen=True)
+class OnTimeDownloadAction:
+    session: requests.Session
+    folder: Path
+    year: int
+    month: int
+    force: bool
+
+    def __call__(self) -> str:
+        return download_on_time_month(
+            self.session, self.folder, year=self.year, month=self.month, force=self.force
         )
-        return "reused" if reused else "downloaded"
-    return download_raw_db1b_quarter(session, destination, year=year, quarter=quarter, force=force)
+
+
+@dataclass(slots=True, frozen=True)
+class T100DownloadAction:
+    session: requests.Session
+    folder: Path
+    year: int
+    force: bool
+
+    def __call__(self) -> str:
+        return download_t100_year(self.session, self.folder, year=self.year, force=self.force)
 
 
 @dataclass(slots=True, frozen=True)
 class Db1bDownloadAction:
     session: requests.Session
-    destination: Path
+    folder: Path
     year: int
     quarter: int
     force: bool
@@ -171,7 +189,7 @@ class Db1bDownloadAction:
     def __call__(self) -> str:
         return download_db1b_quarter(
             self.session,
-            self.destination,
+            self.folder,
             year=self.year,
             quarter=self.quarter,
             force=self.force,
@@ -222,7 +240,7 @@ def collect(
     if end_year < start_year:
         raise ValueError("end year must not precede start year")
     requested = list(dict.fromkeys(datasets))
-    invalid = set(requested) - ({"db1b"} | set(SPECS))
+    invalid = set(requested) - ({"db1b", "t100", "on_time"} | set(SPECS))
     if invalid:
         raise ValueError(f"Unknown datasets: {sorted(invalid)}")
     session = requests.Session()
@@ -236,12 +254,11 @@ def collect(
             directory = root / "db1b"
             for year in range(start_year, end_year + 1):
                 for quarter in range(1, 5):
-                    destination = directory / f"DB1BMarket_{year}Q{quarter}.zip"
                     description = f"DB1B {year}Q{quarter}"
                     status = _attempt(
                         Db1bDownloadAction(
                             session=session,
-                            destination=destination,
+                            folder=directory,
                             year=year,
                             quarter=quarter,
                             force=force,
@@ -249,7 +266,34 @@ def collect(
                         description,
                     )
                     counts[status] += 1
-                    print(f"{status.capitalize()} {description}: {destination}")
+                    print(f"{status.capitalize()} {description}: {directory}")
+            continue
+
+        if key == "t100":
+            directory = root / "t100"
+            for year in range(start_year, end_year + 1):
+                description = f"t100 {year}"
+                status = _attempt(
+                    T100DownloadAction(session=session, folder=directory, year=year, force=force),
+                    description,
+                )
+                counts[status] += 1
+                print(f"{status.capitalize()} {description}: {directory}")
+            continue
+
+        if key == "on_time":
+            directory = root / "on_time"
+            for year in range(start_year, end_year + 1):
+                for month in range(1, 13):
+                    description = f"on_time {year}-{month:02d}"
+                    status = _attempt(
+                        OnTimeDownloadAction(
+                            session=session, folder=directory, year=year, month=month, force=force
+                        ),
+                        description,
+                    )
+                    counts[status] += 1
+                    print(f"{status.capitalize()} {description}: {directory}")
             continue
 
         spec = SPECS[key]

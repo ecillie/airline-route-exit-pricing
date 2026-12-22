@@ -18,7 +18,7 @@ class CarrierLevel(StrEnum):
 class MonthlyExitOptions:
     t100: tuple[str | Path, ...] = ("data/raw/t100",)
     carrier_level: CarrierLevel = CarrierLevel.MARKETING
-    marketing_data: Path = Path("data/raw/marketing_on_time")
+    marketing_data: Path = Path("data/raw/on_time")
     download_marketing_data: bool = False
     output: Path = Path("output/airline_route_exits.txt")
     excel_output: Path = Path("output/route_exit_summary_tables.xlsx")

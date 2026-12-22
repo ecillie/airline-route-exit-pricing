@@ -22,8 +22,6 @@ OPTIONAL_COLUMNS = frozenset(
         "CLASS",
     }
 )
-MARKETING_FORM_URL = "https://www.transtats.bts.gov/DL_SelectFields.aspx"
-MARKETING_FORM_PARAMS = MappingProxyType({"QO_fu146_anzr": "b0-gvzr", "gnoyr_VQ": "FGK"})
 MARKETING_COLUMNS = frozenset(
     {
         "YEAR",
