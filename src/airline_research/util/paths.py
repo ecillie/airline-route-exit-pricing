@@ -20,6 +20,22 @@ def default_project_root() -> Path:
     return resolve_project_root(Path(__file__).resolve().parent.parent, Path.cwd())
 
 
+def raw_dir() -> Path:
+    return default_project_root() / "data" / "raw"
+
+
+def cleaned_dir() -> Path:
+    return default_project_root() / "data" / "cleaned"
+
+
+def models_dir() -> Path:
+    return default_project_root() / "data" / "models"
+
+
+def outputs_dir() -> Path:
+    return default_project_root() / "outputs"
+
+
 def is_checkout_package() -> bool:
     return checkout_project_root(Path(__file__).resolve().parent.parent) is not None
 
