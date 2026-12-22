@@ -41,25 +41,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--checks", nargs="+", required=True, choices=CHECKS)
     parser.add_argument("--outcomes", nargs="+", default=list(DEFAULT_OUTCOMES))
-    parser.add_argument(
-        "--spillover-outcomes", nargs="+", default=list(SPILLOVER_OUTCOMES)
-    )
+    parser.add_argument("--spillover-outcomes", nargs="+", default=list(SPILLOVER_OUTCOMES))
     parser.add_argument("--min-event-time", type=int, default=-4)
     parser.add_argument("--max-event-time", type=int, default=4)
     parser.add_argument("--reference-period", type=int, default=-1)
     parser.add_argument(
         "--stacked-panel",
         type=Path,
-        default=Path(
-            "output/expanded_dataset/control_matching/stacked_event_study_panel.csv"
-        ),
+        default=Path("output/expanded_dataset/control_matching/stacked_event_study_panel.csv"),
     )
     parser.add_argument(
         "--matched-pairs",
         type=Path,
-        default=Path(
-            "output/expanded_dataset/control_matching/matched_control_pairs.csv"
-        ),
+        default=Path("output/expanded_dataset/control_matching/matched_control_pairs.csv"),
     )
     parser.add_argument(
         "--market-panel",

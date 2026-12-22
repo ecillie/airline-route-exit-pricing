@@ -3,33 +3,15 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 
 from .domain import GatheringAction, GatheringOptions
 
-
-@runtime_checkable
-class EnsureSource(Protocol):
-    def __call__(self, path: Path, *, force: bool = False) -> tuple[Path, dict]: ...
-
-
-@runtime_checkable
-class ReportStorage(Protocol):
-    def __call__(self, *, verify: bool = False) -> dict: ...
+type EnsureSource = Callable[..., tuple[Path, dict]]
+type ReportStorage = Callable[..., dict]
+type MaintainStorage = Callable[..., dict]
 
 
-@runtime_checkable
-class MaintainStorage(Protocol):
-    def __call__(
-        self,
-        *,
-        budget: int | None = None,
-        clear_views: bool = False,
-        dry_run: bool = True,
-    ) -> dict: ...
-
-
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class GatheringDependencies:
     root: Path
     registered: Callable[[Path], list[Path]]
@@ -49,7 +31,8 @@ def run_gathering_command(
     if action in (GatheringAction.REPORT, GatheringAction.MAINTAIN):
         if len(options.inputs) > 0:
             return ValueError(
-                "Storage reporting and maintenance operate on the whole reader cache; omit input paths"
+                "Storage reporting and maintenance operate on the whole reader cache; "
+                "omit input paths"
             )
         result = (
             dependencies.report(verify=options.verify)
@@ -67,9 +50,7 @@ def run_gathering_command(
             return ValueError("--recover requires exactly one logical source ZIP path")
         generation = options.recover
         assert generation is not None
-        dependencies.display_storage(
-            dependencies.recover(options.inputs[0], generation)
-        )
+        dependencies.display_storage(dependencies.recover(options.inputs[0], generation))
         return None
     selected = (
         options.inputs

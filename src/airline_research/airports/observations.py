@@ -12,7 +12,7 @@ from .master_download import normalize_column_name
 from .source_service import read_airport_input_chunks
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class EndpointFields:
     code: tuple[str, ...]
     airport_id: tuple[str, ...]
@@ -106,9 +106,7 @@ def _year_series(frame: pd.DataFrame, path: Path) -> pd.Series:
     return pd.Series(value, index=frame.index, dtype="Int64")
 
 
-def _endpoint_records(
-    frame: pd.DataFrame, path: Path, spec: EndpointFields
-) -> pd.DataFrame:
+def _endpoint_records(frame: pd.DataFrame, path: Path, spec: EndpointFields) -> pd.DataFrame:
     code_column = _first_column(frame, spec.code)
     id_column = _first_column(frame, spec.airport_id)
     if code_column is None and id_column is None:
@@ -156,7 +154,7 @@ def _endpoint_records(
     )
 
 
-def _observed_source_pieces(path, chunksize):
+def _observed_source_pieces(path: Path, chunksize: int):
     pieces = []
     rows_scanned = 0
     for raw in read_airport_input_chunks(path, chunksize=chunksize):
@@ -170,7 +168,7 @@ def _observed_source_pieces(path, chunksize):
     return pieces, rows_scanned
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ObservedEvidenceFetch:
     path: Path
     chunksize: int
@@ -179,9 +177,7 @@ class ObservedEvidenceFetch:
         return _observed_source_pieces(self.path, self.chunksize)
 
 
-def collect_observed_airports(
-    files: Sequence[Path], *, chunksize: int
-) -> tuple[pd.DataFrame, int]:
+def collect_observed_airports(files: Sequence[Path], *, chunksize: int) -> tuple[pd.DataFrame, int]:
     pieces: list[pd.DataFrame] = []
     rows_scanned = 0
     for index, path in enumerate(files, start=1):

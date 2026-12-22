@@ -3,6 +3,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from airline_research.ulcc.robustness import EventStudySettings
 from airline_research.ulcc.robustness_checks.domain import (
     RobustnessCheck,
     RobustnessOptions,
@@ -20,7 +21,9 @@ def spillover_dependencies() -> RobustnessDependencies:
     def read_stacked(path: Path) -> pd.DataFrame:
         raise AssertionError(f"Unselected stacked panel read: {path}")
 
-    def estimate_event(panel, outcome, settings):
+    def estimate_event(
+        panel: pd.DataFrame, outcome: str, settings: EventStudySettings
+    ) -> tuple[pd.DataFrame, pd.DataFrame, object]:
         assert panel is spillover
         assert outcome == "log_spillover_average_fare"
         assert settings.reference_period == -1
@@ -30,24 +33,28 @@ def spillover_dependencies() -> RobustnessDependencies:
             None,
         )
 
-    def plot_event(frame, path, *, title):
+    def plot_event(frame: pd.DataFrame, path: Path, *, title: str) -> None:
         assert title == "Neighbor-route spillover: log_spillover_average_fare"
         path.write_bytes(b"plot")
 
-    def estimate_drop_event(panel, outcome, settings):
+    def estimate_drop_event(
+        panel: pd.DataFrame, outcome: str, settings: EventStudySettings
+    ) -> pd.DataFrame:
         assert panel is spillover
         return pd.DataFrame({"post_effect": [0.1]})
 
-    def unselected_stability(panel, outcome, settings):
+    def unselected_stability(
+        panel: pd.DataFrame, outcome: str, settings: EventStudySettings
+    ) -> pd.DataFrame:
         raise AssertionError("Unselected stability check ran")
 
-    def unselected_summary(frame):
+    def unselected_summary(frame: pd.DataFrame) -> pd.DataFrame:
         raise AssertionError("Unselected stability summary ran")
 
-    def unselected_plot(frame, path, *, title):
+    def unselected_plot(frame: pd.DataFrame, path: Path, *, title: str) -> None:
         raise AssertionError("Unselected stability plot ran")
 
-    def build_spillover(market_panel, matched_pairs):
+    def build_spillover(market_panel: Path, matched_pairs: Path) -> pd.DataFrame:
         return spillover
 
     return RobustnessDependencies(

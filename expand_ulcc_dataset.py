@@ -2,6 +2,7 @@
 """Compatibility entry point for the modular quarterly ULCC-exit pipeline."""
 
 import sys
+from pathlib import Path
 
 import requests
 
@@ -22,7 +23,7 @@ from airline_research.ulcc.download import *  # noqa: F401,F403
 from airline_research.ulcc.reporting import *  # noqa: F401,F403
 
 
-def read_one(path, chunksize=250_000):
+def read_one(path: Path, chunksize: int = 250_000):
     yield from read_table_chunks(path, chunksize=chunksize)
 
 

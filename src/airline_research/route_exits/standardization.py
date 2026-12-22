@@ -29,9 +29,7 @@ def resolve_marketing_columns(frame: pd.DataFrame) -> pd.DataFrame:
             resolved[logical] = actual
     missing = MARKETING_COLUMNS - set(resolved)
     if len(missing) > 0:
-        raise ValueError(
-            f"Marketing-carrier file is missing columns: {sorted(missing)}"
-        )
+        raise ValueError(f"Marketing-carrier file is missing columns: {sorted(missing)}")
     return frame[list(resolved.values())].rename(
         columns={actual: logical for logical, actual in resolved.items()}
     )
@@ -50,9 +48,7 @@ def standardize_t100_chunk(
         frame = frame[clean_code(frame["CLASS"]).isin(service_classes)].copy()
     year = pd.to_numeric(frame["YEAR"], errors="coerce").astype("Int64")
     month_number = pd.to_numeric(frame["MONTH"], errors="coerce").astype("Int64")
-    frame["month"] = pd.PeriodIndex(
-        year.astype(str) + "-" + month_number.astype(str), freq="M"
-    )
+    frame["month"] = pd.PeriodIndex(year.astype(str) + "-" + month_number.astype(str), freq="M")
     if start_month is not None:
         frame = frame[frame["month"] >= start_month]
     if end_month is not None:
@@ -94,9 +90,7 @@ def standardize_t100_chunk(
                 else pd.Series(pd.NA, index=frame.index, dtype="string")
             ),
             "month": frame["month"],
-            "departures": pd.to_numeric(
-                frame["DEPARTURES_PERFORMED"], errors="coerce"
-            ).fillna(0),
+            "departures": pd.to_numeric(frame["DEPARTURES_PERFORMED"], errors="coerce").fillna(0),
             "seats": pd.to_numeric(frame["SEATS"], errors="coerce").fillna(0),
             "passengers": pd.to_numeric(frame["PASSENGERS"], errors="coerce").fillna(0),
         }

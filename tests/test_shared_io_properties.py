@@ -16,7 +16,7 @@ from airline_research.shared_io.services import read_source_table_chunks
 from airline_research.shared_io.util import normalize_bts_column_name
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class UnmanagedStore:
     cache_root: Path
 
@@ -49,9 +49,7 @@ def test_bts_column_normalization_is_idempotent(column: str) -> None:
 )
 def test_undirected_airport_pair_is_symmetric(origin: str, destination: str) -> None:
     forward = canonical_airport_pair(pd.Series([origin]), pd.Series([destination]))
-    reversed_pair = canonical_airport_pair(
-        pd.Series([destination]), pd.Series([origin])
-    )
+    reversed_pair = canonical_airport_pair(pd.Series([destination]), pd.Series([origin]))
     for left, right in zip(forward, reversed_pair, strict=True):
         pd.testing.assert_series_equal(left, right)
     assert forward[0].iloc[0] <= forward[1].iloc[0]

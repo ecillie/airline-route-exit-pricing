@@ -12,7 +12,7 @@ from airline_research.gathering import cache
 from airline_research.paths import resolve_project_root
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ProjectPathScenario:
     checkout_package: Path
     installed_package: Path
@@ -20,7 +20,7 @@ class ProjectPathScenario:
     checkout_root: Path
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class InstalledAirportDiscoveryScenario:
     input_root: Path
     source: Path
@@ -103,9 +103,7 @@ def test_installed_library_defaults_use_working_directory(
         "lib", "output", "initial_flights.xlsx"
     )
 
-    assert options.raw_data_dir == project_path_scenario.working_directory.joinpath(
-        "data", "raw"
-    )
+    assert options.raw_data_dir == project_path_scenario.working_directory.joinpath("data", "raw")
     assert options.output_path == project_path_scenario.working_directory.joinpath(
         "output", "initial_flights.xlsx"
     )

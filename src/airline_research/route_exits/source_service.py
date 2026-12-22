@@ -3,46 +3,15 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 
 import pandas as pd
 
-
-@runtime_checkable
-class ChunkReader(Protocol):
-    def __call__(
-        self, path: Path, *, wanted_columns: set[str]
-    ) -> Iterable[pd.DataFrame]: ...
+type ChunkReader = Callable[..., Iterable[pd.DataFrame]]
+type T100Standardizer = Callable[..., pd.DataFrame]
+type MarketingStandardizer = Callable[..., pd.DataFrame]
 
 
-@runtime_checkable
-class T100Standardizer(Protocol):
-    def __call__(
-        self,
-        frame: pd.DataFrame,
-        /,
-        *,
-        directional: bool,
-        service_classes: set[str] | None,
-        start_month: pd.Period | None,
-        end_month: pd.Period | None,
-    ) -> pd.DataFrame: ...
-
-
-@runtime_checkable
-class MarketingStandardizer(Protocol):
-    def __call__(
-        self,
-        frame: pd.DataFrame,
-        /,
-        *,
-        directional: bool,
-        start: pd.Period | None,
-        end: pd.Period | None,
-    ) -> pd.DataFrame: ...
-
-
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class SourceReadService:
     read_chunks: ChunkReader
     normalize_columns: Callable[[pd.DataFrame], pd.DataFrame]
@@ -62,7 +31,7 @@ class SourceReadService:
             yield self.resolve_marketing_columns(frame)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class T100SourceOptions:
     directional: bool
     service_classes: frozenset[str] | None
@@ -70,7 +39,7 @@ class T100SourceOptions:
     end: pd.Period | None
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class MarketingSourceOptions:
     directional: bool
     start: pd.Period | None
@@ -87,9 +56,7 @@ def prepare_t100_source(
 ) -> tuple[list[pd.DataFrame], int]:
     pieces: list[pd.DataFrame] = []
     rows_read = 0
-    service_classes = (
-        set(options.service_classes) if options.service_classes is not None else None
-    )
+    service_classes = set(options.service_classes) if options.service_classes is not None else None
     for raw in read_file(path):
         rows_read += len(raw)
         clean = standardize(

@@ -3,20 +3,16 @@
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 
 import pandas as pd
 
 from ..robustness import EventStudySettings
 from .domain import RobustnessCheck, RobustnessOptions
 
-
-@runtime_checkable
-class PlotRobustnessResult(Protocol):
-    def __call__(self, frame: pd.DataFrame, path: Path, /, *, title: str) -> None: ...
+type PlotRobustnessResult = Callable[..., None]
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class RobustnessDependencies:
     read_stacked: Callable[[Path], pd.DataFrame]
     estimate_event: Callable[
@@ -48,21 +44,15 @@ def run_robustness_checks(
         )
     )
     direct_panel = (
-        dependencies.read_stacked(options.stacked_panel)
-        if needs_direct_panel
-        else pd.DataFrame()
+        dependencies.read_stacked(options.stacked_panel) if needs_direct_panel else pd.DataFrame()
     )
     files: list[str] = []
 
-    if planned.intersection(
-        {RobustnessCheck.PARALLEL_TRENDS, RobustnessCheck.EVENT_STUDY}
-    ):
+    if planned.intersection({RobustnessCheck.PARALLEL_TRENDS, RobustnessCheck.EVENT_STUDY}):
         coefficient_tables = []
         parallel_tables = []
         for outcome in options.outcomes:
-            coefficients, parallel, _ = dependencies.estimate_event(
-                direct_panel, outcome, settings
-            )
+            coefficients, parallel, _ = dependencies.estimate_event(direct_panel, outcome, settings)
             coefficient_tables.append(coefficients)
             parallel_tables.append(parallel)
             if RobustnessCheck.EVENT_STUDY in planned:
@@ -109,15 +99,13 @@ def run_robustness_checks(
             )
             files.append(str(plot_path))
         summary_path = stability_dir / "specification_stability_summary.csv"
-        dependencies.summarize_stability(
-            pd.concat(stability_tables, ignore_index=True)
-        ).to_csv(summary_path, index=False)
+        dependencies.summarize_stability(pd.concat(stability_tables, ignore_index=True)).to_csv(
+            summary_path, index=False
+        )
         files.append(str(summary_path))
 
     if RobustnessCheck.SPILLOVER in planned:
-        spillover_panel = dependencies.build_spillover(
-            options.market_panel, options.matched_pairs
-        )
+        spillover_panel = dependencies.build_spillover(options.market_panel, options.matched_pairs)
         panel_path = options.output_dir / "spillover_event_study_panel.csv"
         spillover_panel.assign(quarter=spillover_panel["quarter"].astype(str)).to_csv(
             panel_path, index=False
@@ -132,9 +120,7 @@ def run_robustness_checks(
             )
             coefficient_tables.append(coefficients)
             parallel_tables.append(parallel)
-            post_tables.append(
-                dependencies.estimate_drop_event(spillover_panel, outcome, settings)
-            )
+            post_tables.append(dependencies.estimate_drop_event(spillover_panel, outcome, settings))
             plot_path = options.output_dir / f"spillover_event_study_{outcome}.png"
             dependencies.plot_event(
                 coefficients,

@@ -93,8 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     options.diagnostics.parent.mkdir(parents=True, exist_ok=True)
     airports.to_csv(options.output, index=False)
     status_counts = {
-        str(key): int(value)
-        for key, value in airports["location_status"].value_counts().items()
+        str(key): int(value) for key, value in airports["location_status"].value_counts().items()
     }
     diagnostics = {
         "airport_rows": int(len(airports)),

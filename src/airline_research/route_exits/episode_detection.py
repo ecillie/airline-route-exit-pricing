@@ -135,9 +135,7 @@ def _continuing_service(
         )
         for code, name, active_months, departures, first_month, last_month in rows
     )
-    return ContinuingService(
-        months=len(groups), through=through, status=status, summary=summary
-    )
+    return ContinuingService(months=len(groups), through=through, status=status, summary=summary)
 
 
 def _operator_summary(
@@ -164,10 +162,7 @@ def _operator_summary(
         .sort_values(ascending=False)
     )
     return " | ".join(
-        (
-            f"{code} - {KNOWN_CARRIER_NAMES.get(code, 'Name unavailable')} "
-            f"({int(count):,} flights)"
-        )
+        (f"{code} - {KNOWN_CARRIER_NAMES.get(code, 'Name unavailable')} ({int(count):,} flights)")
         for code, count in counts.items()
         if count > 0
     )
@@ -196,9 +191,7 @@ def identify_exit_episodes(
             key: group
             for key, group in cast(
                 Iterable[tuple[tuple[str, str], pd.DataFrame]],
-                operator_detail.groupby(
-                    ["route", "carrier"], observed=True, sort=False
-                ),
+                operator_detail.groupby(["route", "carrier"], observed=True, sort=False),
             )
         }
         if operator_detail is not None
@@ -209,9 +202,7 @@ def identify_exit_episodes(
         key: group
         for key, group in cast(
             Iterable[tuple[tuple[str, pd.Period], pd.DataFrame]],
-            monthly[monthly["active"]].groupby(
-                ["route", "month"], observed=True, sort=False
-            ),
+            monthly[monthly["active"]].groupby(["route", "month"], observed=True, sort=False),
         )
     }
     empty_monthly = monthly.iloc[0:0]
@@ -236,9 +227,7 @@ def identify_exit_episodes(
 
         for position, last_service in enumerate(active_months):
             return_month = (
-                active_months[position + 1]
-                if position + 1 < len(active_months)
-                else None
+                active_months[position + 1] if position + 1 < len(active_months) else None
             )
             window = EpisodeWindow(
                 last_service=last_service,
@@ -300,27 +289,19 @@ def identify_exit_episodes(
                     "operating_carriers_prior_12": operator_summary,
                     "competing_airline_count_at_exit": len(competitor_rows),
                     "competing_airlines_at_exit": competitor_summary,
-                    "competing_departures_at_exit": sum(
-                        row[2] for row in competitor_rows
-                    ),
+                    "competing_departures_at_exit": sum(row[2] for row in competitor_rows),
                     "continued_by_other_airline_after_exit": continuation.months > 0,
                     "continuous_other_airline_service_months": continuation.months,
                     "continuous_other_airline_service_through": (
-                        str(continuation.through)
-                        if continuation.through is not None
-                        else ""
+                        str(continuation.through) if continuation.through is not None else ""
                     ),
                     "other_airline_continuation_status": continuation.status,
                     "airlines_during_continuous_service": continuation.summary,
                     "first_observed_service_month": str(first_service),
                     "last_service_month": str(last_service),
                     "exit_start_month": str(exit_month),
-                    "one_year_absence_verified_through": str(
-                        exit_month + min_absence_months - 1
-                    ),
-                    "return_month": (
-                        str(return_month) if return_month is not None else ""
-                    ),
+                    "one_year_absence_verified_through": str(exit_month + min_absence_months - 1),
+                    "return_month": (str(return_month) if return_month is not None else ""),
                     "absence_observed_through": str(absence_end),
                     "observed_absence_months": absence_months,
                     "exit_status": (

@@ -97,7 +97,7 @@ class MatchingControlRow(Protocol):
     match_distance: float
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class MatchingAuditBase:
     cohort: str
     exiting_carrier: str
@@ -109,7 +109,7 @@ class MatchingAuditBase:
     absence_right_censored: bool
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class MatchingRiskSet:
     stack_id: str
     event: MatchingEventRow
@@ -125,9 +125,7 @@ class MatchingRiskSet:
     audit_base: MatchingAuditBase
 
 
-def add_event_window_lengths(
-    carrier_market: pd.DataFrame, events: pd.DataFrame
-) -> pd.DataFrame:
+def add_event_window_lengths(carrier_market: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
     return scan_event_window_lengths(carrier_market, events)
 
 
@@ -196,9 +194,9 @@ def select_risk_set_controls(
     audits: list[dict] = []
     risk_sets: list[MatchingRiskSet] = []
 
-    for event in event_windows.sort_values(
-        ["cohort", "exiting_carrier", "event_id"]
-    ).itertuples(index=False):
+    for event in event_windows.sort_values(["cohort", "exiting_carrier", "event_id"]).itertuples(
+        index=False
+    ):
         event = cast(MatchingEventRow, event)
         cohort = event.cohort
         carrier = str(event.exiting_carrier)
@@ -239,13 +237,10 @@ def select_risk_set_controls(
             continue
 
         treated_window_rows = panel.loc[
-            panel["market"].eq(event.market)
-            & panel["quarter"].between(window_start, window_end),
+            panel["market"].eq(event.market) & panel["quarter"].between(window_start, window_end),
             "quarter",
         ].nunique()
-        expected_window_rows = (
-            settings.pre_event_quarters + 1 + settings.post_event_quarters
-        )
+        expected_window_rows = settings.pre_event_quarters + 1 + settings.post_event_quarters
         if treated_window_rows != expected_window_rows:
             audits.append(
                 {
@@ -292,9 +287,7 @@ def select_risk_set_controls(
                 .nunique()
             )
             eligible_features = eligible_features.loc[
-                eligible_features["market"]
-                .map(control_window_counts)
-                .eq(expected_window_rows)
+                eligible_features["market"].map(control_window_counts).eq(expected_window_rows)
             ].copy()
 
         if event.market not in feature_lookup.index or eligible_features.empty:
@@ -449,9 +442,7 @@ def select_risk_set_controls(
     features_frame = (
         pd.concat(feature_rows, ignore_index=True)
         if feature_rows
-        else pd.DataFrame(
-            columns=pd.Index(["market", *MATCH_FEATURES, "stack_id", "sample"])
-        )
+        else pd.DataFrame(columns=pd.Index(["market", *MATCH_FEATURES, "stack_id", "sample"]))
     )
     return pairs_frame, features_frame, pd.DataFrame(audits)
 
@@ -481,12 +472,8 @@ def matching_summary(
     settings: MatchSettings,
 ) -> dict:
     matched_events = int(pairs["stack_id"].nunique()) if not pairs.empty else 0
-    excluded_short_pre = int(
-        audit["status"].eq("insufficient_consecutive_pre_presence").sum()
-    )
-    excluded_short_absence = int(
-        audit["status"].eq("insufficient_observed_absence").sum()
-    )
+    excluded_short_pre = int(audit["status"].eq("insufficient_consecutive_pre_presence").sum())
+    excluded_short_absence = int(audit["status"].eq("insufficient_observed_absence").sum())
     excluded_incomplete_window = int(
         audit["status"].eq("incomplete_treated_nine_quarter_window").sum()
     )
@@ -502,29 +489,20 @@ def matching_summary(
     return {
         "input_first_treatment_events": int(len(audit)),
         "eligible_treatment_events": int(
-            len(audit)
-            - excluded_short_pre
-            - excluded_short_absence
-            - excluded_incomplete_window
+            len(audit) - excluded_short_pre - excluded_short_absence - excluded_incomplete_window
         ),
         "matched_events": matched_events,
         "eligible_events_without_match": eligible_unmatched,
         "events_excluded_for_short_pre_presence": excluded_short_pre,
         "events_excluded_for_short_absence": excluded_short_absence,
-        "events_excluded_for_incomplete_nine_quarter_window": (
-            excluded_incomplete_window
-        ),
+        "events_excluded_for_incomplete_nine_quarter_window": (excluded_incomplete_window),
         "matched_pairs": int(len(pairs)),
-        "mean_match_distance": (
-            float(pairs["match_distance"].mean()) if not pairs.empty else None
-        ),
+        "mean_match_distance": (float(pairs["match_distance"].mean()) if not pairs.empty else None),
         "maximum_match_distance": (
             float(pairs["match_distance"].max()) if not pairs.empty else None
         ),
         "maximum_control_reuse_observed": (
-            int(pairs["control_market"].value_counts().max())
-            if not pairs.empty
-            else None
+            int(pairs["control_market"].value_counts().max()) if not pairs.empty else None
         ),
         "minimum_eligible_distance_quantiles": (
             {
@@ -543,9 +521,7 @@ def matching_summary(
         "incomplete_control_windows": (
             int(
                 stacked_panel.loc[stacked_panel["is_treated_market"].eq(0)]
-                .groupby(["stack_id", "market"], observed=True)[
-                    "event_window_is_complete"
-                ]
+                .groupby(["stack_id", "market"], observed=True)["event_window_is_complete"]
                 .first()
                 .eq(0)
                 .sum()
@@ -554,9 +530,7 @@ def matching_summary(
             else 0
         ),
         "maximum_absolute_smd_after_matching": (
-            float(balance["abs_smd_after_matching"].max())
-            if not balance.empty
-            else None
+            float(balance["abs_smd_after_matching"].max()) if not balance.empty else None
         ),
         "exit_rules": asdict(rules),
         "match_settings": asdict(settings),
@@ -564,8 +538,7 @@ def matching_summary(
         "matching_feature_weights": dict(MATCH_FEATURE_WEIGHTS),
         "matching_method": (
             "globally_balanced_integer_program_without_replacement"
-            if settings.balance_tolerance is not None
-            and settings.max_control_reuse == 1
+            if settings.balance_tolerance is not None and settings.max_control_reuse == 1
             else (
                 "globally_balanced_integer_program"
                 if settings.balance_tolerance is not None
@@ -653,9 +626,7 @@ def read_pipeline_outputs(
     carrier_path = input_dir / "t100_carrier_market_quarter.csv"
     panel_path = input_dir / "market_quarter_analysis_panel.csv"
     events_path = input_dir / "ulcc_exit_events.csv"
-    missing = [
-        path for path in (carrier_path, panel_path, events_path) if not path.exists()
-    ]
+    missing = [path for path in (carrier_path, panel_path, events_path) if not path.exists()]
     if missing:
         raise FileNotFoundError(
             "Missing required pipeline output(s): " + ", ".join(map(str, missing))

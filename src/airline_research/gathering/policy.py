@@ -7,7 +7,7 @@ from pathlib import Path
 from .domain import GatheringOptions, GatheringPaths
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class GatheringRequestPolicy:
     options: GatheringOptions
 
@@ -22,15 +22,13 @@ class GatheringRequestPolicy:
         if (
             options.apply or options.clear_views or options.view_budget_mib is not None
         ) and not options.maintain:
-            return ValueError(
-                "--apply, --clear-views and --view-budget-mib require --maintain"
-            )
+            return ValueError("--apply, --clear-views and --view-budget-mib require --maintain")
         if options.view_budget_mib is not None and options.view_budget_mib < 0:
             return ValueError("--view-budget-mib must be nonnegative")
         return None
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class CapacityPolicy:
     reserve_bytes: int
     free_bytes: Callable[[Path], int]
@@ -46,7 +44,7 @@ class CapacityPolicy:
         )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ManagedSourcePolicy:
     paths: GatheringPaths
 

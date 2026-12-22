@@ -18,14 +18,12 @@ from .master_download import (
 BTS_FORM_PARAMS = MappingProxyType(default_form_params())
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class MasterArchiveFetch:
     dependencies: MasterDownloadDependencies
 
     def __call__(self, destination: Path) -> None:
-        download_raw_master_coordinate(
-            destination, refresh=True, dependencies=self.dependencies
-        )
+        download_raw_master_coordinate(destination, refresh=True, dependencies=self.dependencies)
 
 
 def master_download_dependencies() -> MasterDownloadDependencies:
@@ -48,6 +46,4 @@ def download_master_coordinate(destination: Path, *, refresh: bool = False) -> s
             fetch=MasterArchiveFetch(dependencies=dependencies),
         )
         return "reused" if reused else "downloaded"
-    return download_raw_master_coordinate(
-        destination, refresh=refresh, dependencies=dependencies
-    )
+    return download_raw_master_coordinate(destination, refresh=refresh, dependencies=dependencies)

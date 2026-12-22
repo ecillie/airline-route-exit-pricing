@@ -15,7 +15,7 @@ from airline_research.gathering.domain import GatheringPaths
 from airline_research.gathering.services import LeaseLifecycle, SourcePathService
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class StorageCase:
     services: storage.StorageServices
     source: Path
@@ -79,12 +79,8 @@ class TestStorageServices:
 
         result = storage.report_with_services(case.services, verify=True)
 
-        assert result["total_cache_bytes"] == storage.tree_bytes(
-            case.services.paths.cache_root
-        )
-        assert result["sources"][0]["source"] == case.services.paths.source_identity(
-            case.source
-        )
+        assert result["total_cache_bytes"] == storage.tree_bytes(case.services.paths.cache_root)
+        assert result["sources"][0]["source"] == case.services.paths.source_identity(case.source)
         assert result["sources"][0]["generations"][0]["valid"] is False
         assert result["prepared_summaries"]["entries"][0]["path"] == str(
             case.view.relative_to(case.services.paths.cache_root)
@@ -99,9 +95,7 @@ class TestStorageServices:
         monkeypatch.chdir(tmp_path)
         policy = case.services.paths.cache_root.joinpath("policy.json")
 
-        dry_run = storage.maintain_with_services(
-            case.services, budget=0, clear_views=True
-        )
+        dry_run = storage.maintain_with_services(case.services, budget=0, clear_views=True)
         assert dry_run["views_removed"][0]["path"] == str(
             case.view.relative_to(case.services.paths.cache_root)
         )
@@ -120,10 +114,7 @@ class TestStorageServices:
         assert not case.staging.exists()
         assert case.view.parent.joinpath("manifest.json").exists()
         assert case.services.retention.view_budget() == 0
-        assert (
-            case.services.paths.root.joinpath("output", "result.txt").read_bytes()
-            == b"done"
-        )
+        assert case.services.paths.root.joinpath("output", "result.txt").read_bytes() == b"done"
 
     @pytest.fixture
     def valid_case(self, case: StorageCase) -> StorageCase:
@@ -162,9 +153,7 @@ class TestStorageServices:
             valid_case.services, valid_case.source, generation.name
         )
 
-        assert recovered["source"] == valid_case.services.paths.source_identity(
-            valid_case.source
-        )
+        assert recovered["source"] == valid_case.services.paths.source_identity(valid_case.source)
         assert recovered["generation"] == generation.name
         assert recovered["verified"] is True
         assert valid_case.services.generations.existing(valid_case.source) is not None

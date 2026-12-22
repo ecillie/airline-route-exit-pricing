@@ -55,18 +55,16 @@ def build_summary_tables(
             events.groupby(["carrier", "airline"], dropna=False, observed=True),
         )
     ]
-    airline_table = pd.DataFrame(
-        airline_rows, columns=pd.Index(airline_columns)
-    ).sort_values(["Performed Flights", "Carrier Code"], ascending=[False, True])
+    airline_table = pd.DataFrame(airline_rows, columns=pd.Index(airline_columns)).sort_values(
+        ["Performed Flights", "Carrier Code"], ascending=[False, True]
+    )
 
     airport_records = [
         {
             "Airport": airport,
             "Route": event.route,
             "Carrier Code": event.carrier,
-            "Airline": (
-                event.airline if pd.notna(event.airline) else "Name unavailable"
-            ),
+            "Airline": (event.airline if pd.notna(event.airline) else "Name unavailable"),
             "Performed Flights": float(event.departures_in_prior_12),
         }
         for event in cast(Iterable[SummaryEventRow], events.itertuples(index=False))
@@ -78,9 +76,7 @@ def build_summary_tables(
         airline_labels = sorted(
             {
                 f"{row[0]} - {row[1]}"
-                for row in group[["Carrier Code", "Airline"]].itertuples(
-                    index=False, name=None
-                )
+                for row in group[["Carrier Code", "Airline"]].itertuples(index=False, name=None)
             }
         )
         airport_rows.append(
@@ -94,9 +90,9 @@ def build_summary_tables(
                 "Routes": ", ".join(sorted(group["Route"].unique())),
             }
         )
-    airport_table = pd.DataFrame(
-        airport_rows, columns=pd.Index(airport_columns)
-    ).sort_values(["Performed Flights", "Airport"], ascending=[False, True])
+    airport_table = pd.DataFrame(airport_rows, columns=pd.Index(airport_columns)).sort_values(
+        ["Performed Flights", "Airport"], ascending=[False, True]
+    )
     return airline_table.reset_index(drop=True), airport_table.reset_index(drop=True)
 
 
@@ -135,45 +131,31 @@ def build_event_table(events: pd.DataFrame) -> pd.DataFrame:
             "Exiting Airline": events["airline"].fillna("Name unavailable"),
             "Last Service Month": events["last_service_month"],
             "Exit Start Month": events["exit_start_month"],
-            "Another Airline on Route at Exit": events[
-                "competing_airline_count_at_exit"
-            ]
+            "Another Airline on Route at Exit": events["competing_airline_count_at_exit"]
             .gt(0)
             .map({True: "Yes", False: "No"}),
-            "Other Airlines Flying Same Route at Exit": events[
-                "competing_airlines_at_exit"
-            ],
+            "Other Airlines Flying Same Route at Exit": events["competing_airlines_at_exit"],
             "Other Airline Count": events["competing_airline_count_at_exit"],
-            "Other Airline Performed Flights in Exit Month": events[
-                "competing_departures_at_exit"
-            ],
+            "Other Airline Performed Flights in Exit Month": events["competing_departures_at_exit"],
             "Continuous Other-Airline Service Months After Exit": events[
                 "continuous_other_airline_service_months"
             ],
             "Continuous Other-Airline Service Through": events[
                 "continuous_other_airline_service_through"
             ],
-            "Other-Airline Continuation Status": events[
-                "other_airline_continuation_status"
-            ],
-            "Airlines During Continuous Service": events[
-                "airlines_during_continuous_service"
-            ],
+            "Other-Airline Continuation Status": events["other_airline_continuation_status"],
+            "Airlines During Continuous Service": events["airlines_during_continuous_service"],
             "Exiting Airline Performed Flights in Prior 12 Months": events[
                 "departures_in_prior_12"
             ],
-            "Operating Carriers in Prior 12 Months": events[
-                "operating_carriers_prior_12"
-            ],
-            "One-Year Absence Verified Through": events[
-                "one_year_absence_verified_through"
-            ],
+            "Operating Carriers in Prior 12 Months": events["operating_carriers_prior_12"],
+            "One-Year Absence Verified Through": events["one_year_absence_verified_through"],
             "Return Month": events["return_month"],
             "Observed Absence Months": events["observed_absence_months"],
             "Exit Status": events["exit_status"],
         },
         columns=pd.Index(columns),
     )
-    return table.sort_values(
-        ["Exit Start Month", "Exiting Carrier", "Nonstop Route"]
-    ).reset_index(drop=True)
+    return table.sort_values(["Exit Start Month", "Exiting Carrier", "Nonstop Route"]).reset_index(
+        drop=True
+    )

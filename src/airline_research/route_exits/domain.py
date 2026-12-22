@@ -14,7 +14,7 @@ class CarrierLevel(StrEnum):
     OPERATOR = auto()
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class MonthlyExitOptions:
     t100: tuple[str | Path, ...] = ("data/raw/t100",)
     carrier_level: CarrierLevel = CarrierLevel.MARKETING
@@ -34,7 +34,7 @@ class MonthlyExitOptions:
     end_month: str | None = None
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class EpisodeWindow:
     last_service: pd.Period
     return_month: pd.Period | None
@@ -61,7 +61,7 @@ class EpisodeWindow:
         return cast(pd.Period, self.last_service - 11)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ContinuingService:
     months: int
     through: pd.Period | None

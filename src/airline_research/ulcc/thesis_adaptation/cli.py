@@ -42,12 +42,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     chosen = pd.read_csv(options.followup_dir / "preselected_controls.csv")
     censoring = pd.read_csv(options.followup_dir / "control_censoring.csv")
     audit = pd.read_csv(options.followup_dir / "cell_audit.csv")
-    fare_panel = pd.read_csv(
-        options.followup_dir / "complete_cells_log_average_fare.csv"
-    )
-    passenger_panel = pd.read_csv(
-        options.followup_dir / "complete_cells_log1p_t100_passengers.csv"
-    )
+    fare_panel = pd.read_csv(options.followup_dir / "complete_cells_log_average_fare.csv")
+    passenger_panel = pd.read_csv(options.followup_dir / "complete_cells_log1p_t100_passengers.csv")
     pairs = pd.read_csv(options.risk_set_dir / "matched_control_pairs.csv")
     market_panel = pd.read_csv(
         options.input_dir / "market_quarter_analysis_panel.csv",
@@ -64,16 +60,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     ]
     if chosen["stack_id"].nunique() != 87:
         raise ValueError("The selected follow-up directory does not contain 87 exits.")
-    if (
-        len(fare_panel)
-        != 2 * audit.loc[audit["outcome"].eq("log_average_fare"), "complete"].sum()
-    ):
-        raise ValueError(
-            "Fare panel and censoring audit have different complete cells."
-        )
-    fare_cells = build_fare_analysis_cells(
-        fare_panel, chosen, censoring, pairs, market_panel
-    )
+    if len(fare_panel) != 2 * audit.loc[audit["outcome"].eq("log_average_fare"), "complete"].sum():
+        raise ValueError("Fare panel and censoring audit have different complete cells.")
+    fare_cells = build_fare_analysis_cells(fare_panel, chosen, censoring, pairs, market_panel)
     if len(fare_cells) != 741:
         raise ValueError("The selected follow-up fare sample changed from 741 cells.")
     airport_cells = build_airport_demand_cells(
@@ -86,9 +75,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     options.output_dir.mkdir(parents=True)
     fare_cells.to_csv(options.output_dir / "fare_analysis_cells.csv", index=False)
-    build_fare_trends(fare_cells).to_csv(
-        options.output_dir / "fare_trends.csv", index=False
-    )
+    build_fare_trends(fare_cells).to_csv(options.output_dir / "fare_trends.csv", index=False)
     fare_event.to_csv(options.output_dir / "fare_event_study.csv", index=False)
     fare_leads.to_csv(options.output_dir / "fare_joint_leads.csv", index=False)
     pd.concat(

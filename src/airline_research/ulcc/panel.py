@@ -6,9 +6,7 @@ import pandas as pd
 
 def aggregate_market_operations(carrier_market: pd.DataFrame) -> pd.DataFrame:
     shares = carrier_market.copy()
-    totals = shares.groupby(["market", "quarter"], observed=True)[
-        "passengers"
-    ].transform("sum")
+    totals = shares.groupby(["market", "quarter"], observed=True)["passengers"].transform("sum")
     shares["passenger_share"] = np.divide(
         shares["passengers"],
         totals,
@@ -43,9 +41,7 @@ def build_analysis_panel(
         validate="one_to_one",
     )
     first_events = pd.DataFrame(
-        columns=pd.Index(
-            ("market", "first_treated_quarter", "exiting_carrier", "event_id")
-        )
+        columns=pd.Index(("market", "first_treated_quarter", "exiting_carrier", "event_id"))
     )
     if not events.empty:
         sortable = events.assign(
@@ -55,16 +51,12 @@ def build_analysis_panel(
             ["market", "first_treated_quarter", "exiting_carrier", "event_id"]
         ]
     panel = panel.merge(first_events, on="market", how="left")
-    treatment_period = pd.PeriodIndex(
-        panel["first_treated_quarter"].fillna("2100Q1"), freq="Q"
-    )
+    treatment_period = pd.PeriodIndex(panel["first_treated_quarter"].fillna("2100Q1"), freq="Q")
     panel["ever_treated"] = panel["first_treated_quarter"].notna().astype(int)
-    panel["post"] = (
-        (panel["ever_treated"] == 1) & (panel["quarter"] >= treatment_period)
-    ).astype(int)
-    panel["relative_quarter"] = panel["quarter"].astype(
-        "int64"
-    ) - treatment_period.astype("int64")
+    panel["post"] = ((panel["ever_treated"] == 1) & (panel["quarter"] >= treatment_period)).astype(
+        int
+    )
+    panel["relative_quarter"] = panel["quarter"].astype("int64") - treatment_period.astype("int64")
     panel.loc[panel["ever_treated"] == 0, "relative_quarter"] = pd.NA
     panel["treatment_cohort"] = panel["first_treated_quarter"]
     panel["market_id"] = panel["market"]

@@ -16,7 +16,7 @@ from airline_research.ulcc.control_matching import (
 from airline_research.ulcc.matching.domain import MatchingOptions
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class OptimizerRiskSetFixture:
     stack_id: str
     ranked: pd.DataFrame
@@ -24,7 +24,7 @@ class OptimizerRiskSetFixture:
     eligible_features: pd.DataFrame = field(default_factory=pd.DataFrame)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ControlMatchScenario:
     carrier_market: pd.DataFrame
     panel: pd.DataFrame
@@ -210,9 +210,7 @@ class TestControlMatching:
         assert audit.loc[0, "eligible_controls"] == 3
         assert pairs.loc[0, "control_market"] == "AAA-EEE"
         assert (
-            stacked.loc[stacked["is_treated_market"].eq(0), "event_window_is_complete"]
-            .eq(0)
-            .all()
+            stacked.loc[stacked["is_treated_market"].eq(0), "event_window_is_complete"].eq(0).all()
         )
 
     @pytest.fixture

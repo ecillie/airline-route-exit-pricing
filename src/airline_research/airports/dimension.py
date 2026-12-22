@@ -34,11 +34,7 @@ def _unique_code_map(latest: pd.DataFrame) -> dict[str, int]:
 
 def _join_values(values: pd.Series) -> object:
     clean = sorted(
-        {
-            str(value).strip()
-            for value in values.dropna()
-            if str(value).strip() not in ("", "<NA>")
-        }
+        {str(value).strip() for value in values.dropna() if str(value).strip() not in ("", "<NA>")}
     )
     return "|".join(clean) if clean else pd.NA
 
@@ -59,9 +55,7 @@ def build_airport_dimension(
     code_map = _unique_code_map(latest)
     observed = observed.copy()
     resolved_from_code = observed["input_airport_code"].map(code_map).astype("Int64")
-    observed["resolved_airport_id"] = observed["input_airport_id"].fillna(
-        resolved_from_code
-    )
+    observed["resolved_airport_id"] = observed["input_airport_id"].fillna(resolved_from_code)
     observed["airport_key"] = observed["resolved_airport_id"].map(airport_key_from_id)
     missing_key = observed["airport_key"].isna()
     observed.loc[missing_key, "airport_key"] = "code:" + observed.loc[
@@ -78,12 +72,8 @@ def build_airport_dimension(
                 "airport_key": key,
                 "AIRPORT_ID": airport_id,
                 "input_airport_codes": _join_values(group["input_airport_code"]),
-                "input_airport_seq_ids": _join_integer_values(
-                    group["input_airport_seq_id"]
-                ),
-                "input_city_market_ids": _join_integer_values(
-                    group["input_city_market_id"]
-                ),
+                "input_airport_seq_ids": _join_integer_values(group["input_airport_seq_id"]),
+                "input_city_market_ids": _join_integer_values(group["input_city_market_id"]),
                 "input_city_names": _join_values(group["input_city_name"]),
                 "input_state_codes": _join_values(group["input_state_code"]),
                 "input_country_codes": _join_values(group["input_country_code"]),
@@ -95,11 +85,7 @@ def build_airport_dimension(
                 "location_match_method": (
                     "bts_airport_id"
                     if group["input_airport_id"].notna().any()
-                    else (
-                        "unique_airport_code"
-                        if pd.notna(airport_id)
-                        else "unmatched_code"
-                    )
+                    else ("unique_airport_code" if pd.notna(airport_id) else "unmatched_code")
                 ),
             }
         )

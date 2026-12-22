@@ -66,20 +66,16 @@ def build_pre_features(
         .reset_index()
     )
     features = features.merge(trends, on="market", how="left", validate="one_to_one")
-    fare_path = pre.pivot(
-        index="market", columns="relative_pre_period", values="log_fare"
-    ).reindex(columns=range(-pre_periods, 0))
+    fare_path = pre.pivot(index="market", columns="relative_pre_period", values="log_fare").reindex(
+        columns=range(-pre_periods, 0)
+    )
     fare_path.columns = [f"fare_m{abs(int(value))}" for value in fare_path.columns]
     features = features.merge(
         fare_path.reset_index(), on="market", how="left", validate="one_to_one"
     )
-    features["log_pre_departures"] = np.log1p(
-        features.pop("pre_departures").clip(lower=0)
-    )
+    features["log_pre_departures"] = np.log1p(features.pop("pre_departures").clip(lower=0))
     features["log_pre_seats"] = np.log1p(features.pop("pre_seats").clip(lower=0))
-    features["log_pre_passengers"] = np.log1p(
-        features.pop("pre_passengers").clip(lower=0)
-    )
+    features["log_pre_passengers"] = np.log1p(features.pop("pre_passengers").clip(lower=0))
     features["log_pre_average_fare"] = np.log(
         features.pop("pre_average_fare").where(_positive_values)
     )
@@ -110,9 +106,7 @@ def standardized_distance(
     control_values = controls[features].astype(float).fillna(medians).fillna(0)
     differences = control_values.subtract(treated_values).divide(scale)
     weights = pd.Series(match_feature_weights).reindex(features).fillna(1.0)
-    return np.sqrt(
-        differences.pow(2).multiply(weights, axis="columns").sum(axis=1) / weights.sum()
-    )
+    return np.sqrt(differences.pow(2).multiply(weights, axis="columns").sum(axis=1) / weights.sum())
 
 
 def _weighted_stats(frame: pd.DataFrame, feature: str) -> tuple[float, float]:
@@ -163,9 +157,7 @@ def calculate_balance_diagnostics(
                     treated_mean, treated_sd, after_mean, after_sd
                 ),
                 "abs_smd_after_matching": abs(
-                    _standardized_mean_difference(
-                        treated_mean, treated_sd, after_mean, after_sd
-                    )
+                    _standardized_mean_difference(treated_mean, treated_sd, after_mean, after_sd)
                 ),
                 "treated_nonmissing": int(treated[feature].notna().sum()),
                 "matched_control_nonmissing": int(matched[feature].notna().sum()),

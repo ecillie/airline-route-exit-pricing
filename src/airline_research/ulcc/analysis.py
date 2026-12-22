@@ -6,9 +6,7 @@ from . import exit_detection, panel
 from .config import ExitRules
 
 
-def complete_ulcc_grid(
-    carrier_market: pd.DataFrame, ulcc_codes: set[str]
-) -> pd.DataFrame:
+def complete_ulcc_grid(carrier_market: pd.DataFrame, ulcc_codes: set[str]) -> pd.DataFrame:
     return exit_detection.complete_ulcc_grid(carrier_market, ulcc_codes)
 
 

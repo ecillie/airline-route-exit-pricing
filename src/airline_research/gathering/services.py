@@ -7,25 +7,16 @@ from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, cast, runtime_checkable
+from typing import cast
 
 from .domain import GatheringPaths
 from .policy import CapacityPolicy, ManagedSourcePolicy
 from .schemas import LeaseRecord
 
-
-@runtime_checkable
-class LockFactory(Protocol):
-    def __call__(
-        self,
-        path: Path,
-        *,
-        shared: bool = False,
-        blocking: bool = True,
-    ) -> AbstractContextManager[object]: ...
+type LockFactory = Callable[..., AbstractContextManager[object]]
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class LeaseLifecycle:
     state: threading.local
     cache_root: Path
@@ -85,7 +76,7 @@ class LeaseLifecycle:
             self.release_record(record)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class DownloadCapacityGuard:
     lifecycle: LeaseLifecycle
     capacity: CapacityPolicy
@@ -100,7 +91,7 @@ class DownloadCapacityGuard:
             raise violation
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class SourceCatalog:
     root: Path
     cache_root: Path
@@ -109,9 +100,7 @@ class SourceCatalog:
     def registered(self, directory: Path) -> list[Path]:
         directory = Path(directory).resolve()
         data_root = (self.root / "data").resolve()
-        if not directory.is_relative_to(data_root) and not data_root.is_relative_to(
-            directory
-        ):
+        if not directory.is_relative_to(data_root) and not data_root.is_relative_to(directory):
             return []
         rows = json.loads(self.read_inventory())
         paths = [self.root / row["path"] for row in rows]
@@ -122,12 +111,10 @@ class SourceCatalog:
                     paths.append(path)
                 except (OSError, ValueError, KeyError):
                     continue
-        return sorted(
-            {p.resolve() for p in paths if p.resolve().is_relative_to(directory)}
-        )
+        return sorted({p.resolve() for p in paths if p.resolve().is_relative_to(directory)})
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class SourcePathService:
     paths: GatheringPaths
     read_inventory: Callable[[], str]
@@ -146,9 +133,7 @@ class SourcePathService:
         source = path.resolve()
         if not self.managed(source):
             raise ValueError(f"Not a registered repository source location: {source}")
-        folder = self.paths.cache_root.joinpath(
-            source.relative_to(self.paths.root).with_suffix("")
-        )
+        folder = self.paths.cache_root.joinpath(source.relative_to(self.paths.root).with_suffix(""))
         for parent in (folder, *folder.parents):
             if parent.is_symlink():
                 raise ValueError("Storage symlinks are not supported")

@@ -14,7 +14,7 @@ from airline_research.gathering import cache
 from build_airport_locations import read_input_chunks
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class GatheringScenario:
     root: Path
     source: Path
@@ -40,9 +40,7 @@ def write_source_zip(path: Path, csv: bytes) -> None:
         archive.writestr("records.csv", csv)
 
 
-def assert_frames_equal(
-    actual: list[pd.DataFrame], expected: list[pd.DataFrame]
-) -> None:
+def assert_frames_equal(actual: list[pd.DataFrame], expected: list[pd.DataFrame]) -> None:
     assert len(actual) == len(expected)
     for left, right in zip(actual, expected, strict=True):
         pd.testing.assert_frame_equal(left, right, check_exact=True)
@@ -83,11 +81,7 @@ class TestGathering:
                 patch.object(pd, "read_csv", side_effect=AssertionError("CSV")),
             ):
                 assert_frames_equal(
-                    list(
-                        cache.read_chunks(
-                            gathering_scenario.source, chunksize=chunksize
-                        )
-                    ),
+                    list(cache.read_chunks(gathering_scenario.source, chunksize=chunksize)),
                     expected,
                 )
 
@@ -127,9 +121,7 @@ class TestGathering:
         gathering_scenario.source.unlink()
         generation, _ = cache.ensure(gathering_scenario.source)
         next(generation.glob("view_*/part_*.parquet")).write_bytes(b"broken")
-        with patch(
-            "requests.sessions.Session.request", side_effect=AssertionError("network")
-        ):
+        with patch("requests.sessions.Session.request", side_effect=AssertionError("network")):
             assert_frames_equal(
                 list(cache.read_chunks(gathering_scenario.source, chunksize=2)),
                 expected,
@@ -141,16 +133,10 @@ class TestGathering:
         with patch.object(cache, "RESERVE", 10**30), pytest.raises(OSError):
             cache.ensure(gathering_scenario.source)
         assert gathering_scenario.source.exists()
-        assert (
-            not cache.bundle(gathering_scenario.source)
-            .joinpath("current.json")
-            .exists()
-        )
+        assert not cache.bundle(gathering_scenario.source).joinpath("current.json").exists()
 
     @pytest.fixture
-    def airport_source(
-        self, gathering_scenario: GatheringScenario
-    ) -> tuple[Path, bytes]:
+    def airport_source(self, gathering_scenario: GatheringScenario) -> tuple[Path, bytes]:
         csv = b"Year,OriginAirportID,OriginAirportSeqID,Origin\n2021,123,456,AAA\n"
         write_source_zip(gathering_scenario.source, csv)
         return gathering_scenario.source, csv

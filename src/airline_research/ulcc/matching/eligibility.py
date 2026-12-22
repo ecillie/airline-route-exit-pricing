@@ -69,9 +69,7 @@ def _eligible_control_markets(
         if not events.empty:
             first_treatment = _first_market_events(events).set_index("market")["cohort"]
             prior_treatment = eligibility.index.map(first_treatment)
-            eligibility = eligibility.loc[
-                prior_treatment.isna() | (prior_treatment >= cohort)
-            ]
+            eligibility = eligibility.loc[prior_treatment.isna() | (prior_treatment >= cohort)]
         return eligibility.reset_index()
 
     post_end = cohort + absence_quarters - 1
@@ -81,16 +79,12 @@ def _eligible_control_markets(
         & carrier_market["quarter"].between(cohort, post_end)
         & carrier_market["market"].isin(eligibility.index)
     ]
-    post_counts = same_carrier_post.groupby("market", observed=True)[
-        "quarter"
-    ].nunique()
+    post_counts = same_carrier_post.groupby("market", observed=True)["quarter"].nunique()
     eligibility["control_post_active_quarters"] = post_counts
     eligibility["control_post_active_quarters"] = (
         eligibility["control_post_active_quarters"].fillna(0).astype(int)
     )
-    eligibility = eligibility.loc[
-        eligibility["control_post_active_quarters"].eq(absence_quarters)
-    ]
+    eligibility = eligibility.loc[eligibility["control_post_active_quarters"].eq(absence_quarters)]
 
     comparison_end = cohort + rules.require_other_service_quarters - 1
     other_post = carrier_market.loc[

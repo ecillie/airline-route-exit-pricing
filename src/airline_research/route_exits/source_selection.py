@@ -17,13 +17,9 @@ def select_files_for_month_range(
         return files
     selected: list[Path] = []
     for path in files:
-        month_match = re.search(
-            r"(?<!\d)(20\d{2})[_-](1[0-2]|0?[1-9])(?!\d)", path.name
-        )
+        month_match = re.search(r"(?<!\d)(20\d{2})[_-](1[0-2]|0?[1-9])(?!\d)", path.name)
         if month_match is not None:
-            period = pd.Period(
-                f"{month_match.group(1)}-{int(month_match.group(2)):02d}", freq="M"
-            )
+            period = pd.Period(f"{month_match.group(1)}-{int(month_match.group(2)):02d}", freq="M")
             assert isinstance(period, pd.Period)
             if start is not None and period.ordinal < start.ordinal:
                 continue

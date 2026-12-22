@@ -2,6 +2,7 @@
 
 import argparse
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -9,7 +10,7 @@ from . import report_excel, report_tables, report_text
 from .domain import MonthlyExitOptions
 
 
-def format_number(value) -> str:
+def format_number(value: Any) -> str:
     return report_text.format_number(value)
 
 
@@ -42,9 +43,7 @@ def write_text_report_with_options(
         min_performed_flights_before_exit=options.min_performed_flights_before_exit,
         require_competing_airline_at_exit=options.require_competing_airline_at_exit,
     )
-    text = report_text.build_text_report(
-        events, options=text_options, rows_read=rows_read
-    )
+    text = report_text.build_text_report(events, options=text_options, rows_read=rows_read)
     output.write_text(text, encoding="utf-8")
 
 

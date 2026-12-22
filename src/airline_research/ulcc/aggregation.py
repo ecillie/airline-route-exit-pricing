@@ -19,9 +19,7 @@ def aggregate_t100(t100: pd.DataFrame) -> pd.DataFrame:
         .sort_values(keys)
     )
     grouped["active"] = (
-        (grouped["departures"] > 0)
-        | (grouped["seats"] > 0)
-        | (grouped["passengers"] > 0)
+        (grouped["departures"] > 0) | (grouped["seats"] > 0) | (grouped["passengers"] > 0)
     )
     return grouped
 
@@ -41,9 +39,7 @@ def combine_t100_pieces(pieces: list[pd.DataFrame]) -> pd.DataFrame:
         )
         .sort_values(keys)
     )
-    final["active"] = (
-        (final["departures"] > 0) | (final["seats"] > 0) | (final["passengers"] > 0)
-    )
+    final["active"] = (final["departures"] > 0) | (final["seats"] > 0) | (final["passengers"] > 0)
     return final
 
 
@@ -96,12 +92,9 @@ def combine_db1b_pieces(pieces: list[pd.DataFrame]) -> pd.DataFrame:
     return final.drop(columns=["fare_weight", "distance_weight", "distance_passengers"])
 
 
-def aggregate_db1b(
-    db1b: pd.DataFrame, fare_min: float, fare_max: float
-) -> pd.DataFrame:
+def aggregate_db1b(db1b: pd.DataFrame, fare_min: float, fare_max: float) -> pd.DataFrame:
     clean = db1b[
-        db1b["fare"].between(fare_min, fare_max, inclusive="both")
-        & (db1b["fare_passengers"] > 0)
+        db1b["fare"].between(fare_min, fare_max, inclusive="both") & (db1b["fare_passengers"] > 0)
     ].copy()
     clean["fare_weight"] = clean["fare"] * clean["fare_passengers"]
     grouped = clean.groupby(

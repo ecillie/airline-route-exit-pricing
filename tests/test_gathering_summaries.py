@@ -8,6 +8,7 @@ from multiprocessing.context import SpawnProcess
 from multiprocessing.queues import Queue
 from multiprocessing.synchronize import Event
 from pathlib import Path
+from typing import Any
 from unittest.mock import Mock, patch
 
 import numpy as np
@@ -26,7 +27,7 @@ from tests.test_gathering import (
 )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class FrameBuilder:
     frame: pd.DataFrame
 
@@ -48,7 +49,14 @@ def prepare_summary(
     )
 
 
-def _worker(root, source, action, ready, release, result):
+def _worker(
+    root: str | Path,
+    source: Path,
+    action: str,
+    ready: Event,
+    release: Event,
+    result: Queue,
+) -> None:
     cache.ROOT = Path(root)
     cache.RAW_ROOT = cache.ROOT / "data/raw"
     cache.CACHE_ROOT = cache.ROOT / "data/parquet"
@@ -58,14 +66,12 @@ def _worker(root, source, action, ready, release, result):
         def build():
             with (cache.ROOT / "builds.txt").open("a") as stream:
                 stream.write("built\n")
-            return pd.concat(
-                list(cache.read_chunks(source, wanted_columns={"FARE"}, chunksize=2))
-            )
+            return pd.concat(list(cache.read_chunks(source, wanted_columns={"FARE"}, chunksize=2)))
 
         if action == "crash":
             write = summaries._write_value
 
-            def stop(*args):
+            def stop(*args: Any):
                 value = write(*args)
                 ready.set()
                 release.wait(20)
@@ -117,9 +123,7 @@ class TestSummaries:
                 frame,
             )
         assert storage.report()["cache"]["reader_view_bytes"] <= budget
-        assert (
-            cache.sha256(generation / manifest["members"][0]["file"]) == original_source
-        )
+        assert cache.sha256(generation / manifest["members"][0]["file"]) == original_source
         storage.maintain(clear_views=True, dry_run=False)
         assert not list(generation.glob("view_*"))
 
@@ -158,9 +162,7 @@ class TestSummaries:
         lock = generation / ("." + first.name + ".lock")
         with cache._lock(lock, shared=True):
             summaries.assert_exact(
-                prepare_summary(
-                    gathering_scenario, FrameBuilder(frame=frame), {"key": 2}
-                ),
+                prepare_summary(gathering_scenario, FrameBuilder(frame=frame), {"key": 2}),
                 frame,
             )
             assert list(generation.glob("view_*")) == [first]
@@ -217,9 +219,7 @@ class TestSummaries:
         prepare_summary(gathering_scenario, build)
         with patch.object(summaries, "_loaded_code_sha256", return_value="new code"):
             prepare_summary(gathering_scenario, build)
-        with patch.object(
-            cache, "_reader_identity", return_value={"pandas": "new version"}
-        ):
+        with patch.object(cache, "_reader_identity", return_value={"pandas": "new version"}):
             prepare_summary(gathering_scenario, build)
         assert build.call_count == 9
 
@@ -305,9 +305,7 @@ class TestSummaries:
         frame = pd.DataFrame({"x": [1]})
         build = Mock(return_value=frame)
         cache.ensure(gathering_scenario.source)
-        with patch.object(
-            summaries, "assert_exact", side_effect=AssertionError("inexact")
-        ):
+        with patch.object(summaries, "assert_exact", side_effect=AssertionError("inexact")):
             assert prepare_summary(gathering_scenario, build) is frame
         with patch.object(cache, "_headroom", side_effect=OSError("low space")):
             assert prepare_summary(gathering_scenario, build) is frame
@@ -329,17 +327,14 @@ class TestSummaries:
 
         def producer() -> pd.DataFrame:
             assert [
-                len(frame)
-                for frame in cache.read_chunks(gathering_scenario.source, chunksize=3)
+                len(frame) for frame in cache.read_chunks(gathering_scenario.source, chunksize=3)
             ] == [3, 1]
             assert original.exists()
             return frame
 
         summaries.assert_exact(prepare_summary(gathering_scenario, producer), frame)
         assert original.exists()
-        with patch.object(
-            pd, "read_csv", side_effect=AssertionError("typed input evicted")
-        ):
+        with patch.object(pd, "read_csv", side_effect=AssertionError("typed input evicted")):
             assert_frames_equal(
                 list(cache.read_chunks(gathering_scenario.source, chunksize=2)),
                 expected,
@@ -371,31 +366,22 @@ class TestSummaries:
             [str(gathering_scenario.source), str(other)], None, None, 20, 5000
         )
         assert double_rows == 2 * rows
-        assert (
-            combined["sampled_passengers"].iloc[0]
-            == 2 * first["sampled_passengers"].iloc[0]
-        )
-        with patch.object(
-            ulcc_data, "_db1b_source_pieces", side_effect=AssertionError("rebuild")
-        ):
+        assert combined["sampled_passengers"].iloc[0] == 2 * first["sampled_passengers"].iloc[0]
+        with patch.object(ulcc_data, "_db1b_source_pieces", side_effect=AssertionError("rebuild")):
             again, count = ulcc_data.load_db1b_aggregated(
                 [str(gathering_scenario.source)], None, None, 20, 5000
             )
             summaries.assert_exact(again, first)
             assert count == rows
         with pytest.raises(ValueError, match="No usable DB1B"):
-            ulcc_data.load_db1b_aggregated(
-                [str(gathering_scenario.source)], None, None, 500, 1000
-            )
+            ulcc_data.load_db1b_aggregated([str(gathering_scenario.source)], None, None, 500, 1000)
         with pytest.raises(FileNotFoundError, match="overlap"):
             ulcc_data.load_db1b_aggregated(
                 [str(gathering_scenario.source)], "2025Q1", "2025Q2", 20, 5000
             )
         write_source_zip(gathering_scenario.source, b"YEAR,QUARTER,FARE\n2021,1,123\n")
         with pytest.raises(ValueError, match="origin"):
-            ulcc_data.load_db1b_aggregated(
-                [str(gathering_scenario.source)], None, None, 20, 5000
-            )
+            ulcc_data.load_db1b_aggregated([str(gathering_scenario.source)], None, None, 20, 5000)
 
     def test_monthly_threshold_recomputes_after_reusing_service_summary(
         self, gathering_scenario: GatheringScenario
@@ -463,13 +449,11 @@ class TestSummaries:
                 assert result.get(timeout=25) == ("ok", 4)
                 process.join(10)
                 assert process.exitcode == 0
-            assert gathering_scenario.root.joinpath(
-                "builds.txt"
-            ).read_text().splitlines() == ["built"]
+            assert gathering_scenario.root.joinpath("builds.txt").read_text().splitlines() == [
+                "built"
+            ]
             generation, _ = cache.ensure(gathering_scenario.source)
-            protected = {
-                p: cache.sha256(p) for p in generation.glob("member_*.parquet")
-            }
+            protected = {p: cache.sha256(p) for p in generation.glob("member_*.parquet")}
             storage.maintain(clear_views=True, dry_run=False)
             process, ready, _, _ = start("crash")
             assert ready.wait(20)

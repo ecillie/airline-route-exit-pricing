@@ -46,7 +46,7 @@ def match_example_exits(flights: pd.DataFrame) -> pd.DataFrame:
     return flights.assign(affected=1)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class CommandPaths:
     raw: Path
     score: Path
@@ -145,16 +145,12 @@ class TestDatasetCommands:
         )
 
         assert code == 0
-        assert pd.read_excel(command_paths.output).loc[0, "raw_data_dir"] == str(
-            command_paths.raw
-        )
+        assert pd.read_excel(command_paths.output).loc[0, "raw_data_dir"] == str(command_paths.raw)
 
     def test_exit_main_uses_explicit_paths(
         self, command_paths: CommandPaths, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        def exits_from_raw(
-            raw_data_dir: Path, *, download: bool = False
-        ) -> pd.DataFrame:
+        def exits_from_raw(raw_data_dir: Path, *, download: bool = False) -> pd.DataFrame:
             assert raw_data_dir == command_paths.raw
             assert download is False
             return pd.DataFrame(

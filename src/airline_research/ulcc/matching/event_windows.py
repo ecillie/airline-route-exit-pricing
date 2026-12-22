@@ -15,9 +15,7 @@ def _active_quarters(values: pd.Series) -> frozenset[pd.Period]:
     return frozenset(values)
 
 
-def scan_event_window_lengths(
-    carrier_market: pd.DataFrame, events: pd.DataFrame
-) -> pd.DataFrame:
+def scan_event_window_lengths(carrier_market: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
     carrier_market = as_quarters(carrier_market)
     result = _first_market_events(events)
     if result.empty:
@@ -36,9 +34,7 @@ def scan_event_window_lengths(
     rows: list[dict] = []
     for event in result.to_dict("records"):
         cohort = event["cohort"]
-        active_quarters = active.get(
-            (event["market"], event["exiting_carrier"]), frozenset()
-        )
+        active_quarters = active.get((event["market"], event["exiting_carrier"]), frozenset())
         pre_length = 0
         quarter = cohort - 1
         while quarter >= sample_start and quarter in active_quarters:

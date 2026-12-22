@@ -10,7 +10,7 @@ from airline_research.ulcc.thesis_adaptation.services import (
 )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ThesisScenario:
     fare: pd.DataFrame
     passengers: pd.DataFrame
@@ -98,9 +98,7 @@ class TestThesisAdaptation:
 
         assert cells.loc[-1, "control_markets"] == "A-C|D-E"
         assert cells.loc[0, "control_markets"] == "D-E"
-        assert cells.loc[0, "passenger_difference"] == pytest.approx(
-            np.log1p(100) - np.log1p(80)
-        )
+        assert cells.loc[0, "passenger_difference"] == pytest.approx(np.log1p(100) - np.log1p(80))
 
     def test_airport_demand_excludes_anchor_route_from_adjacent_total(
         self, scenario: ThesisScenario

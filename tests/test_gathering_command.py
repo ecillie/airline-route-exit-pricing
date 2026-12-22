@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -9,40 +10,44 @@ from airline_research.gathering.use_cases import (
     run_gathering_command,
 )
 
+type GatheringCase = tuple[GatheringDependencies, list[tuple[Any, ...]], Path, Path]
+
 
 @pytest.fixture
-def gathering_case(tmp_path: Path):
+def gathering_case(tmp_path: Path) -> GatheringCase:
     first = tmp_path / "data/raw/first.zip"
     second = tmp_path / "data/reference/second.zip"
-    calls: list[tuple] = []
+    calls: list[tuple[Any, ...]] = []
 
-    def registered(directory):
+    def registered(directory: Path) -> list[Path]:
         calls.append(("registered", directory))
         return [second, first] if directory.name == "raw" else [first]
 
-    def ensure(path, *, force=False):
+    def ensure(path: Path, *, force: bool = False) -> tuple[Path, dict]:
         calls.append(("ensure", path, force))
         return tmp_path / "generation", {"source_path": str(path)}
 
-    def report(*, verify=False):
+    def report(*, verify: bool = False) -> dict:
         calls.append(("report", verify))
         return {"checksums_verified": verify}
 
-    def maintain(*, budget=None, clear_views=False, dry_run=True):
+    def maintain(
+        *, budget: int | None = None, clear_views: bool = False, dry_run: bool = True
+    ) -> dict:
         calls.append(("maintain", budget, clear_views, dry_run))
         return {"dry_run": dry_run}
 
-    def recover(path, generation):
+    def recover(path: Path, generation: str) -> dict:
         calls.append(("recover", path, generation))
         return {"generation": generation}
 
-    def display_storage(value):
+    def display_storage(value: dict) -> None:
         calls.append(("display_storage", value))
 
-    def display_progress(index, total, source):
+    def display_progress(index: int, total: int, source: Path) -> None:
         calls.append(("display_progress", index, total, source))
 
-    def display_source(generation, manifest):
+    def display_source(generation: Path, manifest: dict) -> None:
         calls.append(("display_source", generation, manifest))
 
     dependencies = GatheringDependencies(
@@ -64,7 +69,7 @@ def gathering_case(tmp_path: Path):
     [pytest.param(False, id="cached"), pytest.param(True, id="refresh")],
 )
 def test_default_gathering_deduplicates_and_orders_sources(
-    gathering_case, force: bool
+    gathering_case: GatheringCase, force: bool
 ) -> None:
     dependencies, calls, first, second = gathering_case
     assert run_gathering_command(GatheringOptions(force=force), dependencies) is None
@@ -76,7 +81,7 @@ def test_default_gathering_deduplicates_and_orders_sources(
     ]
 
 
-def test_maintenance_is_dry_run_unless_apply_is_selected(gathering_case) -> None:
+def test_maintenance_is_dry_run_unless_apply_is_selected(gathering_case: GatheringCase) -> None:
     dependencies, calls, _, _ = gathering_case
     options = GatheringOptions(maintain=True, clear_views=True, view_budget_mib=16)
     assert options.action == GatheringAction.MAINTAIN

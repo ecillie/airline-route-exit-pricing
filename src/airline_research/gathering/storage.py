@@ -19,7 +19,7 @@ VIEW_NAME = store.VIEW_NAME
 GENERATION_NAME = store.GENERATION_NAME
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class StorageServices:
     paths: GatheringPaths
     lifecycle: LeaseLifecycle
@@ -39,11 +39,11 @@ def legacy_storage_services() -> StorageServices:
     )
 
 
-def files_under(path):
+def files_under(path: str | Path):
     yield from store.files_under(Path(path))
 
 
-def tree_bytes(path):
+def tree_bytes(path: str | Path):
     return store.tree_bytes(Path(path))
 
 
@@ -59,11 +59,17 @@ def _views():
     yield from cache.retention_store().views()
 
 
-def _removable_view(path):
+def _removable_view(path: Path):
     return store.removable_view(path)
 
 
-def trim_views(target, *, dry_run=False, removed=None, preserve_summaries=False):
+def trim_views(
+    target: int,
+    *,
+    dry_run: bool = False,
+    removed: list[dict[str, str | int]] | None = None,
+    preserve_summaries: bool = False,
+):
     return cache.retention_store().trim_views(
         target,
         dry_run=dry_run,
@@ -76,11 +82,11 @@ def read_operation_records(path: Path) -> dict[str, OperationRecord]:
     return store.read_operation_records(path)
 
 
-def record_operation(kind, peak_bytes, reservation_bytes):
+def record_operation(kind: str, peak_bytes: int, reservation_bytes: int):
     cache.retention_store().record_operation(kind, peak_bytes, reservation_bytes)
 
 
-def maintain(*, budget=None, clear_views=False, dry_run=True):
+def maintain(*, budget: int | None = None, clear_views: bool = False, dry_run: bool = True):
     return maintain_with_services(
         legacy_storage_services(),
         budget=budget,
@@ -119,12 +125,8 @@ def maintain_with_services(
                     if staging and not path.is_symlink():
                         abandoned.append(
                             {
-                                "path": str(
-                                    path.relative_to(services.paths.cache_root)
-                                ),
-                                "bytes": tree_bytes(path)
-                                if path.is_dir()
-                                else path.stat().st_size,
+                                "path": str(path.relative_to(services.paths.cache_root)),
+                                "bytes": tree_bytes(path) if path.is_dir() else path.stat().st_size,
                             }
                         )
                         if not dry_run:
@@ -144,13 +146,11 @@ def maintain_with_services(
         }
 
 
-def recover(path, generation):
+def recover(path: str | Path, generation: str):
     return recover_with_services(legacy_storage_services(), path, generation)
 
 
-def recover_with_services(
-    services: StorageServices, path: Path, generation: str
-) -> dict:
+def recover_with_services(services: StorageServices, path: str | Path, generation: str) -> dict:
     path = Path(path).resolve()
     folder = services.generations.resolve_bundle(path)
     if not GENERATION_NAME.fullmatch(generation):
@@ -158,17 +158,10 @@ def recover_with_services(
     with services.lifecycle.lease(exclusive=True):
         existing = services.generations.validate(path, generation, verify=True)
         if existing is None:
-            raise ValueError(
-                "Generation is corrupt, incompatible, or belongs to another source"
-            )
+            raise ValueError("Generation is corrupt, incompatible, or belongs to another source")
         destination, manifest = existing
-        if (
-            path.is_file()
-            and services.generations.sha256(path) != manifest["source_sha256"]
-        ):
-            raise ValueError(
-                "Retained generation differs from the supplied local source archive"
-            )
+        if path.is_file() and services.generations.sha256(path) != manifest["source_sha256"]:
+            raise ValueError("Retained generation differs from the supplied local source archive")
         store.publish_generation(folder, destination, manifest["source_path"])
         return {
             "source": manifest["source_path"],
@@ -178,7 +171,7 @@ def recover_with_services(
         }
 
 
-def report(*, verify=False):
+def report(*, verify: bool = False):
     return report_with_services(legacy_storage_services(), verify=verify)
 
 
@@ -225,9 +218,7 @@ def report_with_services(services: StorageServices, *, verify: bool = False) -> 
                 current = None
             revisions = []
             for generation in sorted(generations):
-                valid = services.generations.validate(
-                    logical, generation.name, verify=verify
-                )
+                valid = services.generations.validate(logical, generation.name, verify=verify)
                 if valid and generation.name == current:
                     current_source_bytes += sum(m["bytes"] for m in valid[1]["members"])
                 revisions.append(
@@ -268,8 +259,7 @@ def report_with_services(services: StorageServices, *, verify: bool = False) -> 
             "total_cache_bytes": sum(totals.values()),
             "source_generations": {
                 "current_valid_bytes": current_source_bytes,
-                "retained_or_invalid_bytes": totals["source_bytes"]
-                - current_source_bytes,
+                "retained_or_invalid_bytes": totals["source_bytes"] - current_source_bytes,
             },
             "view_budget_bytes": services.retention.view_budget(),
             "source_generation_policy": "retain all; no expiry or pruning",
@@ -290,10 +280,12 @@ def report_with_services(services: StorageServices, *, verify: bool = False) -> 
             "capacity": {
                 "free_bytes": disk.free,
                 "reserve_bytes": services.reserve_bytes,
-                "available_above_reserve_bytes": max(
-                    0, disk.free - services.reserve_bytes
-                ),
+                "available_above_reserve_bytes": max(0, disk.free - services.reserve_bytes),
             },
             "observed_builds": read_operation_records(operations),
-            "measurement_note": "Logical file sizes, not allocated disk blocks. Peaks cover new instrumented builds only; preflight reservations include staging alongside retained data.",
+            "measurement_note": (
+                "Logical file sizes, not allocated disk blocks. "
+                "Peaks cover new instrumented builds only; "
+                "preflight reservations include staging alongside retained data."
+            ),
         }

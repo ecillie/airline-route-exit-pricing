@@ -31,9 +31,7 @@ def combine_t100_pieces(
         seats=("seats", "sum"),
         passengers=("passengers", "sum"),
     )
-    monthly["active"] = (monthly["departures"] >= min_active_departures) & (
-        monthly["seats"] > 0
-    )
+    monthly["active"] = (monthly["departures"] >= min_active_departures) & (monthly["seats"] > 0)
     return monthly.sort_values(keys)
 
 

@@ -8,7 +8,7 @@ import pytest
 from airline_research.gathering import store
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class RetentionCase:
     repository: store.RetentionStore
     generation: Path
@@ -64,9 +64,7 @@ class TestRetentionStore:
 
     def test_operation_record_uses_injected_clock(self, case: RetentionCase) -> None:
         case.repository.record_operation("view", 19, 23)
-        records = store.read_operation_records(
-            case.repository.cache_root / "operations.json"
-        )
+        records = store.read_operation_records(case.repository.cache_root / "operations.json")
         assert records["view"]["last_finished_ns"] == 42
         assert records["view"]["max_temporary_peak_bytes"] == 19
         assert records["view"]["last_preflight_additional_bytes"] == 23

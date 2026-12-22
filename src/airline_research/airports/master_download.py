@@ -35,7 +35,7 @@ MASTER_FIELDS = (
 )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class MasterDownloadDependencies:
     open_session: Callable[[], requests.Session]
     guard_capacity: Callable[[Path, int], None]
@@ -79,22 +79,17 @@ def hidden_fields(page: str) -> dict[str, str]:
     return fields
 
 
-def valid_master_archive(
-    path: Path, *, fields: tuple[str, ...] = MASTER_FIELDS
-) -> bool:
+def valid_master_archive(path: Path, *, fields: tuple[str, ...] = MASTER_FIELDS) -> bool:
     if not path.is_file() or path.stat().st_size == 0:
         return False
     try:
         with zipfile.ZipFile(path) as archive:
             member = next(
-                name
-                for name in archive.namelist()
-                if name.lower().endswith((".csv", ".txt"))
+                name for name in archive.namelist() if name.lower().endswith((".csv", ".txt"))
             )
             with archive.open(member) as stream:
                 columns = {
-                    normalize_column_name(column)
-                    for column in pd.read_csv(stream, nrows=0).columns
+                    normalize_column_name(column) for column in pd.read_csv(stream, nrows=0).columns
                 }
         return set(fields).issubset(columns)
     except (OSError, StopIteration, zipfile.BadZipFile, pd.errors.ParserError):
@@ -112,9 +107,7 @@ def download_raw_master_coordinate(
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     session = dependencies.open_session()
-    session.headers.update(
-        {"User-Agent": "EconResearch-AirportLocations/1.0 (BTS public data)"}
-    )
+    session.headers.update({"User-Agent": "EconResearch-AirportLocations/1.0 (BTS public data)"})
     params = dict(dependencies.form_params)
     landing = session.get(dependencies.form_url, params=params, timeout=(30, 180))
     landing.raise_for_status()

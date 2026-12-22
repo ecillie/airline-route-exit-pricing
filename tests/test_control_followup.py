@@ -15,7 +15,7 @@ from airline_research.ulcc.control_followup.domain import CensorMode, FollowupOp
 from airline_research.ulcc.control_followup.weighting import fit_simplex_weights
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class FollowupScenario:
     chosen: pd.DataFrame
     pairs: pd.DataFrame
@@ -93,9 +93,7 @@ class TestControlFollowup:
             options=options,
         )
 
-    def test_weights_recover_convex_pretreatment_target(
-        self, options: FollowupOptions
-    ) -> None:
+    def test_weights_recover_convex_pretreatment_target(self, options: FollowupOptions) -> None:
         weights = fit_simplex_weights(
             candidates=np.array([[0.0], [2.0]]),
             treated=np.array([1.0]),
@@ -126,10 +124,7 @@ class TestControlFollowup:
         counts = summarize_event_time_cells(audit)
 
         assert (
-            censoring.set_index("control_market").loc[
-                "CONTROL-A", "first_censored_event_time"
-            ]
-            == 0
+            censoring.set_index("control_market").loc["CONTROL-A", "first_censored_event_time"] == 0
         )
         assert event_control.iloc[0] == pytest.approx(np.log(150))
         assert (
@@ -150,9 +145,7 @@ class TestControlFollowup:
     def test_complete_set_rule_drops_cell_after_any_control_exit(
         self, followup_scenario: FollowupScenario
     ) -> None:
-        options = replace(
-            followup_scenario.options, censor_mode=CensorMode.COMPLETE_SET
-        )
+        options = replace(followup_scenario.options, censor_mode=CensorMode.COMPLETE_SET)
         _, audit, _ = build_followup_cells(
             followup_scenario.chosen,
             followup_scenario.pairs,

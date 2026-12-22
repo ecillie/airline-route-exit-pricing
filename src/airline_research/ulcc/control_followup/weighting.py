@@ -28,8 +28,7 @@ def fit_simplex_weights(
         difference = candidates.T @ weights - treated
         return float(
             np.dot(priorities, difference**2)
-            + running_penalty
-            * np.dot(running_priorities, (running_gap + difference) ** 2)
+            + running_penalty * np.dot(running_priorities, (running_gap + difference) ** 2)
             + options.distance_penalty * np.dot(weights, squared_distances)
             + options.concentration_penalty * np.dot(weights, weights)
         )
@@ -38,10 +37,7 @@ def fit_simplex_weights(
         difference = candidates.T @ weights - treated
         return (
             2 * candidates @ (priorities * difference)
-            + 2
-            * running_penalty
-            * candidates
-            @ (running_priorities * (running_gap + difference))
+            + 2 * running_penalty * candidates @ (running_priorities * (running_gap + difference))
             + options.distance_penalty * squared_distances
             + 2 * options.concentration_penalty * weights
         )
@@ -89,9 +85,7 @@ def select_event_controls(
     eligible["match_distance"] = standardized_distance(
         treated, eligible, scaling, MATCH_FEATURES, MATCH_FEATURE_WEIGHTS
     )
-    candidate = eligible.sort_values(["match_distance", "market"]).head(
-        options.candidate_count
-    )
+    candidate = eligible.sort_values(["match_distance", "market"]).head(options.candidate_count)
     features = list(MATCH_FEATURES)
     medians = scaling[features].median(numeric_only=True).fillna(0)
     scale = scaling[features].astype(float).std(ddof=0)
@@ -109,9 +103,7 @@ def select_event_controls(
         "fare_change_m2_m1",
     }
     priorities = np.array([5.0 if feature in screened else 1.0 for feature in features])
-    running_priorities = np.array(
-        [5.0 if feature in screened else 0.0 for feature in features]
-    )
+    running_priorities = np.array([5.0 if feature in screened else 0.0 for feature in features])
     distances = candidate["match_distance"].to_numpy(dtype=float) ** 2
     weights = fit_simplex_weights(
         standardized,
@@ -157,9 +149,7 @@ def select_followup_controls(
     balance_rows: list[pd.DataFrame] = []
     for stack in order["stack_id"]:
         group = cast(pd.DataFrame, grouped.get_group(stack))
-        selected, eligible, cumulative_gap = select_event_controls(
-            group, cumulative_gap, options
-        )
+        selected, eligible, cumulative_gap = select_event_controls(group, cumulative_gap, options)
         selected["stack_id"] = stack
         controls.append(selected)
         balance_rows.extend(

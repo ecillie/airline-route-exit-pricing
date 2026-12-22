@@ -1,8 +1,8 @@
 """Execute the dataset-builder module commands with injected computation."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 
 import pandas as pd
 
@@ -12,42 +12,29 @@ from .domain import (
     FlightBuildOptions,
 )
 
-
-@runtime_checkable
-class BuildFlights(Protocol):
-    def __call__(self, raw_data_dir: str | Path) -> pd.DataFrame: ...
+type BuildFlights = Callable[[str | Path], pd.DataFrame]
 
 
-@runtime_checkable
-class BuildFinalPanel(Protocol):
-    def __call__(
-        self,
-        output_path: str | Path,
-        diagnostics_dir: str | Path,
-    ) -> pd.DataFrame: ...
+type BuildFinalPanel = Callable[[str | Path, str | Path], pd.DataFrame]
 
 
-@runtime_checkable
-class ReadWorkbook(Protocol):
-    def __call__(self, path: Path) -> pd.DataFrame: ...
+type ReadWorkbook = Callable[[Path], pd.DataFrame]
 
 
-@runtime_checkable
-class MatchExits(Protocol):
-    def __call__(self, flights: pd.DataFrame) -> pd.DataFrame: ...
+type MatchExits = Callable[[pd.DataFrame], pd.DataFrame]
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class FlightBuildDependencies:
     build: BuildFlights
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class FinalBuildDependencies:
     build: BuildFinalPanel
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ExitMatchDependencies:
     read_workbook: ReadWorkbook
     match: MatchExits

@@ -63,9 +63,7 @@ def label_affected_routes(
     exits = exits.copy()
 
     flights["year_quarter"] = pd.PeriodIndex(
-        flights["year"].astype(int).astype(str)
-        + "Q"
-        + flights["quarter"].astype(int).astype(str),
+        flights["year"].astype(int).astype(str) + "Q" + flights["quarter"].astype(int).astype(str),
         freq="Q",
     )
 
@@ -124,9 +122,7 @@ def exits_pipeline(*, download: bool = False) -> pd.DataFrame:
     )
 
 
-def exits_pipeline_with_raw(
-    raw_data_dir: Path, *, download: bool = False
-) -> pd.DataFrame:
+def exits_pipeline_with_raw(raw_data_dir: Path, *, download: bool = False) -> pd.DataFrame:
     options = MonthlyExitOptions(
         t100=(str(raw_data_dir / "t100"),),
         marketing_data=raw_data_dir / "marketing_on_time",
@@ -156,14 +152,12 @@ def read_flights_workbook(path: Path) -> pd.DataFrame:
     return pd.read_excel(path)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ExitMatcher:
     raw_data_dir: Path
 
     def __call__(self, flights: pd.DataFrame) -> pd.DataFrame:
-        return label_affected_routes(
-            flights, exits_pipeline_with_raw(self.raw_data_dir)
-        )
+        return label_affected_routes(flights, exits_pipeline_with_raw(self.raw_data_dir))
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -18,9 +18,7 @@ def load_monthly_exit_data(
     if options.carrier_level is CarrierLevel.MARKETING:
         if options.download_marketing_data:
             ensure_marketing_data_with_options(options)
-        monthly, operator_detail, rows_read = (
-            load_marketing_monthly_routes_with_options(options)
-        )
+        monthly, operator_detail, rows_read = load_marketing_monthly_routes_with_options(options)
         return monthly, operator_detail, rows_read
     monthly, rows_read = load_monthly_routes_with_options(options)
     return monthly, None, rows_read

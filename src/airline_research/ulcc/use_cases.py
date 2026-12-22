@@ -10,12 +10,10 @@ from .domain import QuarterlyExitOptions
 from .policy import QuarterlyExitPolicy
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class QuarterlyExitDependencies:
     download: Callable[[QuarterlyExitOptions], None]
-    load_t100: Callable[
-        [Sequence[str], str | None, str | None], tuple[pd.DataFrame, int]
-    ]
+    load_t100: Callable[[Sequence[str], str | None, str | None], tuple[pd.DataFrame, int]]
     load_db1b: Callable[
         [Sequence[str], str | None, str | None, float, float], tuple[pd.DataFrame, int]
     ]

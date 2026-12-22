@@ -36,9 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Download missing official BTS files before building the panel.",
     )
-    parser.add_argument(
-        "--output-dir", type=Path, default=Path("output/expanded_dataset")
-    )
+    parser.add_argument("--output-dir", type=Path, default=Path("output/expanded_dataset"))
     parser.add_argument(
         "--ulcc",
         nargs="+",
@@ -94,9 +92,7 @@ def main(argv: list[str] | None = None) -> int:
         build_panel=build_analysis_panel,
         diagnostics=diagnostics,
     )
-    carrier_market, events, panel, summary = run_quarterly_exit_analysis(
-        options, dependencies
-    )
+    carrier_market, events, panel, summary = run_quarterly_exit_analysis(options, dependencies)
     write_outputs(options.output_dir, carrier_market, events, panel, summary)
     print(json.dumps(summary, indent=2, sort_keys=True))
     print(f"\nWrote outputs to {options.output_dir.resolve()}")

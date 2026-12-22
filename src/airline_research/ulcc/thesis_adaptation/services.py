@@ -16,9 +16,7 @@ class EventCellRow(Protocol):
     is_treated_market: int
 
 
-def selected_control_rows(
-    chosen: pd.DataFrame, censoring: pd.DataFrame
-) -> dict[str, pd.DataFrame]:
+def selected_control_rows(chosen: pd.DataFrame, censoring: pd.DataFrame) -> dict[str, pd.DataFrame]:
     joined = chosen.merge(
         censoring[["stack_id", "control_market", "first_censored_event_time"]],
         left_on=["stack_id", "market"],
@@ -28,9 +26,7 @@ def selected_control_rows(
     return {str(stack): group for stack, group in joined.groupby("stack_id")}
 
 
-def surviving_controls(
-    controls: pd.DataFrame, event_time: int
-) -> tuple[list[str], np.ndarray]:
+def surviving_controls(controls: pd.DataFrame, event_time: int) -> tuple[list[str], np.ndarray]:
     selected = controls.loc[controls["first_censored_event_time"].gt(event_time)]
     markets = selected["market"].astype(str).tolist()
     weights = selected["match_weight"].to_numpy(dtype=float)
@@ -47,19 +43,15 @@ def build_fare_analysis_cells(
     controls = selected_control_rows(chosen, censoring)
     events = pairs.drop_duplicates("stack_id").set_index("stack_id")
     markets = market_panel.set_index(["market", "quarter"])
-    fare = complete_fare.set_index(
-        ["stack_id", "quarter", "event_time", "is_treated_market"]
-    )["log_average_fare"]
+    fare = complete_fare.set_index(["stack_id", "quarter", "event_time", "is_treated_market"])[
+        "log_average_fare"
+    ]
     rows: list[dict[str, object]] = []
     for stack, quarter, event_time in fare.index.droplevel(3).unique():
         treated_market = str(events.loc[stack, "treated_market"])
-        selected_markets, weights = surviving_controls(
-            controls[str(stack)], int(event_time)
-        )
+        selected_markets, weights = surviving_controls(controls[str(stack)], int(event_time))
         treated = markets.loc[(treated_market, quarter)]
-        comparison = markets.loc[
-            pd.MultiIndex.from_product([selected_markets, [quarter]])
-        ]
+        comparison = markets.loc[pd.MultiIndex.from_product([selected_markets, [quarter]])]
         treated_fare = float(fare.loc[(stack, quarter, event_time, 1)])
         control_fare = float(fare.loc[(stack, quarter, event_time, 0)])
         rows.append(
@@ -94,9 +86,7 @@ def build_fare_analysis_cells(
 
 def estimate_buildup(cells: pd.DataFrame, *, drop_event: bool) -> pd.DataFrame:
     sample = cells.loc[cells["event_time"].ne(0)].copy() if drop_event else cells.copy()
-    sample = sample.dropna(
-        subset=["fare_difference", "passenger_difference", "seat_difference"]
-    )
+    sample = sample.dropna(subset=["fare_difference", "passenger_difference", "seat_difference"])
     sample["post"] = sample["event_time"].ge(1 if drop_event else 0).astype(int)
     formulas = (
         ("pooled", "fare_difference ~ post"),
@@ -137,9 +127,9 @@ def build_fare_trends(cells: pd.DataFrame) -> pd.DataFrame:
     reference = cells.loc[cells["event_time"].eq(-1)].set_index("stack_id")
     normalized = cells.copy()
     for source in ("treated_log_fare", "control_log_fare"):
-        normalized[f"{source}_relative_to_m1"] = normalized[source] - normalized[
-            "stack_id"
-        ].map(reference[source])
+        normalized[f"{source}_relative_to_m1"] = normalized[source] - normalized["stack_id"].map(
+            reference[source]
+        )
     return normalized.groupby("event_time", as_index=False).agg(
         treated_events=("stack_id", "nunique"),
         treated_mean_log_fare=("treated_log_fare", "mean"),
@@ -174,15 +164,11 @@ def build_airport_demand_cells(
     airport_totals = endpoints.groupby(["airport", "quarter"])["t100_passengers"].sum()
     national = panel.groupby("quarter")["t100_passengers"].sum()
     markets = panel.set_index(["market", "quarter"])
-    treated_cells = complete_passengers.loc[
-        complete_passengers["is_treated_market"].eq(1)
-    ]
+    treated_cells = complete_passengers.loc[complete_passengers["is_treated_market"].eq(1)]
     rows: list[dict[str, object]] = []
     for cell in cast(Iterable[EventCellRow], treated_cells.itertuples(index=False)):
         treated_market = str(events.loc[cell.stack_id, "treated_market"])
-        selected_markets, weights = surviving_controls(
-            controls[cell.stack_id], cell.event_time
-        )
+        selected_markets, weights = surviving_controls(controls[cell.stack_id], cell.event_time)
         all_markets = [treated_market, *selected_markets]
         demand: list[float] = []
         adjacent: list[float] = []
@@ -193,23 +179,17 @@ def build_airport_demand_cells(
                 for airport in ("airport_1", "airport_2")
             )
             demand.append(endpoint_total)
-            adjacent.append(
-                max(endpoint_total - 2 * float(market_row["t100_passengers"]), 0)
-            )
+            adjacent.append(max(endpoint_total - 2 * float(market_row["t100_passengers"]), 0))
         rows.append(
             {
                 "stack_id": cell.stack_id,
                 "quarter": cell.quarter,
                 "event_time": cell.event_time,
                 "treated_airport_passengers": demand[0],
-                "control_airport_passengers": float(
-                    np.average(demand[1:], weights=weights)
-                ),
+                "control_airport_passengers": float(np.average(demand[1:], weights=weights)),
                 "national_passengers": float(national.loc[cell.quarter]),
                 "treated_adjacent_passengers": adjacent[0],
-                "control_adjacent_passengers": float(
-                    np.average(adjacent[1:], weights=weights)
-                ),
+                "control_adjacent_passengers": float(np.average(adjacent[1:], weights=weights)),
             }
         )
     return pd.DataFrame(rows)
@@ -238,13 +218,11 @@ def summarize_airport_trends(cells: pd.DataFrame) -> pd.DataFrame:
 
 def estimate_adjacent_post_effect(cells: pd.DataFrame) -> pd.DataFrame:
     data = cells.copy()
-    data["adjacent_difference"] = np.log1p(
-        data["treated_adjacent_passengers"]
-    ) - np.log1p(data["control_adjacent_passengers"])
+    data["adjacent_difference"] = np.log1p(data["treated_adjacent_passengers"]) - np.log1p(
+        data["control_adjacent_passengers"]
+    )
     data["post"] = data["event_time"].ge(0).astype(int)
-    result = smf.ols(
-        "adjacent_difference ~ post + C(stack_id) + C(quarter)", data=data
-    ).fit(
+    result = smf.ols("adjacent_difference ~ post + C(stack_id) + C(quarter)", data=data).fit(
         cov_type="cluster",
         cov_kwds={
             "groups": pd.factorize(data["stack_id"])[0],

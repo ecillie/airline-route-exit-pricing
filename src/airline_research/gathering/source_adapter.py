@@ -1,28 +1,18 @@
 """Adapt the gathering cache to shared source readers."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 
 import pandas as pd
 
 from . import cache
 from .services import SourcePathService
 
-
-@runtime_checkable
-class SourceChunkReader(Protocol):
-    def __call__(
-        self,
-        path: Path,
-        *,
-        wanted_columns: set[str] | None,
-        chunksize: int,
-    ) -> Iterable[pd.DataFrame]: ...
+type SourceChunkReader = Callable[..., Iterable[pd.DataFrame]]
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class BoundSourceChunkReader:
     services: cache.SourceBuildServices
 
@@ -41,7 +31,7 @@ class BoundSourceChunkReader:
         )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class GatheringSourceStore:
     paths: SourcePathService
     read_source_chunks: SourceChunkReader
@@ -63,9 +53,7 @@ class GatheringSourceStore:
         wanted_columns: set[str] | None,
         chunksize: int,
     ) -> Iterable[pd.DataFrame]:
-        return self.read_source_chunks(
-            path, wanted_columns=wanted_columns, chunksize=chunksize
-        )
+        return self.read_source_chunks(path, wanted_columns=wanted_columns, chunksize=chunksize)
 
 
 def gathering_source_store() -> GatheringSourceStore:

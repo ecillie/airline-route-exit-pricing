@@ -11,7 +11,7 @@ class OnTimeCarrierBasis(StrEnum):
     MARKETING = auto()
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class BusinessModelOptions:
     t100: tuple[str, ...] = ("data/raw/t100",)
     db1b: tuple[str, ...] = ("data/raw/db1b",)
@@ -47,9 +47,7 @@ def business_model_options_from_namespace(
     p10 = getattr(args, "p10", defaults.p10) if prepared else args.p10
     b43 = getattr(args, "b43", defaults.b43) if prepared else args.b43
     cbd_distances = (
-        getattr(args, "cbd_distances", defaults.cbd_distances)
-        if prepared
-        else args.cbd_distances
+        getattr(args, "cbd_distances", defaults.cbd_distances) if prepared else args.cbd_distances
     )
     return BusinessModelOptions(
         t100=tuple(t100),

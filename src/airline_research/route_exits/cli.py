@@ -25,10 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--carrier-level",
         choices=("marketing", "operator"),
         default="marketing",
-        help=(
-            "Define exits for the branded marketing carrier (default) or the "
-            "physical operator."
-        ),
+        help=("Define exits for the branded marketing carrier (default) or the physical operator."),
     )
     parser.add_argument(
         "--marketing-data",
@@ -118,12 +115,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     options = options_from_namespace(args)
     events, rows_read = run_monthly_exit_analysis(options)
-    write_text_report_with_options(
-        events, options.output, options=options, rows_read=rows_read
-    )
+    write_text_report_with_options(events, options.output, options=options, rows_read=rows_read)
     write_excel_tables(events, options.excel_output)
-    print(
-        f"Wrote {len(events):,} qualifying exit episodes to {options.output.resolve()}"
-    )
+    print(f"Wrote {len(events):,} qualifying exit episodes to {options.output.resolve()}")
     print(f"Wrote Excel summary tables to {options.excel_output.resolve()}")
     return 0

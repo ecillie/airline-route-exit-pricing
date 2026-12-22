@@ -22,9 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
             "control markets and build a stacked event-study panel."
         )
     )
-    parser.add_argument(
-        "--input-dir", type=Path, default=Path("output/expanded_dataset")
-    )
+    parser.add_argument("--input-dir", type=Path, default=Path("output/expanded_dataset"))
     parser.add_argument(
         "--output-dir",
         type=Path,
@@ -105,9 +103,7 @@ def main(argv: list[str] | None = None) -> int:
         balance=balance_diagnostics,
         summarize=matching_summary,
     )
-    pairs, features, audit, stacked, balance, summary = run_matching_analysis(
-        options, dependencies
-    )
+    pairs, features, audit, stacked, balance, summary = run_matching_analysis(options, dependencies)
 
     options.output_dir.mkdir(parents=True, exist_ok=True)
     pairs.to_csv(options.output_dir / "matched_control_pairs.csv", index=False)
@@ -119,9 +115,7 @@ def main(argv: list[str] | None = None) -> int:
             options.output_dir / "stacked_event_study_panel.csv", index=False
         )
     else:
-        stacked.to_csv(
-            options.output_dir / "stacked_event_study_panel.csv", index=False
-        )
+        stacked.to_csv(options.output_dir / "stacked_event_study_panel.csv", index=False)
     (options.output_dir / "diagnostics.json").write_text(
         json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )

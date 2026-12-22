@@ -89,8 +89,7 @@ def _prepare_model_data(
 ) -> pd.DataFrame:
     if outcome not in panel:
         raise ValueError(
-            f"Outcome {outcome!r} is unavailable. Available columns include "
-            f"{sorted(panel.columns)}"
+            f"Outcome {outcome!r} is unavailable. Available columns include {sorted(panel.columns)}"
         )
     data = panel.loc[
         panel["event_time"].between(settings.min_event_time, settings.max_event_time)
@@ -99,12 +98,8 @@ def _prepare_model_data(
     data = data.dropna(subset=[outcome, "comparison_weight"])
     data = data.loc[data["comparison_weight"].gt(0)]
     data["quarter_string"] = data["quarter"].astype(str)
-    data["stack_market_fe"] = (
-        data["stack_id"].astype(str) + "::" + data["market"].astype(str)
-    )
-    data["stack_quarter_fe"] = (
-        data["stack_id"].astype(str) + "::" + data["quarter_string"]
-    )
+    data["stack_market_fe"] = data["stack_id"].astype(str) + "::" + data["market"].astype(str)
+    data["stack_quarter_fe"] = data["stack_id"].astype(str) + "::" + data["quarter_string"]
     return data
 
 
@@ -184,9 +179,7 @@ def estimate_event_study(
     outcome: str,
     settings: EventStudySettings,
 ) -> tuple[pd.DataFrame, pd.DataFrame, object]:
-    if not (
-        settings.min_event_time <= settings.reference_period <= settings.max_event_time
-    ):
+    if not (settings.min_event_time <= settings.reference_period <= settings.max_event_time):
         raise ValueError("The reference period must lie inside the event window.")
     if settings.reference_period >= 0:
         raise ValueError("The event-study reference period must be pretreatment.")
@@ -247,9 +240,7 @@ def estimate_event_study(
                     "p_value": float(np.asarray(test.pvalue).squeeze()),
                     "df_numerator": float(test.df_num),
                     "df_denominator": float(test.df_denom),
-                    "reject_at_5_percent": bool(
-                        float(np.asarray(test.pvalue).squeeze()) < 0.05
-                    ),
+                    "reject_at_5_percent": bool(float(np.asarray(test.pvalue).squeeze()) < 0.05),
                 }
             ]
         )
@@ -271,9 +262,7 @@ def estimate_event_study(
     return coefficients, parallel, result
 
 
-def plot_event_study(
-    coefficients: pd.DataFrame, output_path: Path, *, title: str
-) -> None:
+def plot_event_study(coefficients: pd.DataFrame, output_path: Path, *, title: str) -> None:
     import matplotlib
 
     matplotlib.use("Agg")
@@ -371,7 +360,7 @@ def _pre_treatment_slope(group: pd.DataFrame, outcome: str) -> float:
     return float(np.dot(x, y - y.mean()) / denominator)
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class PreTreatmentSlope:
     outcome: str
 
@@ -393,9 +382,7 @@ def _prepare_specification_stability_data(
     }
     missing = required_controls.difference(data.columns)
     if missing:
-        raise ValueError(
-            f"Specification stability requires panel columns: {sorted(missing)}"
-        )
+        raise ValueError(f"Specification stability requires panel columns: {sorted(missing)}")
 
     collapsed = _collapse_to_matched_differences(data, outcome)
     complete_cells = collapsed[["stack_id", "quarter"]]
@@ -405,13 +392,9 @@ def _prepare_specification_stability_data(
         how="inner",
         validate="many_to_one",
     )
-    cluster_map = collapsed.drop_duplicates("stack_id").set_index("stack_id")[
-        "control_cluster"
-    ]
+    cluster_map = collapsed.drop_duplicates("stack_id").set_index("stack_id")["control_cluster"]
     data["control_cluster"] = data["stack_id"].map(cluster_map)
-    data["treated_post"] = (
-        data["is_treated_market"].eq(1) & data["event_time"].ge(0)
-    ).astype(int)
+    data["treated_post"] = (data["is_treated_market"].eq(1) & data["event_time"].ge(0)).astype(int)
     data["log_departures"] = np.log1p(
         pd.to_numeric(data["departures"], errors="coerce").clip(lower=0)
     )
@@ -485,8 +468,7 @@ def estimate_specification_stability(
         ),
         (
             "stack_event_time_and_pre_treatment_controls",
-            f"{outcome} ~ treated_post + C(stack_id) + C(event_time) + "
-            f"{control_formula}",
+            f"{outcome} ~ treated_post + C(stack_id) + C(event_time) + {control_formula}",
             "matched stack; relative event time",
             "|".join(active_controls),
         ),
@@ -510,9 +492,7 @@ def estimate_specification_stability(
         ),
     )
     rows: list[dict] = []
-    for number, (name, formula, fixed_effects, controls) in enumerate(
-        specifications, start=1
-    ):
+    for number, (name, formula, fixed_effects, controls) in enumerate(specifications, start=1):
         if name == "preferred_stack_market_and_stack_time_fe":
             model_data = _collapse_to_matched_differences(data, outcome)
             model_data["treated_post"] = model_data["event_time"].ge(0).astype(int)
@@ -549,8 +529,7 @@ def estimate_specification_stability(
                 "fixed_effects": fixed_effects,
                 "controls": controls,
                 "clustered_by": "treatment event and matched-control set",
-                "preferred_specification": name
-                == "preferred_stack_market_and_stack_time_fe",
+                "preferred_specification": name == "preferred_stack_market_and_stack_time_fe",
             }
         )
     return pd.DataFrame(rows)
@@ -564,9 +543,7 @@ def summarize_specification_stability(results: pd.DataFrame) -> pd.DataFrame:
         ordered = group.sort_values("specification_number").copy()
         preferred = ordered.loc[ordered["preferred_specification"]]
         if len(preferred) != 1:
-            raise ValueError(
-                f"Expected one preferred specification for outcome {outcome!r}."
-            )
+            raise ValueError(f"Expected one preferred specification for outcome {outcome!r}.")
         preferred_coefficient = float(preferred.iloc[0]["coefficient"])
         nonzero_signs = np.sign(ordered["coefficient"])
         sign_preserved = bool(nonzero_signs.nunique() == 1)
@@ -599,9 +576,7 @@ def summarize_specification_stability(results: pd.DataFrame) -> pd.DataFrame:
     return pd.concat(summaries, ignore_index=True)
 
 
-def plot_specification_stability(
-    results: pd.DataFrame, output_path: Path, *, title: str
-) -> None:
+def plot_specification_stability(results: pd.DataFrame, output_path: Path, *, title: str) -> None:
     import matplotlib
 
     matplotlib.use("Agg")
@@ -746,9 +721,7 @@ def build_spillover_panel(
             anchor_rows = direct.reindex(anchor_index)
             for column in endpoint_columns:
                 direct_values = (
-                    pd.to_numeric(anchor_rows[column], errors="coerce")
-                    .fillna(0)
-                    .to_numpy()
+                    pd.to_numeric(anchor_rows[column], errors="coerce").fillna(0).to_numpy()
                 )
                 adjacent[column] = np.maximum(
                     adjacent[column].to_numpy() - 2 * direct_values,
@@ -774,9 +747,7 @@ def build_spillover_panel(
             spillover["anchor_airport_2"] = airport_2
             spillover["is_treated_market"] = treated
             spillover["comparison_weight"] = weight
-            spillover["event_time"] = (
-                spillover["quarter"].astype("int64") - cohort.ordinal
-            )
+            spillover["event_time"] = spillover["quarter"].astype("int64") - cohort.ordinal
             output.append(spillover)
     if not output:
         return pd.DataFrame()

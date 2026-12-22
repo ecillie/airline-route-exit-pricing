@@ -75,9 +75,7 @@ def quarterly_case(
             )
         )
         for index in range(10):
-            writer.writerow(
-                (2021 + index // 4, index % 4 + 1, "AAA", "BBB", "AA", 150, 10, 500)
-            )
+            writer.writerow((2021 + index // 4, index % 4 + 1, "AAA", "BBB", "AA", 150, 10, 500))
     options = QuarterlyExitOptions(
         t100=(str(t100),),
         db1b=(str(db1b),),
@@ -101,9 +99,7 @@ def test_quarterly_use_case_returns_event_without_writing_products(
     quarterly_case: tuple[QuarterlyExitOptions, QuarterlyExitDependencies],
 ) -> None:
     options, dependencies = quarterly_case
-    carrier_market, events, panel, summary = run_quarterly_exit_analysis(
-        options, dependencies
-    )
+    carrier_market, events, panel, summary = run_quarterly_exit_analysis(options, dependencies)
 
     assert len(events) == 1
     assert events["exiting_carrier"].tolist() == ["F9"]

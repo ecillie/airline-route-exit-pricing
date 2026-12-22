@@ -50,9 +50,7 @@ def route_case(mode: str, tmp_path: Path) -> MonthlyExitOptions:
                 if mode == "marketing":
                     writer.writerow((year, month, carrier, carrier, "AAA", "BBB", 0))
                 else:
-                    writer.writerow(
-                        (year, month, "AAA", "BBB", carrier, 1, 100, 80, "F")
-                    )
+                    writer.writerow((year, month, "AAA", "BBB", carrier, 1, 100, 80, "F"))
     return MonthlyExitOptions(
         t100=(str(source),),
         carrier_level=CarrierLevel(mode),
@@ -84,9 +82,7 @@ def test_monthly_exit_use_case_keeps_report_generation_at_cli_boundary(
 
 
 @pytest.fixture
-def partial_loader_arguments(
-    route_case: MonthlyExitOptions, mode: str
-) -> argparse.Namespace:
+def partial_loader_arguments(route_case: MonthlyExitOptions, mode: str) -> argparse.Namespace:
     if mode == "marketing":
         return argparse.Namespace(
             marketing_data=route_case.marketing_data,

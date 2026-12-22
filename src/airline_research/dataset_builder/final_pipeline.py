@@ -37,9 +37,7 @@ def default_score_path(root: Path) -> Path:
 
 def _coverage_table(flights: pd.DataFrame, group_columns: list[str]) -> pd.DataFrame:
     audit = flights.copy()
-    audit["db1b_matched_in_coverage"] = (
-        audit["db1b_matched"] * audit["db1b_in_coverage"]
-    )
+    audit["db1b_matched_in_coverage"] = audit["db1b_matched"] * audit["db1b_in_coverage"]
     audit["affected_with_fare"] = audit["affected"] * audit["db1b_matched"]
     table = audit.groupby(group_columns, as_index=False, observed=True).agg(
         observations=("route", "size"),
@@ -124,9 +122,7 @@ def write_diagnostics(
 
     duplicate_keys = int(flights.duplicated(list(MERGE_KEYS)).sum())
     periods = pd.PeriodIndex(
-        flights["year"].astype(int).astype(str)
-        + "Q"
-        + flights["quarter"].astype(int).astype(str),
+        flights["year"].astype(int).astype(str) + "Q" + flights["quarter"].astype(int).astype(str),
         freq="Q",
     )
     db1b_coverage_rows = int(flights["db1b_in_coverage"].sum())
@@ -145,18 +141,12 @@ def write_diagnostics(
         "db1b_coverage_rows": db1b_coverage_rows,
         "db1b_matched_rows_in_coverage": db1b_matched_in_coverage,
         "db1b_match_rate_in_coverage": (
-            db1b_matched_in_coverage / db1b_coverage_rows
-            if db1b_coverage_rows
-            else None
+            db1b_matched_in_coverage / db1b_coverage_rows if db1b_coverage_rows else None
         ),
-        "structural_db1b_missing_rows_after_2025q2": int(
-            flights["db1b_in_coverage"].eq(0).sum()
-        ),
+        "structural_db1b_missing_rows_after_2025q2": int(flights["db1b_in_coverage"].eq(0).sum()),
         "affected_rows": int(flights["affected"].sum()),
         "affected_events": int(len(event_summary)),
-        "unclassified_carrier_rows": int(
-            flights["is_carrier_type_classified"].eq(0).sum()
-        ),
+        "unclassified_carrier_rows": int(flights["is_carrier_type_classified"].eq(0).sum()),
         "t100_attribution_method_counts": {
             str(key): int(value)
             for key, value in flights["t100_attribution_method"]
@@ -215,20 +205,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=default_score_path(default_project_root()),
     )
     parser.add_argument("--output-path", type=Path, default=default_final_output_path())
-    parser.add_argument(
-        "--diagnostics-dir", type=Path, default=default_diagnostics_dir()
-    )
+    parser.add_argument("--diagnostics-dir", type=Path, default=default_diagnostics_dir())
     return parser
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class FinalPanelBuilder:
     raw_data_dir: Path
     score_path: Path
 
-    def __call__(
-        self, output_path: str | Path, diagnostics_dir: str | Path
-    ) -> pd.DataFrame:
+    def __call__(self, output_path: str | Path, diagnostics_dir: str | Path) -> pd.DataFrame:
         return final_pipeline_with_options(
             FinalBuildOptions(
                 raw_data_dir=self.raw_data_dir,

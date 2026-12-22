@@ -13,7 +13,7 @@ class GatheringAction(StrEnum):
     RECOVER = auto()
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class GatheringOptions:
     inputs: tuple[Path, ...] = ()
     force: bool = False
@@ -46,7 +46,7 @@ class GatheringOptions:
         return self.view_budget_mib * 1024**2
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class GatheringPaths:
     root: Path
     raw_root: Path

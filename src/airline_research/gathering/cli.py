@@ -17,7 +17,10 @@ def build_parser() -> argparse.ArgumentParser:
         "inputs",
         nargs="*",
         type=Path,
-        help="Repository source ZIP paths or source directories; defaults to the current source inventory.",
+        help=(
+            "Repository source ZIP paths or source directories; "
+            "defaults to the current source inventory."
+        ),
     )
     parser.add_argument(
         "--force",
@@ -28,7 +31,9 @@ def build_parser() -> argparse.ArgumentParser:
     actions.add_argument(
         "--storage-report",
         action="store_true",
-        help="Report sources, reader views, staging, and protected storage separately; no gathering.",
+        help=(
+            "Report sources, reader views, staging, and protected storage separately; no gathering."
+        ),
     )
     actions.add_argument(
         "--maintain",
@@ -48,7 +53,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--view-budget-mib",
         type=int,
-        help="Set the persistent reader-view budget with --maintain (default 256 MiB). Zero disables persistence.",
+        help=(
+            "Set the persistent reader-view budget with --maintain (default 256 MiB). "
+            "Zero disables persistence."
+        ),
     )
     parser.add_argument(
         "--clear-views",
@@ -81,9 +89,7 @@ def display_source_result(generation: Path, manifest: dict) -> None:
                 "source": manifest["source_path"],
                 "rows": sum(member["rows"] for member in manifest["members"]),
                 "parquet_bytes": sum(member["bytes"] for member in manifest["members"]),
-                "generation": str(
-                    generation.relative_to(cache.default_gathering_paths().root)
-                ),
+                "generation": str(generation.relative_to(cache.default_gathering_paths().root)),
             }
         ),
         flush=True,

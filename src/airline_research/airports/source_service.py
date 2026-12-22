@@ -54,9 +54,9 @@ def discover_airport_inputs(inputs: Sequence[Path]) -> list[Path]:
                 and not candidate.resolve().is_relative_to(cache_root)
             )
             files.extend(logical)
-        elif (
-            path.is_file() and path.name.lower().endswith(SUPPORTED_SUFFIXES)
-        ) or cache.managed(path):
+        elif (path.is_file() and path.name.lower().endswith(SUPPORTED_SUFFIXES)) or cache.managed(
+            path
+        ):
             files.append(path)
         elif logical:
             files.extend(logical)
@@ -69,14 +69,10 @@ def discover_airport_inputs(inputs: Sequence[Path]) -> list[Path]:
 
 
 def selected_input_columns(columns: Iterable[object]) -> list[object]:
-    return [
-        column for column in columns if normalize_column_name(column) in INPUT_FIELDS
-    ]
+    return [column for column in columns if normalize_column_name(column) in INPUT_FIELDS]
 
 
-def read_csv_chunks(
-    stream: IO[bytes] | Path, *, chunksize: int
-) -> Iterable[pd.DataFrame]:
+def read_csv_chunks(stream: IO[bytes] | Path, *, chunksize: int) -> Iterable[pd.DataFrame]:
     header = pd.read_csv(stream, nrows=0)
     selected = selected_input_columns(header.columns)
     if not isinstance(stream, Path):
@@ -125,9 +121,7 @@ def load_master_coordinate(path: Path) -> pd.DataFrame:
     else:
         with zipfile.ZipFile(path) as archive:
             member = next(
-                name
-                for name in archive.namelist()
-                if name.lower().endswith((".csv", ".txt"))
+                name for name in archive.namelist() if name.lower().endswith((".csv", ".txt"))
             )
             with archive.open(member) as stream:
                 master = pd.read_csv(stream, low_memory=False)

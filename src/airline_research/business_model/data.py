@@ -75,9 +75,7 @@ def existing_files(inputs: Sequence[str | Path] | None, *, label: str) -> list[P
     existing = [
         Path(value).expanduser()
         for value in inputs
-        if Path(value).expanduser().exists()
-        or managed(Path(value))
-        or registered(Path(value))
+        if Path(value).expanduser().exists() or managed(Path(value)) or registered(Path(value))
     ]
     if not existing:
         return []
@@ -107,7 +105,7 @@ def _first_column(frame: pd.DataFrame, aliases: Sequence[str]) -> str | None:
     return next((column for column in aliases if column in frame.columns), None)
 
 
-def _numeric(frame: pd.DataFrame, aliases: Sequence[str], default=np.nan) -> pd.Series:
+def _numeric(frame: pd.DataFrame, aliases: Sequence[str], default: float = np.nan) -> pd.Series:
     column = _first_column(frame, aliases)
     if column is None:
         return pd.Series(default, index=frame.index, dtype=float)
@@ -126,9 +124,7 @@ def _carrier(frame: pd.DataFrame) -> pd.Series:
         ),
     )
     if column is None:
-        raise ValueError(
-            f"No carrier column found; available columns: {list(frame.columns[:30])}"
-        )
+        raise ValueError(f"No carrier column found; available columns: {list(frame.columns[:30])}")
     return clean_code(frame[column])
 
 
@@ -139,9 +135,7 @@ def _carrier_name(frame: pd.DataFrame, carrier: pd.Series) -> pd.Series:
     )
     if column is not None:
         names = frame[column].astype("string").str.strip()
-        return names.where(
-            names.notna() & names.ne(""), carrier.map(DEFAULT_CARRIER_NAMES)
-        )
+        return names.where(names.notna() & names.ne(""), carrier.map(DEFAULT_CARRIER_NAMES))
     return carrier.map(DEFAULT_CARRIER_NAMES).fillna(carrier)
 
 
@@ -239,9 +233,7 @@ def load_t100(
             rows_kept += len(clean)
             pieces.append(clean)
     if not pieces:
-        raise ValueError(
-            "No scheduled passenger T-100 records remained after filtering."
-        )
+        raise ValueError("No scheduled passenger T-100 records remained after filtering.")
 
     segments = pd.concat(pieces, ignore_index=True)
     keys = ["carrier", "carrier_name", "year", "origin", "destination"]
@@ -267,9 +259,7 @@ def load_t100(
     served = pd.concat(
         [
             segments[carrier_keys + ["origin"]].rename(columns={"origin": "airport"}),
-            segments[carrier_keys + ["destination"]].rename(
-                columns={"destination": "airport"}
-            ),
+            segments[carrier_keys + ["destination"]].rename(columns={"destination": "airport"}),
         ],
         ignore_index=True,
     )
@@ -292,12 +282,10 @@ def load_t100(
     airport_activity = segments.groupby(
         carrier_keys + ["origin"], observed=True, as_index=False
     ).agg(departures=("departures", "sum"))
-    airport_activity = airport_activity.merge(
-        totals[carrier_keys], on=carrier_keys, how="inner"
-    )
-    airport_activity["airport_rank"] = airport_activity.groupby(
-        carrier_keys, observed=True
-    )["departures"].rank(method="first", ascending=False)
+    airport_activity = airport_activity.merge(totals[carrier_keys], on=carrier_keys, how="inner")
+    airport_activity["airport_rank"] = airport_activity.groupby(carrier_keys, observed=True)[
+        "departures"
+    ].rank(method="first", ascending=False)
     top_airports = airport_activity[airport_activity["airport_rank"] <= 5].rename(
         columns={"origin": "airport"}
     )
@@ -309,15 +297,11 @@ def load_t100(
 
 
 def _domestic_rows(frame: pd.DataFrame) -> pd.DataFrame:
-    region_col = _first_column(
-        frame, ("CARRIER_REGION", "CARRIERREGION", "REGION", "ENTITY")
-    )
+    region_col = _first_column(frame, ("CARRIER_REGION", "CARRIERREGION", "REGION", "ENTITY"))
     if region_col is None:
         return frame
     values = clean_code(frame[region_col])
-    domestic = values.isin({"D", "DOMESTIC"}) | values.str.contains(
-        "DOMESTIC", na=False
-    )
+    domestic = values.isin({"D", "DOMESTIC"}) | values.str.contains("DOMESTIC", na=False)
     return frame.loc[domestic].copy() if domestic.any() else frame
 
 
@@ -369,10 +353,7 @@ def _load_form41_numeric(
                     "carrier_name": _carrier_name(frame, carrier),
                     "year": year,
                     "_quarter": _numeric(frame, ("QUARTER",)),
-                    **{
-                        name: _numeric(frame, aliases)
-                        for name, aliases in fields.items()
-                    },
+                    **{name: _numeric(frame, aliases) for name, aliases in fields.items()},
                 }
             )
             clean = _carrier_filter(clean, carriers)
@@ -384,11 +365,7 @@ def _load_form41_numeric(
         ), rows_read
     combined = pd.concat(pieces, ignore_index=True)
     keys = ["carrier", "carrier_name", "year"]
-    result = (
-        combined.groupby(keys, observed=True)[list(fields)]
-        .sum(min_count=1)
-        .reset_index()
-    )
+    result = combined.groupby(keys, observed=True)[list(fields)].sum(min_count=1).reset_index()
     if quarterly_coverage_column:
         coverage_series = cast(
             pd.Series,
@@ -483,9 +460,9 @@ def load_p10(
         quarterly_coverage_column=None,
     )
     if not frame.empty:
-        frame["flight_crew_employees"] = frame[
-            ["pilots_copilots", "other_flight_personnel"]
-        ].sum(axis=1, min_count=1)
+        frame["flight_crew_employees"] = frame[["pilots_copilots", "other_flight_personnel"]].sum(
+            axis=1, min_count=1
+        )
     return frame, rows
 
 
@@ -580,9 +557,7 @@ def load_b43(
                     "model": frame[model_col],
                 }
             )
-            operating_col = _first_column(
-                frame, ("OPERATING_STATUS", "OPERATINGSTATUS")
-            )
+            operating_col = _first_column(frame, ("OPERATING_STATUS", "OPERATINGSTATUS"))
             if operating_col is not None:
                 operating = clean_code(frame[operating_col])
                 recognized = operating.isin({"Y", "YES", "1", "ACTIVE", "OPERATING"})
@@ -609,19 +584,11 @@ def load_b43(
     ]
     if not pieces:
         return pd.DataFrame(columns=pd.Index(columns)), rows_read
-    fleet = pd.concat(pieces, ignore_index=True).drop_duplicates(
-        ["carrier", "year", "tail_number"]
-    )
+    fleet = pd.concat(pieces, ignore_index=True).drop_duplicates(["carrier", "year", "tail_number"])
     keys = ["carrier", "carrier_name", "year"]
-    counts = fleet.groupby(keys, observed=True).agg(
-        aircraft_count=("tail_number", "nunique")
-    )
-    family_counts = fleet.groupby(keys + ["fleet_family"], observed=True)[
-        "tail_number"
-    ].nunique()
-    most_common = (
-        family_counts.groupby(level=keys).max().rename("most_common_family_count")
-    )
+    counts = fleet.groupby(keys, observed=True).agg(aircraft_count=("tail_number", "nunique"))
+    family_counts = fleet.groupby(keys + ["fleet_family"], observed=True)["tail_number"].nunique()
+    most_common = family_counts.groupby(level=keys).max().rename("most_common_family_count")
     result = counts.join(most_common).reset_index()
     result["fleet_uniformity_pct"] = (
         result["most_common_family_count"] / result["aircraft_count"] * 100
@@ -629,7 +596,9 @@ def load_b43(
     return result[columns], rows_read
 
 
-def _db1b_source_pieces(path, start_year, end_year, carriers):
+def _db1b_source_pieces(
+    path: Path, start_year: int | None, end_year: int | None, carriers: set[str] | None
+):
     pieces = []
     rows_read = 0
     for raw in read_table_chunks(path, wanted_columns=set(DB1B_COLUMNS)):
@@ -641,14 +610,12 @@ def _db1b_source_pieces(path, start_year, end_year, carriers):
         origin_country = _first_column(frame, ("ORIGIN_COUNTRY", "ORIGINCOUNTRY"))
         dest_country = _first_column(frame, ("DEST_COUNTRY", "DESTCOUNTRY"))
         if origin_country and dest_country:
-            domestic = clean_code(frame[origin_country]).isin(
-                {"US", "USA"}
-            ) & clean_code(frame[dest_country]).isin({"US", "USA"})
+            domestic = clean_code(frame[origin_country]).isin({"US", "USA"}) & clean_code(
+                frame[dest_country]
+            ).isin({"US", "USA"})
             frame = frame.loc[domestic]
             year = year.loc[frame.index]
-        carrier_col = _first_column(
-            frame, ("TK_CARRIER", "TKCARRIER", "RP_CARRIER", "RPCARRIER")
-        )
+        carrier_col = _first_column(frame, ("TK_CARRIER", "TKCARRIER", "RP_CARRIER", "RPCARRIER"))
         fare_col = _first_column(frame, ("MKT_FARE", "MKTFARE"))
         if carrier_col is None or fare_col is None:
             continue
@@ -659,15 +626,12 @@ def _db1b_source_pieces(path, start_year, end_year, carriers):
                 "year": year,
                 "quarter": _numeric(frame, ("QUARTER",)),
                 "fare_weight": passenger,
-                "weighted_fare": pd.to_numeric(frame[fare_col], errors="coerce")
-                * passenger,
+                "weighted_fare": pd.to_numeric(frame[fare_col], errors="coerce") * passenger,
             }
         )
         clean = _carrier_filter(clean, carriers)
         clean = clean[
-            clean["carrier"].notna()
-            & clean["fare_weight"].gt(0)
-            & clean["weighted_fare"].notna()
+            clean["carrier"].notna() & clean["fare_weight"].gt(0) & clean["weighted_fare"].notna()
         ]
         if not clean.empty:
             pieces.append(
@@ -683,7 +647,7 @@ def _db1b_source_pieces(path, start_year, end_year, carriers):
     return pieces, rows_read
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class DB1BSourceBuild:
     path: Path
     start_year: int | None
@@ -743,7 +707,12 @@ def load_db1b(
 
 
 def _ontime_source_pieces(
-    path, start_year, end_year, carriers, carrier_aliases, carrier_basis
+    path: Path,
+    start_year: int | None,
+    end_year: int | None,
+    carriers: set[str] | None,
+    carrier_aliases: Sequence[str],
+    carrier_basis: str,
 ):
     pieces = []
     rows_read = 0
@@ -798,7 +767,7 @@ def _ontime_source_pieces(
     return pieces, rows_read
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class OnTimeSourceBuild:
     path: Path
     start_year: int | None
@@ -884,16 +853,10 @@ def load_ontime(
         arr_on_time=("arr_on_time", "sum"),
         ontime_months=("month", "nunique"),
     )
-    annual["departure_punctuality_pct"] = (
-        annual["dep_on_time"] / annual["dep_valid"] * 100
-    )
-    annual["arrival_punctuality_pct"] = (
-        annual["arr_on_time"] / annual["arr_valid"] * 100
-    )
+    annual["departure_punctuality_pct"] = annual["dep_on_time"] / annual["dep_valid"] * 100
+    annual["arrival_punctuality_pct"] = annual["arr_on_time"] / annual["arr_valid"] * 100
     incomplete = annual["ontime_months"] < min_months
-    annual.loc[incomplete, ["departure_punctuality_pct", "arrival_punctuality_pct"]] = (
-        np.nan
-    )
+    annual.loc[incomplete, ["departure_punctuality_pct", "arrival_punctuality_pct"]] = np.nan
     return annual[columns], rows_read
 
 
@@ -915,15 +878,11 @@ def load_cbd_distances(
         ),
     }
     if any(value is None for value in aliases.values()):
-        raise ValueError(
-            "CBD file must contain carrier, year, airport, and distance_to_cbd_miles."
-        )
+        raise ValueError("CBD file must contain carrier, year, airport, and distance_to_cbd_miles.")
     clean = pd.DataFrame(
         {
             "carrier": clean_code(distances[aliases["carrier"]]),
-            "year": pd.to_numeric(distances[aliases["year"]], errors="coerce").astype(
-                "Int64"
-            ),
+            "year": pd.to_numeric(distances[aliases["year"]], errors="coerce").astype("Int64"),
             "airport": clean_code(distances[aliases["airport"]]),
             "distance": pd.to_numeric(distances[aliases["distance"]], errors="coerce"),
         }
@@ -949,9 +908,7 @@ def cbd_template(top_airports: pd.DataFrame) -> pd.DataFrame:
     return template
 
 
-def _safe_ratio(
-    numerator: pd.Series, denominator: pd.Series, multiplier: float = 1
-) -> pd.Series:
+def _safe_ratio(numerator: pd.Series, denominator: pd.Series, multiplier: float = 1) -> pd.Series:
     result = numerator / denominator.replace(0, np.nan) * multiplier
     return result.replace([np.inf, -np.inf], np.nan)
 
@@ -986,9 +943,7 @@ def build_raw_metrics(
     p12, p12_rows = load_p12(
         p12_inputs, start_year=start_year, end_year=end_year, carriers=carriers
     )
-    p6, p6_rows = load_p6(
-        p6_inputs, start_year=start_year, end_year=end_year, carriers=carriers
-    )
+    p6, p6_rows = load_p6(p6_inputs, start_year=start_year, end_year=end_year, carriers=carriers)
     p10, p10_rows = load_p10(
         p10_inputs, start_year=start_year, end_year=end_year, carriers=carriers
     )

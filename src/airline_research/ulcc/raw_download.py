@@ -9,9 +9,7 @@ from ..bts import stream_response_to_zip, valid_zip, webform_state
 T100_FORM_URL = "https://www.transtats.bts.gov/DL_SelectFields.aspx"
 
 
-def download_raw_t100_year(
-    session: requests.Session, directory: Path, year: int
-) -> None:
+def download_raw_t100_year(session: requests.Session, directory: Path, year: int) -> None:
     destination = directory / f"T100_Domestic_Segment_{year}.zip"
     if valid_zip(destination):
         print(f"Using existing {destination}")

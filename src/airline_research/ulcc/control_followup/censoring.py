@@ -22,9 +22,7 @@ def first_inactive_quarter(
     cohort: pd.Period,
     consecutive_quarters: int,
 ) -> int:
-    observed = [
-        (market, carrier, str(cohort + event_time)) in active for event_time in range(5)
-    ]
+    observed = [(market, carrier, str(cohort + event_time)) in active for event_time in range(5)]
     starts = [
         event_time
         for event_time in range(6 - consecutive_quarters)
@@ -47,9 +45,9 @@ def build_followup_cells(
     options: FollowupOptions,
 ) -> tuple[dict[str, pd.DataFrame], pd.DataFrame, pd.DataFrame]:
     active = set(
-        carrier_market.loc[
-            carrier_market["active"], ["market", "carrier", "quarter"]
-        ].itertuples(index=False, name=None)
+        carrier_market.loc[carrier_market["active"], ["market", "carrier", "quarter"]].itertuples(
+            index=False, name=None
+        )
     )
     markets = market_panel.set_index(["market", "quarter"]).to_dict("index")
     metadata = (
@@ -62,9 +60,7 @@ def build_followup_cells(
         "log1p_t100_passengers": "t100_passengers",
         "log1p_departures": "departures",
     }
-    pseudo_rows: dict[str, list[dict[str, object]]] = {
-        outcome: [] for outcome in outcomes
-    }
+    pseudo_rows: dict[str, list[dict[str, object]]] = {outcome: [] for outcome in outcomes}
     audits: list[dict[str, object]] = []
     censor_rows: list[dict[str, object]] = []
     for stack, selected in chosen.groupby("stack_id", sort=False):
@@ -97,8 +93,7 @@ def build_followup_cells(
                 if event_time < first_censored
             ]
             permitted = bool(surviving) and (
-                options.censor_mode == CensorMode.RENORMALIZED
-                or len(surviving) == len(controls)
+                options.censor_mode == CensorMode.RENORMALIZED or len(surviving) == len(controls)
             )
             treated = markets.get((event["treated_market"], quarter))
             control_rows = [markets.get((market, quarter)) for market, _ in surviving]
@@ -117,14 +112,10 @@ def build_followup_cells(
                         "complete": bool(complete),
                         "selected_controls": len(controls),
                         "surviving_controls": len(surviving),
-                        "surviving_control_markets": "|".join(
-                            market for market, _ in surviving
-                        ),
+                        "surviving_control_markets": "|".join(market for market, _ in surviving),
                         "usable_controls": len(surviving) if complete else 0,
                         "usable_control_markets": (
-                            "|".join(market for market, _ in surviving)
-                            if complete
-                            else ""
+                            "|".join(market for market, _ in surviving) if complete else ""
                         ),
                     }
                 )
@@ -137,10 +128,7 @@ def build_followup_cells(
                 weights /= weights.sum()
                 comparison = float(
                     np.average(
-                        [
-                            transform_outcome(row[source], outcome)
-                            for row in observed_controls
-                        ],
+                        [transform_outcome(row[source], outcome) for row in observed_controls],
                         weights=weights,
                     )
                 )
@@ -165,9 +153,7 @@ def build_followup_cells(
 
 
 def count_unique_markets(series: pd.Series) -> int:
-    return len(
-        {market for value in series for market in str(value).split("|") if market}
-    )
+    return len({market for value in series for market in str(value).split("|") if market})
 
 
 def summarize_event_time_cells(audit: pd.DataFrame) -> pd.DataFrame:

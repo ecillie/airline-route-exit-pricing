@@ -36,9 +36,7 @@ def select_globally_balanced_controls(
     if balance_tolerance is None and max_control_reuse is None:
         selected: dict[str, pd.DataFrame] = {}
         for risk_set in risk_sets:
-            selected[risk_set.stack_id] = risk_set.ranked.head(
-                controls_per_treated
-            ).copy()
+            selected[risk_set.stack_id] = risk_set.ranked.head(controls_per_treated).copy()
         return selected
     if balance_tolerance is not None and not 0 < balance_tolerance < 1:
         raise ValueError("balance_tolerance must lie strictly between 0 and 1.")
@@ -68,9 +66,7 @@ def select_globally_balanced_controls(
     risk_count = len(risk_sets)
     candidate_count = len(candidates)
     assignment = lil_matrix((risk_count, candidate_count), dtype=float)
-    for candidate_number, risk_number in enumerate(
-        candidates["_risk_number"].to_numpy(dtype=int)
-    ):
+    for candidate_number, risk_number in enumerate(candidates["_risk_number"].to_numpy(dtype=int)):
         assignment[risk_number, candidate_number] = 1.0
     constraint_parts = [assignment.tocsr()]
     lower_parts = [np.ones(risk_count)]
@@ -100,21 +96,15 @@ def select_globally_balanced_controls(
             np.isfinite(balance_scale) & (balance_scale > 0), balance_scale, 1.0
         )
         candidate_values = candidates[features].fillna(medians).to_numpy(dtype=float)
-        candidate_treated = treated_values[
-            candidates["_risk_number"].to_numpy(dtype=int)
-        ]
-        standardized_differences = (
-            candidate_values - candidate_treated
-        ) / balance_scale
+        candidate_treated = treated_values[candidates["_risk_number"].to_numpy(dtype=int)]
+        standardized_differences = (candidate_values - candidate_treated) / balance_scale
         constraint_parts.append(csr_matrix(standardized_differences.T))
         lower_parts.append(np.full(len(features), -balance_tolerance * risk_count))
         upper_parts.append(np.full(len(features), balance_tolerance * risk_count))
 
     if max_control_reuse is not None:
         control_markets = sorted(candidates["market"].astype(str).unique())
-        control_numbers = {
-            market: number for number, market in enumerate(control_markets)
-        }
+        control_numbers = {market: number for number, market in enumerate(control_markets)}
         reuse = lil_matrix((len(control_markets), candidate_count), dtype=float)
         for candidate_number, market in enumerate(candidates["market"].astype(str)):
             reuse[control_numbers[market], candidate_number] = 1.0
@@ -142,9 +132,7 @@ def select_globally_balanced_controls(
 
     selected = candidates.loc[result.x > 0.5].copy()
     if len(selected) != risk_count:
-        raise RuntimeError(
-            "The balance optimizer did not select one control per event."
-        )
+        raise RuntimeError("The balance optimizer did not select one control per event.")
     return {
         str(stack_id): group.drop(columns=["_risk_number", "_stack_id"])
         for stack_id, group in selected.groupby("_stack_id", sort=False)

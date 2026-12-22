@@ -10,7 +10,7 @@ class CensorMode(StrEnum):
     COMPLETE_SET = "complete-set"
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class FollowupOptions:
     input_dir: Path
     risk_set_dir: Path

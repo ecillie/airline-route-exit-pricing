@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -46,7 +47,7 @@ def write_excel_tables(
         return sheet
 
     def write_frame(
-        sheet,
+        sheet: Any,
         frame: pd.DataFrame,
         *,
         table_name: str,
@@ -136,11 +137,7 @@ def write_excel_tables(
         estimated_lines = max(
             max(
                 1,
-                (
-                    len(str(event_sheet.cell(row, column).value or ""))
-                    + characters_per_line
-                    - 1
-                )
+                (len(str(event_sheet.cell(row, column).value or "")) + characters_per_line - 1)
                 // characters_per_line,
             )
             for column, characters_per_line in wrapped_text_specs
@@ -200,9 +197,7 @@ def write_excel_tables(
             for column in range(3, min(5, final_column) + 1):
                 sheet.cell(row, column).number_format = "#,##0"
             for column in wrap_columns:
-                sheet.cell(row, column).alignment = Alignment(
-                    wrap_text=True, vertical="top"
-                )
+                sheet.cell(row, column).alignment = Alignment(wrap_text=True, vertical="top")
 
     output.parent.mkdir(parents=True, exist_ok=True)
     workbook.save(output)

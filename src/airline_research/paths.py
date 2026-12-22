@@ -5,10 +5,7 @@ from pathlib import Path
 
 def checkout_project_root(package_root: Path) -> Path | None:
     source_parent = package_root.parent
-    if (
-        source_parent.name == "src"
-        and source_parent.parent.joinpath("pyproject.toml").is_file()
-    ):
+    if source_parent.name == "src" and source_parent.parent.joinpath("pyproject.toml").is_file():
         return source_parent.parent
     return None
 

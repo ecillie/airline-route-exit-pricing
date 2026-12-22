@@ -10,9 +10,10 @@ import hashlib
 import json
 import os
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -40,13 +41,11 @@ def _loaded_code_sha256() -> str:
         return f"{_PACKAGE_ROOT.name}/{path.relative_to(_PACKAGE_ROOT)}"
 
     return hashlib.sha256(
-        b"".join(
-            source_name(path).encode() + b"\0" + path.read_bytes() for path in paths
-        )
+        b"".join(source_name(path).encode() + b"\0" + path.read_bytes() for path in paths)
     ).hexdigest()
 
 
-def _canonical(value):
+def _canonical(value: object):
     if value is None or type(value) in (str, bool, int, float):
         return [type(value).__name__, value]
     if isinstance(value, Path):
@@ -62,7 +61,7 @@ def _canonical(value):
     raise TypeError("Unsupported summary setting")
 
 
-def _null_kind(value):
+def _null_kind(value: object):
     if value is pd.NA:
         return "NA"
     if value is None:
@@ -72,7 +71,7 @@ def _null_kind(value):
     return "nan"
 
 
-def assert_exact(actual, expected):
+def assert_exact(actual: Any, expected: Any):
     pd.testing.assert_frame_equal(
         actual,
         expected,
@@ -89,7 +88,7 @@ def assert_exact(actual, expected):
                 raise AssertionError(f"Object null changed: {col}")
 
 
-def _write_value(value, work, parts):
+def _write_value(value: object, work: Path, parts: list[dict[str, Any]]):
     if isinstance(value, pd.DataFrame):
         if (
             isinstance(value.index, pd.MultiIndex)
@@ -100,11 +99,7 @@ def _write_value(value, work, parts):
         nulls = {}
         for col in value:
             if str(value[col].dtype) == "object":
-                nulls[col] = {
-                    str(i): _null_kind(v)
-                    for i, v in enumerate(value[col])
-                    if pd.isna(v)
-                }
+                nulls[col] = {str(i): _null_kind(v) for i, v in enumerate(value[col]) if pd.isna(v)}
         part = {
             "file": f"part_{len(parts):05d}.parquet",
             "rows": len(value),
@@ -126,7 +121,7 @@ def _write_value(value, work, parts):
     raise TypeError("Unsupported summary return value")
 
 
-def _read_frame(path, part):
+def _read_frame(path: Path, part: Mapping[str, Any]):
     frame = pd.read_parquet(path)
     for col, dtype in part["dtypes"].items():
         frame[col] = frame[col].astype(dtype)
@@ -139,7 +134,7 @@ def _read_frame(path, part):
     return frame
 
 
-def _read_value(tree, work, parts):
+def _read_value(tree: Mapping[str, Any], work: Path, parts: Sequence[Mapping[str, Any]]):
     if "frame" in tree:
         part = parts[tree["frame"]]
         return _read_frame(store.local_file(work, part["file"]), part)
@@ -150,23 +145,19 @@ def _read_value(tree, work, parts):
     return tree["scalar"]
 
 
-def _load(view, identity):
+def _load(view: Path, identity: dict[str, object]):
     try:
         if view.is_symlink():
             raise ValueError("Storage symlinks are not supported")
         spec = json.loads(store.local_file(view, "manifest.json").read_text())
         digest = spec.pop("manifest_sha256")
-        if (
-            hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
-            != digest
-        ):
+        if hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest() != digest:
             return None
         spec = parse_summary_manifest(spec)
         if spec["summary_identity"] != identity:
             return None
         if not all(
-            (path := store.local_file(view, part["file"])).name
-            == f"part_{index:05d}.parquet"
+            (path := store.local_file(view, part["file"])).name == f"part_{index:05d}.parquet"
             and cache.sha256(path) == part["sha256"]
             for index, part in enumerate(spec["parts"])
         ):
@@ -178,7 +169,7 @@ def _load(view, identity):
         return None
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class SummaryServices:
     source: cache.SourceBuildServices
     code_hash: Callable[[], str]
@@ -193,10 +184,8 @@ def legacy_summary_services() -> SummaryServices:
     )
 
 
-def prepared(path, name, parameters, build):
-    return prepared_with_services(
-        legacy_summary_services(), path, name, parameters, build
-    )
+def prepared(path: Path, name: str, parameters: object, build: Callable[[], object]):
+    return prepared_with_services(legacy_summary_services(), path, name, parameters, build)
 
 
 def prepared_with_services(
@@ -225,9 +214,7 @@ def prepared_with_services(
             "code": services.code_hash(),
             "reader": services.reader_identity(),
         }
-        key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[
-            :24
-        ]
+        key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:24]
         view = generation / ("view_" + key)
         lock = generation / (".view_" + key + ".lock")
         with source.lifecycle.lock_factory(lock, shared=True):
@@ -246,22 +233,14 @@ def prepared_with_services(
             with source.lifecycle.lock_factory(source.paths.paths.build_lock):
                 try:
 
-                    def memory(v):
+                    def memory(v: Any):
                         if isinstance(v, pd.DataFrame):
-                            return (
-                                int(v.memory_usage(index=True, deep=True).sum()) + 65536
-                            )
-                        return (
-                            sum(memory(x) for x in v)
-                            if isinstance(v, (tuple, list))
-                            else 4096
-                        )
+                            return int(v.memory_usage(index=True, deep=True).sum()) + 65536
+                        return sum(memory(x) for x in v) if isinstance(v, (tuple, list)) else 4096
 
                     reservation = 3 * memory(value)
                     source.check_headroom(generation, reservation)
-                    with tempfile.TemporaryDirectory(
-                        prefix=".view_", dir=generation
-                    ) as temporary:
+                    with tempfile.TemporaryDirectory(prefix=".view_", dir=generation) as temporary:
                         work = Path(temporary)
                         spec = {"summary_identity": identity, "parts": []}
                         spec["value"] = _write_value(value, work, spec["parts"])
@@ -277,9 +256,7 @@ def prepared_with_services(
                         if size <= budget:
                             with source.lifecycle.lock_factory(lock):
                                 if view.exists():
-                                    if view.is_symlink() or not store.removable_view(
-                                        view
-                                    ):
+                                    if view.is_symlink() or not store.removable_view(view):
                                         return value
                                     import shutil
 

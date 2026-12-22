@@ -82,9 +82,7 @@ ONTIME_ALIASES = MappingProxyType(
 def flight_pipeline(
     raw_data_dir: str | Path = DEFAULT_RAW_DATA_DIR,
 ) -> pd.DataFrame:
-    raw_data_dir = resolve_legacy_default_path(
-        raw_data_dir, DEFAULT_RAW_DATA_DIR, "data", "raw"
-    )
+    raw_data_dir = resolve_legacy_default_path(raw_data_dir, DEFAULT_RAW_DATA_DIR, "data", "raw")
 
     print("Loading On-Time data...")
     ontime_df, carrier_crosswalk = load_ontime(
@@ -143,14 +141,13 @@ def merge_datasets(
 
     merged_df["db1b_matched"] = merged_df.pop("_db1b_merge").eq("both").astype("int8")
     merged_df["db1b_in_coverage"] = (
-        (merged_df["year"] < 2025)
-        | ((merged_df["year"] == 2025) & (merged_df["quarter"] <= 2))
+        (merged_df["year"] < 2025) | ((merged_df["year"] == 2025) & (merged_df["quarter"] <= 2))
     ).astype("int8")
 
     return merged_df
 
 
-def _source_summary(path, kind):
+def _source_summary(path: Path, kind: str):
     from ..gathering.summaries import prepared
 
     def build():
@@ -166,9 +163,7 @@ def _source_summary(path, kind):
 def load_t100(
     raw_data_dir: str | Path = DEFAULT_RAW_DATA_DIR,
 ) -> pd.DataFrame:
-    raw_data_dir = resolve_legacy_default_path(
-        raw_data_dir, DEFAULT_RAW_DATA_DIR, "data", "raw"
-    )
+    raw_data_dir = resolve_legacy_default_path(raw_data_dir, DEFAULT_RAW_DATA_DIR, "data", "raw")
     cleaned_dfs = []
 
     for year in range(2021, 2026):
@@ -252,9 +247,7 @@ def attribute_t100_to_marketing(
     )
 
     matched = attributed["marketing_carrier"].notna()
-    attributed["carrier"] = attributed["marketing_carrier"].fillna(
-        attributed["operating_carrier"]
-    )
+    attributed["carrier"] = attributed["marketing_carrier"].fillna(attributed["operating_carrier"])
     attributed["attribution_share"] = attributed["attribution_share"].fillna(1.0)
 
     for column in totals:
@@ -264,12 +257,8 @@ def attribute_t100_to_marketing(
     crosswalk = matched & ~direct
     unmatched = ~matched
     attributed["t100_direct_departures"] = attributed["departures"].where(direct, 0.0)
-    attributed["t100_crosswalk_departures"] = attributed["departures"].where(
-        crosswalk, 0.0
-    )
-    attributed["t100_unmapped_departures"] = attributed["departures"].where(
-        unmatched, 0.0
-    )
+    attributed["t100_crosswalk_departures"] = attributed["departures"].where(crosswalk, 0.0)
+    attributed["t100_unmapped_departures"] = attributed["departures"].where(unmatched, 0.0)
 
     metric_weight = attributed["departures"].where(
         attributed["departures"] > 0,
@@ -306,9 +295,7 @@ def attribute_t100_to_marketing(
     has_crosswalk = grouped["t100_crosswalk_departures"] > 0
     has_unmapped = grouped["t100_unmapped_departures"] > 0
     grouped["t100_attribution_method"] = "direct"
-    grouped.loc[has_crosswalk & ~has_direct, "t100_attribution_method"] = (
-        "operator_crosswalk"
-    )
+    grouped.loc[has_crosswalk & ~has_direct, "t100_attribution_method"] = "operator_crosswalk"
     grouped.loc[has_crosswalk & has_direct, "t100_attribution_method"] = "mixed"
     grouped.loc[has_unmapped, "t100_attribution_method"] = "unmapped_operator"
 
@@ -318,9 +305,7 @@ def attribute_t100_to_marketing(
 def load_db1b(
     raw_data_dir: str | Path = DEFAULT_RAW_DATA_DIR,
 ) -> pd.DataFrame:
-    raw_data_dir = resolve_legacy_default_path(
-        raw_data_dir, DEFAULT_RAW_DATA_DIR, "data", "raw"
-    )
+    raw_data_dir = resolve_legacy_default_path(raw_data_dir, DEFAULT_RAW_DATA_DIR, "data", "raw")
     cleaned_dfs = []
 
     for year in range(2021, 2026):
@@ -392,17 +377,13 @@ def load_ontime(
     *,
     return_crosswalk: bool = False,
 ) -> pd.DataFrame | tuple[pd.DataFrame, pd.DataFrame]:
-    raw_data_dir = resolve_legacy_default_path(
-        raw_data_dir, DEFAULT_RAW_DATA_DIR, "data", "raw"
-    )
+    raw_data_dir = resolve_legacy_default_path(raw_data_dir, DEFAULT_RAW_DATA_DIR, "data", "raw")
     cleaned_dfs = []
 
     for year in range(2021, 2026):
         for month in range(1, 13):
             path = (
-                raw_data_dir
-                / "marketing_on_time"
-                / f"Marketing_Carrier_On_Time_{year}_{month}.zip"
+                raw_data_dir / "marketing_on_time" / f"Marketing_Carrier_On_Time_{year}_{month}.zip"
             )
 
             print(f"  Loading On-Time {year}-{month:02d}...")
@@ -438,9 +419,7 @@ def load_ontime_file(
     from ..gathering.cache import columns, managed, read_chunks
 
     if managed(zip_path):
-        available = {
-            column.strip(): column for column in columns(zip_path, first_csv=True)
-        }
+        available = {column.strip(): column for column in columns(zip_path, first_csv=True)}
         resolved = {}
         for logical_name, aliases in ONTIME_ALIASES.items():
             match = next((alias for alias in aliases if alias in available), None)
@@ -461,13 +440,9 @@ def load_ontime_file(
             )
         )
         frame.columns = frame.columns.str.strip()
-        return frame.rename(
-            columns={actual: logical for logical, actual in resolved.items()}
-        )
+        return frame.rename(columns={actual: logical for logical, actual in resolved.items()})
     with zipfile.ZipFile(zip_path, "r") as zip_ref:
-        csv_files = [
-            file for file in zip_ref.namelist() if file.lower().endswith(".csv")
-        ]
+        csv_files = [file for file in zip_ref.namelist() if file.lower().endswith(".csv")]
 
         if not csv_files:
             raise ValueError(f"No CSV file found in ZIP archive: {zip_path}")
@@ -521,9 +496,7 @@ def load_ontime_file(
 
     df.columns = df.columns.str.strip()
 
-    rename_map = {
-        actual_name: logical_name for logical_name, actual_name in resolved.items()
-    }
+    rename_map = {actual_name: logical_name for logical_name, actual_name in resolved.items()}
 
     df.rename(
         columns=rename_map,
@@ -632,15 +605,11 @@ def unzip_to_df(
     from ..gathering.cache import managed, read_chunks
 
     if managed(zip_path):
-        frame = next(
-            read_chunks(zip_path, chunksize=None, first_csv=True, exact_columns=usecols)
-        )
+        frame = next(read_chunks(zip_path, chunksize=None, first_csv=True, exact_columns=usecols))
         frame.columns = frame.columns.str.strip()
         return frame
     with zipfile.ZipFile(zip_path, "r") as zip_ref:
-        csv_files = [
-            file for file in zip_ref.namelist() if file.lower().endswith(".csv")
-        ]
+        csv_files = [file for file in zip_ref.namelist() if file.lower().endswith(".csv")]
 
         if not csv_files:
             raise ValueError(f"No CSV file found in ZIP archive: {zip_path}")
@@ -656,9 +625,7 @@ def unzip_to_df(
         actual_columns = {column.strip(): column for column in header.columns}
 
         if usecols is not None:
-            missing_columns = [
-                column for column in usecols if column not in actual_columns
-            ]
+            missing_columns = [column for column in usecols if column not in actual_columns]
 
             if missing_columns:
                 raise ValueError(
@@ -676,9 +643,7 @@ def unzip_to_df(
         with zip_ref.open(csv_name) as csv_file:
             df = pd.read_csv(
                 csv_file,
-                usecols=(
-                    pd.Index(columns_to_read) if columns_to_read is not None else None
-                ),
+                usecols=(pd.Index(columns_to_read) if columns_to_read is not None else None),
                 low_memory=False,
             )
 

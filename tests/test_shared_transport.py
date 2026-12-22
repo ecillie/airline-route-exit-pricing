@@ -16,7 +16,7 @@ from airline_research.shared_io.transport import (
 )
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class ExampleResponse:
     chunks: tuple[bytes, ...] = ()
     content_type: str = "application/zip"
@@ -40,7 +40,7 @@ class ExampleResponse:
         return iter(self.chunks)
 
 
-@dataclass(slots=True, kw_only=True)
+@dataclass(slots=True)
 class RecordingGuard:
     calls: list[tuple[Path, int]] = field(default_factory=list)
     failure: OSError | None = None
@@ -90,9 +90,7 @@ class TestSharedTransport:
             stream_zip_response(
                 ExampleResponse(chunks=(b"bad archive",)),
                 destination,
-                TransportDependencies(
-                    guard_download=RecordingGuard(), valid_zip=valid_zip_archive
-                ),
+                TransportDependencies(guard_download=RecordingGuard(), valid_zip=valid_zip_archive),
             )
 
         assert destination.read_bytes() == b"previous"
@@ -111,9 +109,7 @@ class TestSharedTransport:
             stream_zip_response(
                 ExampleResponse(chunks=(zip_bytes,)),
                 destination,
-                TransportDependencies(
-                    guard_download=guard, valid_zip=valid_zip_archive
-                ),
+                TransportDependencies(guard_download=guard, valid_zip=valid_zip_archive),
             )
 
         assert destination.read_bytes() == b"previous"
@@ -133,9 +129,7 @@ class TestSharedTransport:
                 dependencies,
             )
         with pytest.raises(RuntimeError, match="HTTP failed"):
-            stream_zip_response(
-                ExampleResponse(status_error=True), destination, dependencies
-            )
+            stream_zip_response(ExampleResponse(status_error=True), destination, dependencies)
 
         assert not destination.exists()
         assert not (tmp_path / "table.zip.part").exists()

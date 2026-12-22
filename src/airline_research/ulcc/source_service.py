@@ -3,21 +3,13 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 
 import pandas as pd
 
-
-@runtime_checkable
-class ChunkReader(Protocol):
-    def __call__(
-        self, path: Path, *, wanted_columns: set[str]
-    ) -> Iterable[pd.DataFrame]: ...
+type ChunkReader = Callable[..., Iterable[pd.DataFrame]]
 
 
-def filter_quarters(
-    frame: pd.DataFrame, start: str | None, end: str | None
-) -> pd.DataFrame:
+def filter_quarters(frame: pd.DataFrame, start: str | None, end: str | None) -> pd.DataFrame:
     keep = pd.Series(True, index=frame.index)
     if start:
         keep &= frame["quarter"] >= pd.Period(start, freq="Q")
@@ -26,7 +18,7 @@ def filter_quarters(
     return frame.loc[keep].copy()
 
 
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class SourceReadService:
     read_chunks: ChunkReader
     t100_columns: frozenset[str]
@@ -36,9 +28,7 @@ class SourceReadService:
 
     def read_kind(self, path: Path, kind: str) -> Iterable[pd.DataFrame]:
         columns = self.t100_columns if kind == "t100" else self.db1b_columns
-        standardizer = (
-            self.standardize_t100 if kind == "t100" else self.standardize_db1b
-        )
+        standardizer = self.standardize_t100 if kind == "t100" else self.standardize_db1b
         for raw_frame in self.read_chunks(path, wanted_columns=set(columns)):
             yield standardizer(raw_frame, path)
 

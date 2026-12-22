@@ -3,7 +3,7 @@
 import html
 import re
 import zipfile
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
@@ -28,17 +28,11 @@ class ZipResponse(Protocol):
     def iter_content(self, chunk_size: int) -> Iterator[bytes]: ...
 
 
-@runtime_checkable
-class DownloadGuard(Protocol):
-    def __call__(self, destination: Path, additional: int) -> None: ...
+type DownloadGuard = Callable[[Path, int], None]
+type ValidateArchive = Callable[[Path], bool]
 
 
-@runtime_checkable
-class ValidateArchive(Protocol):
-    def __call__(self, path: Path) -> bool: ...
-
-
-@dataclass(slots=True, kw_only=True, frozen=True)
+@dataclass(slots=True, frozen=True)
 class TransportDependencies:
     guard_download: DownloadGuard
     valid_zip: ValidateArchive
@@ -88,9 +82,7 @@ def stream_zip_response(
     response.raise_for_status()
     if "text/html" in response.headers.get("Content-Type", "").lower():
         preview = response.text[:300].replace("\n", " ")
-        raise RuntimeError(
-            f"BTS returned HTML instead of a ZIP for {destination.name}: {preview}"
-        )
+        raise RuntimeError(f"BTS returned HTML instead of a ZIP for {destination.name}: {preview}")
     temporary = destination.with_suffix(destination.suffix + ".part")
     with temporary.open("wb") as output:
         for chunk in response.iter_content(chunk_size=1024 * 1024):
