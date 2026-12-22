@@ -159,6 +159,9 @@ def test_ulcc_loader_aggregates_manifest_quarters_inside_the_range(folder):
     assert result["db1b_distance"].tolist() == [2400.0, 2400.0]
     assert result["airport_1"].tolist() == ["JFK", "JFK"]
     assert result["average_fare"].tolist() == [200.0, 300.0]
+    assert isinstance(result["quarter"].dtype, pd.PeriodDtype)
+    assert result["sampled_passengers"].dtype == "float64"
+    assert result["average_fare"].dtype == "float64"
 
 
 def test_ulcc_loader_accepts_a_range_wider_than_the_manifest(folder):
@@ -201,7 +204,8 @@ def test_business_model_loader_weights_fares_and_keeps_numeric_dtypes(folder):
     assert result["year"].tolist() == [2021]
     assert result["db1b_quarters"].tolist() == [2]
     assert result["db1b_average_fare_usd"].tolist() == [pytest.approx(125.0)]
-    assert pd.api.types.is_integer_dtype(result["year"])
+    assert result["year"].dtype == "int64"
+    assert result["db1b_average_fare_usd"].dtype == "float64"
 
 
 def test_business_model_loader_blanks_the_fare_below_the_minimum_quarters(folder):
@@ -243,6 +247,8 @@ def test_dataset_builder_reads_the_published_quarters_with_integer_keys(tmp_path
     assert len(result) == 18
     assert result["year"].dtype == "int64"
     assert result["quarter"].dtype == "int64"
+    assert result["db1b_passengers"].dtype == "float64"
+    assert result["avg_fare"].dtype == "float64"
     assert result["db1b_passengers"].eq(4.0).all()
     assert result["avg_fare"].eq(125.0).all()
     assert result["carrier"].eq("AA").all()
