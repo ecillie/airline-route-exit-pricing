@@ -4,7 +4,7 @@ from pathlib import Path
 
 import requests
 
-from ..bts import stream_response_to_zip, valid_zip, webform_state
+from ..ingestion.common.bts import stream_response_to_zip, valid_zip, webform_state
 
 T100_FORM_URL = "https://www.transtats.bts.gov/DL_SelectFields.aspx"
 

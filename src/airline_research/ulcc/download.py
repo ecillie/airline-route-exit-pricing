@@ -9,7 +9,7 @@ from typing import cast
 import pandas as pd
 import requests
 
-from ..bts import stream_response_to_zip, valid_zip
+from ..ingestion.common.bts import stream_response_to_zip, valid_zip
 from .domain import QuarterlyExitOptions
 from .raw_download import T100_FORM_URL as T100_FORM_URL
 from .raw_download import download_raw_t100_year

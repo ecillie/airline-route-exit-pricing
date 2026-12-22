@@ -722,7 +722,7 @@ def _read_chunks_with_services(
         members = [m for m in members if m["member"].lower().endswith(".csv")][:1]
         if not members:
             raise ValueError(f"No CSV file found in ZIP archive: {Path(path).name}")
-    from ..bts import normalize_column_name
+    from ..ingestion.common.bts import normalize_column_name
 
     for member in members:
         available = member["columns"]

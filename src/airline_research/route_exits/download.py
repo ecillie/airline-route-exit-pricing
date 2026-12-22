@@ -9,7 +9,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-from ..bts import discover_files
+from ..ingestion.common.bts import discover_files
 from .config import MARKETING_FORM_PARAMS as MARKETING_FORM_PARAMS
 from .config import MARKETING_FORM_URL as MARKETING_FORM_URL
 from .domain import MonthlyExitOptions

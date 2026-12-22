@@ -20,8 +20,8 @@ def download_form_by_key(
     month: int | None,
     force: bool,
 ) -> str:
-    from ..business_model.form_catalog import form_specs
     from ..business_model.raw_download import download_raw_form_archive
+    from ..ingestion.common.form_catalog import form_specs
 
     spec = next((item for item in form_specs() if item.key == key), None)
     if spec is None:
@@ -52,8 +52,8 @@ def download_master_raw(destination: Path, *, refresh: bool) -> str:
 
 
 def default_raw_source_dependencies() -> RawSourceDependencies:
-    from ..business_model.form_catalog import form_specs
     from ..business_model.raw_download import download_raw_db1b_quarter
+    from ..ingestion.common.form_catalog import form_specs
     from ..route_exits.raw_download import download_raw_marketing_month
     from ..ulcc.raw_download import download_raw_t100_year
 

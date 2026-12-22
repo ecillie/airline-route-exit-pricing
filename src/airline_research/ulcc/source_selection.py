@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..bts import discover_files
+from ..ingestion.common.bts import discover_files
 
 
 def quarter_from_filename(path: Path) -> pd.Period | None:

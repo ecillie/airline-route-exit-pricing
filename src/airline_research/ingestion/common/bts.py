@@ -7,23 +7,23 @@ from typing import BinaryIO
 import pandas as pd
 import requests
 
-from .util.shared_io.domain import TableReaderOptions
-from .util.shared_io.services import (
+from ...util.shared_io.domain import TableReaderOptions
+from ...util.shared_io.services import (
     discover_source_files,
     read_csv_chunks,
     read_source_table_chunks,
     selected_actual_columns,
 )
-from .util.shared_io.transport import (
+from ...util.shared_io.transport import (
     WEBFORM_STATE_FIELDS as WEBFORM_STATE_FIELDS,
 )
-from .util.shared_io.transport import (
+from ...util.shared_io.transport import (
     TransportDependencies,
     extract_webform_state,
     stream_zip_response,
     valid_zip_archive,
 )
-from .util.shared_io.util import normalize_bts_column_name
+from ...util.shared_io.util import normalize_bts_column_name
 
 SUPPORTED_SUFFIXES = TableReaderOptions().supported_suffixes
 DEFAULT_CHUNK_SIZE = TableReaderOptions().chunksize
@@ -57,7 +57,7 @@ def canonical_airport_pair(
 
 
 def discover_files(inputs: Sequence[str | Path], *, label: str = "input") -> list[Path]:
-    from .gathering.source_adapter import gathering_source_store
+    from ...gathering.source_adapter import gathering_source_store
 
     return discover_source_files(
         inputs,
@@ -92,7 +92,7 @@ def read_table_chunks(
     wanted_columns: set[str] | None = None,
     chunksize: int = DEFAULT_CHUNK_SIZE,
 ) -> Iterable[pd.DataFrame]:
-    from .gathering.source_adapter import gathering_source_store
+    from ...gathering.source_adapter import gathering_source_store
 
     yield from read_source_table_chunks(
         path,
@@ -115,7 +115,7 @@ def webform_state(page: str, *, form_name: str = "BTS form") -> dict[str, str]:
 
 
 def stream_response_to_zip(response: requests.Response, destination: Path) -> None:
-    from .gathering.cache import guard_download
+    from ...gathering.cache import guard_download
 
     stream_zip_response(
         response,

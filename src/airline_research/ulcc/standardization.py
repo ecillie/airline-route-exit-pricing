@@ -7,7 +7,7 @@ from types import MappingProxyType
 import numpy as np
 import pandas as pd
 
-from ..bts import canonical_airport_pair, normalize_columns
+from ..ingestion.common.bts import canonical_airport_pair, normalize_columns
 from .source_selection import quarter_from_filename
 
 
