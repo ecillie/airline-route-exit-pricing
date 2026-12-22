@@ -38,16 +38,9 @@ def download_form_by_key(
 
 
 def download_master_raw(destination: Path, *, refresh: bool) -> str:
-    from ....airports.master_download import (
-        default_master_dependencies,
-        download_raw_master_coordinate,
-    )
-    from .cache import guard_download
-
-    return download_raw_master_coordinate(
-        destination,
-        refresh=refresh,
-        dependencies=default_master_dependencies(guard_download),
+    raise RuntimeError(
+        "The zip-keyed master download is retired; use "
+        "airline_research.ingestion.airports.download_master instead."
     )
 
 
