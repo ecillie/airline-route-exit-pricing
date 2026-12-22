@@ -10,7 +10,7 @@ not contain a BTS identifier.
 import argparse
 import sys
 import zipfile
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 import pandas as pd
@@ -45,10 +45,7 @@ from airline_research.airports.master_download import (
     normalize_column_name as normalize_master_column_name,
 )
 from airline_research.airports.policy import AirportChunkPolicy as AirportChunkPolicy
-from airline_research.airports.source_service import INPUT_FIELDS as INPUT_FIELDS
-from airline_research.airports.source_service import (
-    SUPPORTED_SUFFIXES as SUPPORTED_SUFFIXES,
-)
+from airline_research.airports.source_service import AirportSource
 from airline_research.airports.use_cases import (
     AirportDependencies as AirportDependencies,
 )
@@ -61,7 +58,6 @@ BTS_MASTER_URL = dimension.BTS_MASTER_URL
 EndpointFields = observations.EndpointFields
 ENDPOINTS = observations.ENDPOINTS
 MasterArchiveFetch = acquisition.MasterArchiveFetch
-ObservedEvidenceFetch = observations.ObservedEvidenceFetch
 master_download_dependencies = acquisition.master_download_dependencies
 airport_key_from_id = dimension.airport_key_from_id
 get_airport_master_mtime = cli.get_airport_master_mtime
@@ -85,16 +81,14 @@ def download_master_coordinate(destination: Path, *, refresh: bool = False) -> s
     return acquisition.download_master_coordinate(destination, refresh=refresh)
 
 
-def discover_files(inputs: Sequence[Path]) -> list[Path]:
-    return source_service.discover_airport_inputs(inputs)
+def discover_files(inputs: Sequence[Path]) -> list[AirportSource]:
+    return source_service.discover_airport_sources(inputs)
 
 
-def read_input_chunks(path: Path, *, chunksize: int) -> Iterable[pd.DataFrame]:
-    yield from source_service.read_airport_input_chunks(path, chunksize=chunksize)
-
-
-def collect_observed_airports(files: Sequence[Path], *, chunksize: int) -> tuple[pd.DataFrame, int]:
-    return observations.collect_observed_airports(files, chunksize=chunksize)
+def collect_observed_airports(
+    sources: Sequence[AirportSource], *, chunksize: int
+) -> tuple[pd.DataFrame, int]:
+    return observations.collect_observed_airports(sources, chunksize=chunksize)
 
 
 def load_master_coordinate(path: Path) -> pd.DataFrame:
