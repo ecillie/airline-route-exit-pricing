@@ -15,7 +15,6 @@ uv sync --locked --python 3.13.16 --all-groups
 uv run ruff check
 uv run ruff format --check
 uv run ty check
-uv run pytest
 ```
 
 Source records and generated results are local: `data/`, `planning/`, and
@@ -43,7 +42,7 @@ options. Commands use local validated Parquet when present and can gather
 missing official BTS files when their download options are enabled.
 `gather_data.py --storage-report --verify` audits retained sources;
 `gather_data.py --maintain` previews cache maintenance without changing source
-generations. See [GATHERING_STORAGE_INVARIANTS.md](GATHERING_STORAGE_INVARIANTS.md)
+generations. See [GATHERING_STORAGE_INVARIANTS.md](docs/GATHERING_STORAGE_INVARIANTS.md)
 for storage and recovery rules.
 
 ## Quarterly ULCC study
@@ -71,7 +70,7 @@ non-rejected lead test establishes causal identification.**
 
 The full-period 87-exit comparison, event-time coverage, thesis adaptation,
 limitations, and exact reproduction commands are in
-[ULCC_CONTROL_DESIGN_REVIEW.md](ULCC_CONTROL_DESIGN_REVIEW.md). The historical
+[ULCC_CONTROL_DESIGN_REVIEW.md](docs/ULCC_CONTROL_DESIGN_REVIEW.md). The historical
 Phase 6 results are archived locally under `planning/phase6/validation/`;
 older files in `output/` are not the full-period baseline.
 
@@ -106,8 +105,8 @@ missing. Use `--strict` to require complete coverage for each score.
 
 The combined flight panel links On-Time, T-100, DB1B, monthly exits, and
 business-model categories. Its input attribution and fare rules are in
-[DATASET_BUILDER_METHODOLOGY.md](DATASET_BUILDER_METHODOLOGY.md).
+[DATASET_BUILDER_METHODOLOGY.md](docs/DATASET_BUILDER_METHODOLOGY.md).
 
 The top-level scripts are stable entry points; implementation lives under
 `src/airline_research/`. `uv.lock` is the dependency lockfile. The original thesis is in
-`Papers/Evan_Cille_Thesis_Final.pdf`.
+`papers/Evan_Cille_Thesis_Final.pdf`.

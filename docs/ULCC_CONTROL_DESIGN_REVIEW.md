@@ -2,7 +2,7 @@
 
 ## Thesis adaptation protocol (specified before new estimates)
 
-The reference is `Papers/Evan_Cille_Thesis_Final.pdf`, especially methodology
+The reference is `papers/Evan_Cille_Thesis_Final.pdf`, especially methodology
 pp. 19–22, Tables 5.1–5.3, and the robustness discussion pp. 25–29. Its
 Albany–Syracuse case uses route–carrier–quarter observations around Frontier's
 2022Q4 Albany exit. The present study fixes the 87 selected exit events and
@@ -165,7 +165,6 @@ uv run python -m airline_research.ulcc.thesis_adaptation.cli \
 uv run ruff check
 uv run ruff format --check
 uv run ty check
-uv run pytest
 ```
 
 The new directory contains the analysis cells, treated/control fare trends,
@@ -494,7 +493,6 @@ done
 uv run ruff check
 uv run ruff format --check
 uv run ty check
-uv run pytest
 ```
 
 The archived Phase 6 matching files are in

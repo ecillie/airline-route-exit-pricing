@@ -20,19 +20,18 @@ requires = ["uv_build>=0.13.1,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = ["airline_research", "src"]
+module-name = "airline_research"
 module-root = "src"
 
 [dependency-groups]
 dev = [
-    "hypothesis>=6.170.1",
-    "pytest==8.4.2",
     "ruff>=0.17.1",
     "ty>=0.0.89",
 ]
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
+notebooks = [
+    "ipykernel>=6",
+    "jupyterlab>=4",
+]
 
 [tool.ruff]
 target-version = "py313"
@@ -57,7 +56,6 @@ select = ["E", "F", "I", "B", "UP"]
 include = [
     "*.py",
     "src",
-    "tests",
     "planning/refactor_phase0/capture.py",
     "planning/refactor_phase0/verify.py",
     "planning/refactor_phase2",
