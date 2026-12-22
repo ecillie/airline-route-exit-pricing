@@ -7,23 +7,23 @@ from typing import BinaryIO
 import pandas as pd
 import requests
 
-from .shared_io.domain import TableReaderOptions
-from .shared_io.services import (
+from .util.shared_io.domain import TableReaderOptions
+from .util.shared_io.services import (
     discover_source_files,
     read_csv_chunks,
     read_source_table_chunks,
     selected_actual_columns,
 )
-from .shared_io.transport import (
+from .util.shared_io.transport import (
     WEBFORM_STATE_FIELDS as WEBFORM_STATE_FIELDS,
 )
-from .shared_io.transport import (
+from .util.shared_io.transport import (
     TransportDependencies,
     extract_webform_state,
     stream_zip_response,
     valid_zip_archive,
 )
-from .shared_io.util import normalize_bts_column_name
+from .util.shared_io.util import normalize_bts_column_name
 
 SUPPORTED_SUFFIXES = TableReaderOptions().supported_suffixes
 DEFAULT_CHUNK_SIZE = TableReaderOptions().chunksize
