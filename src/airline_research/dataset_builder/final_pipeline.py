@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..paths import default_project_root, resolve_legacy_default_path
+from ..util.paths import default_project_root, resolve_legacy_default_path
 from .assign_carrier_category import add_carrier_type
 from .commands.domain import (
     FinalBuildOptions,

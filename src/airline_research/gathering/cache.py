@@ -29,7 +29,7 @@ import pyarrow.csv as pacsv
 import pyarrow.parquet as pq
 from pydantic import __version__ as pydantic_version
 
-from ..paths import default_project_root, is_checkout_package
+from ..util.paths import default_project_root, is_checkout_package
 from . import schemas, store
 from .domain import GatheringPaths
 from .policy import CapacityPolicy

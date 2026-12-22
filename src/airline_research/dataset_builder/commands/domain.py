@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ...paths import default_project_root
+from ...util.paths import default_project_root
 
 PROJECT_ROOT = Path(__file__).absolute().parents[4]
 

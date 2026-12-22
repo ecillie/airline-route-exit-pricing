@@ -5,7 +5,7 @@ from types import MappingProxyType
 
 import pandas as pd
 
-from ..paths import resolve_legacy_default_path
+from ..util.paths import resolve_legacy_default_path
 
 PROJECT_ROOT = Path(__file__).absolute().parents[3]
 DEFAULT_SCORE_PATH = PROJECT_ROOT / "output" / "business_model_spectrum" / "spectrum_summary.csv"

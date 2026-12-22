@@ -17,11 +17,11 @@ def resolve_project_root(package_root: Path, working_directory: Path) -> Path:
 
 
 def default_project_root() -> Path:
-    return resolve_project_root(Path(__file__).resolve().parent, Path.cwd())
+    return resolve_project_root(Path(__file__).resolve().parent.parent, Path.cwd())
 
 
 def is_checkout_package() -> bool:
-    return checkout_project_root(Path(__file__).resolve().parent) is not None
+    return checkout_project_root(Path(__file__).resolve().parent.parent) is not None
 
 
 def resolve_legacy_default_path(

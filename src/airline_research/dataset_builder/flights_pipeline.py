@@ -6,7 +6,7 @@ from types import MappingProxyType
 
 import pandas as pd
 
-from ..paths import resolve_legacy_default_path
+from ..util.paths import resolve_legacy_default_path
 from .commands.domain import (
     FlightBuildOptions,
     default_combined_output_path,
