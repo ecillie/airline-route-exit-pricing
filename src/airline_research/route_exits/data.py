@@ -14,6 +14,8 @@ from ..ingestion.common.bts import (
     read_table_chunks,
 )
 from ..ingestion.common.gathering.summaries import prepared
+from ..ingestion.common.manifest import read_manifest
+from ..ingestion.t100 import read_t100
 from . import aggregation, source_service, standardization
 from .config import (
     KNOWN_CARRIER_NAMES,
@@ -65,8 +67,19 @@ def read_csv_chunks(
     )
 
 
-def read_file(path: Path) -> Iterable[pd.DataFrame]:
-    yield from _source_read_service().read_t100(path)
+def t100_years_in_range(folder: Path, start: pd.Period | None, end: pd.Period | None) -> list[str]:
+    """Return the recorded T-100 years of ``folder`` overlapping the month range."""
+    first = str(start.year) if start is not None else ""
+    last = str(end.year) if end is not None else "9999"
+    selected = [year for year in sorted(read_manifest(folder)) if first <= year <= last]
+    if not selected:
+        raise FileNotFoundError(f"No T-100 years in {folder} overlap the requested period.")
+    return selected
+
+
+def read_t100_year(folder: Path, year: str) -> Iterable[pd.DataFrame]:
+    raw = read_t100(folder, [year], columns=sorted(T100_COLUMNS))
+    yield _source_read_service().read_t100(raw)
 
 
 def _resolve_marketing_columns(frame: pd.DataFrame) -> pd.DataFrame:
@@ -83,7 +96,6 @@ def _source_read_service() -> source_service.SourceReadService:
         normalize_columns=normalize_columns,
         select_t100_columns=selected_columns,
         resolve_marketing_columns=_resolve_marketing_columns,
-        t100_columns=frozenset(T100_COLUMNS),
         marketing_columns=frozenset(MARKETING_INPUT_COLUMNS),
     )
 
@@ -145,21 +157,18 @@ def load_monthly_routes_with_options(
     )
     pieces: list[pd.DataFrame] = []
     rows_read = 0
-    for path in files_for_month_range(
-        list(options.t100),
-        label="T-100 input",
-        start=start,
-        end=end,
-    ):
-        source_pieces, source_rows = source_service.prepare_t100_source(
-            path,
-            source_options,
-            read_file=read_file,
-            standardize=standardize_chunk,
-            aggregate=aggregation.aggregate_t100_chunk,
-        )
-        pieces.extend(source_pieces)
-        rows_read += source_rows
+    for value in options.t100:
+        folder = Path(value).expanduser()
+        for year in t100_years_in_range(folder, start, end):
+            source_pieces, source_rows = source_service.prepare_t100_source(
+                folder / f"{year}.parquet",
+                source_options,
+                read_file=lambda _path, folder=folder, year=year: read_t100_year(folder, year),
+                standardize=standardize_chunk,
+                aggregate=aggregation.aggregate_t100_chunk,
+            )
+            pieces.extend(source_pieces)
+            rows_read += source_rows
     if not pieces:
         raise ValueError("No qualifying T-100 records were found.")
     return (

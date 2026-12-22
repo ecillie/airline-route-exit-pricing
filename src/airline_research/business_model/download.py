@@ -11,6 +11,7 @@ from types import MappingProxyType
 import requests
 
 from ..ingestion import db1b as db1b_ingestion
+from ..ingestion import t100 as t100_ingestion
 from ..ingestion.common.bts import (
     normalize_column_name,
 )
@@ -103,12 +104,7 @@ def download_form_archive(
 
     if managed(destination):
         reused = cached(destination) and not force
-        shared_t100 = spec.key == "t100" and destination.name == spec.filename.format(year=year)
-        fetch = (
-            None
-            if shared_t100
-            else FormArchiveFetch(session=session, spec=spec, year=year, month=month)
-        )
+        fetch = FormArchiveFetch(session=session, spec=spec, year=year, month=month)
         ensure(destination, force=force, fetch=fetch)
         available = {normalize_column_name(c) for c in columns(destination)}
         if not all(
@@ -135,6 +131,26 @@ def download_db1b_quarter(
         (folder / f"{period}.parquet").unlink(missing_ok=True)
     fetched = db1b_ingestion.download_db1b(folder, start=period, end=period, session=session)
     return "downloaded" if fetched else "reused"
+
+
+def download_t100_year(
+    session: requests.Session, folder: Path, *, year: int, force: bool = False
+) -> str:
+    if force:
+        (folder / f"{year}.parquet").unlink(missing_ok=True)
+    fetched = t100_ingestion.download_t100(folder, start=str(year), end=str(year), session=session)
+    return "downloaded" if fetched else "reused"
+
+
+@dataclass(slots=True, frozen=True)
+class T100DownloadAction:
+    session: requests.Session
+    folder: Path
+    year: int
+    force: bool
+
+    def __call__(self) -> str:
+        return download_t100_year(self.session, self.folder, year=self.year, force=self.force)
 
 
 @dataclass(slots=True, frozen=True)
@@ -226,6 +242,18 @@ def collect(
                     )
                     counts[status] += 1
                     print(f"{status.capitalize()} {description}: {directory}")
+            continue
+
+        if key == "t100":
+            directory = root / "t100"
+            for year in range(start_year, end_year + 1):
+                description = f"t100 {year}"
+                status = _attempt(
+                    T100DownloadAction(session=session, folder=directory, year=year, force=force),
+                    description,
+                )
+                counts[status] += 1
+                print(f"{status.capitalize()} {description}: {directory}")
             continue
 
         spec = SPECS[key]

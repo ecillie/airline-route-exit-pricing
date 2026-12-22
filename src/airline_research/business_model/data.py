@@ -20,6 +20,7 @@ from ..ingestion.common.bts import (
 from ..ingestion.common.gathering.summaries import prepared
 from ..ingestion.common.manifest import read_manifest
 from ..ingestion.db1b import DB1B_SCHEMA, read_db1b
+from ..ingestion.t100 import T100_SCHEMA, read_t100
 from .config import DEFAULT_CARRIER_NAMES, METRIC_SPECS
 
 T100_COLUMNS = frozenset(
@@ -178,6 +179,19 @@ def _calendar_days_in_year(value: int) -> int:
     return 366 if calendar.isleap(int(value)) else 365
 
 
+def _t100_parquet_columns() -> list[str]:
+    return [name for name in T100_SCHEMA.names if normalize_column_name(name) in T100_COLUMNS]
+
+
+def _t100_years_in_range(folder: Path, start_year: int | None, end_year: int | None) -> list[str]:
+    return [
+        year
+        for year in sorted(read_manifest(folder))
+        if (start_year is None or int(year) >= start_year)
+        and (end_year is None or int(year) <= end_year)
+    ]
+
+
 def load_t100(
     inputs: Sequence[str | Path],
     *,
@@ -186,60 +200,61 @@ def load_t100(
     carriers: set[str] | None,
     min_departures: float,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]:
-    files = _files_in_year_range(
-        existing_files(inputs, label="T-100"),
-        start_year=start_year,
-        end_year=end_year,
-    )
-    if not files:
+    sources = [
+        (Path(value).expanduser(), year)
+        for value in inputs
+        for year in _t100_years_in_range(Path(value).expanduser(), start_year, end_year)
+    ]
+    if not sources:
         raise FileNotFoundError("No T-100 files were found.")
     pieces: list[pd.DataFrame] = []
     rows_read = 0
     rows_kept = 0
-    for path in files:
-        for raw in read_table_chunks(path, wanted_columns=set(T100_COLUMNS)):
-            rows_read += len(raw)
-            frame = normalize_columns(raw)
-            frame, year = _year_filter(frame, start_year=start_year, end_year=end_year)
-            if frame.empty:
-                continue
-            if "CLASS" in frame:
-                frame = frame[clean_code(frame["CLASS"]).eq("F")].copy()
-                year = year.loc[frame.index]
-            carrier = _carrier(frame)
-            origin_col = _first_column(frame, ("ORIGIN",))
-            dest_col = _first_column(frame, ("DEST", "DESTINATION"))
-            if origin_col is None or dest_col is None:
-                raise ValueError(f"{path} is missing ORIGIN or DEST.")
-            clean = pd.DataFrame(
-                {
-                    "carrier": carrier,
-                    "carrier_name": _carrier_name(frame, carrier),
-                    "year": year,
-                    "origin": clean_code(frame[origin_col]),
-                    "destination": clean_code(frame[dest_col]),
-                    "departures": _numeric(frame, ("DEPARTURES_PERFORMED",)),
-                    "seats": _numeric(frame, ("SEATS",)),
-                    "passengers": _numeric(frame, ("PASSENGERS",)),
-                    "distance": _numeric(frame, ("DISTANCE",)),
-                    "air_time_minutes": _numeric(frame, ("AIR_TIME",)),
-                }
-            )
-            clean = _carrier_filter(clean, carriers)
-            clean = clean[
-                clean["carrier"].notna()
-                & clean["origin"].notna()
-                & clean["destination"].notna()
-                & clean["departures"].fillna(0).gt(0)
-                & clean["distance"].fillna(0).gt(0)
-            ].copy()
-            if clean.empty:
-                continue
-            clean["asm"] = clean["seats"].fillna(0) * clean["distance"]
-            clean["rpm"] = clean["passengers"].fillna(0) * clean["distance"]
-            clean["departure_miles"] = clean["departures"] * clean["distance"]
-            rows_kept += len(clean)
-            pieces.append(clean)
+    for folder, year_key in sources:
+        path = folder / f"{year_key}.parquet"
+        raw = read_t100(folder, [year_key], columns=_t100_parquet_columns())
+        rows_read += len(raw)
+        frame = normalize_columns(raw)
+        frame, year = _year_filter(frame, start_year=start_year, end_year=end_year)
+        if frame.empty:
+            continue
+        if "CLASS" in frame:
+            frame = frame[clean_code(frame["CLASS"]).eq("F")].copy()
+            year = year.loc[frame.index]
+        carrier = _carrier(frame)
+        origin_col = _first_column(frame, ("ORIGIN",))
+        dest_col = _first_column(frame, ("DEST", "DESTINATION"))
+        if origin_col is None or dest_col is None:
+            raise ValueError(f"{path} is missing ORIGIN or DEST.")
+        clean = pd.DataFrame(
+            {
+                "carrier": carrier,
+                "carrier_name": _carrier_name(frame, carrier),
+                "year": year,
+                "origin": clean_code(frame[origin_col]),
+                "destination": clean_code(frame[dest_col]),
+                "departures": _numeric(frame, ("DEPARTURES_PERFORMED",)),
+                "seats": _numeric(frame, ("SEATS",)),
+                "passengers": _numeric(frame, ("PASSENGERS",)),
+                "distance": _numeric(frame, ("DISTANCE",)),
+                "air_time_minutes": _numeric(frame, ("AIR_TIME",)),
+            }
+        )
+        clean = _carrier_filter(clean, carriers)
+        clean = clean[
+            clean["carrier"].notna()
+            & clean["origin"].notna()
+            & clean["destination"].notna()
+            & clean["departures"].fillna(0).gt(0)
+            & clean["distance"].fillna(0).gt(0)
+        ].copy()
+        if clean.empty:
+            continue
+        clean["asm"] = clean["seats"].fillna(0) * clean["distance"]
+        clean["rpm"] = clean["passengers"].fillna(0) * clean["distance"]
+        clean["departure_miles"] = clean["departures"] * clean["distance"]
+        rows_kept += len(clean)
+        pieces.append(clean)
     if not pieces:
         raise ValueError("No scheduled passenger T-100 records remained after filtering.")
 
@@ -300,7 +315,7 @@ def load_t100(
     return (
         totals,
         top_airports.sort_values(carrier_keys + ["airport_rank"]),
-        {"files": len(files), "rows_read": rows_read, "rows_kept": rows_kept},
+        {"files": len(sources), "rows_read": rows_read, "rows_kept": rows_kept},
     )
 
 

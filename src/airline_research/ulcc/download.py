@@ -10,9 +10,8 @@ import pandas as pd
 import requests
 
 from ..ingestion import db1b as db1b_ingestion
+from ..ingestion import t100 as t100_ingestion
 from .domain import QuarterlyExitOptions
-from .raw_download import T100_FORM_URL as T100_FORM_URL
-from .raw_download import download_raw_t100_year
 
 DB1B_LAST_QUARTER = cast(pd.Period, pd.Period("2025Q2", freq="Q"))
 
@@ -73,14 +72,8 @@ def download_db1b(
 
 
 def download_t100_year(session: requests.Session, directory: Path, year: int) -> None:
-    destination = directory / f"T100_Domestic_Segment_{year}.zip"
-    from ..ingestion.common.gathering.cache import ensure, managed
-
-    if managed(destination):
-        ensure(destination)
-        print(f"Using Parquet data for {destination}")
-        return
-    download_raw_t100_year(session, directory, year)
+    print(f"Downloading T-100 {year} ...", flush=True)
+    t100_ingestion.download_t100(directory, start=str(year), end=str(year), session=session)
 
 
 def download_inputs(args: argparse.Namespace) -> None:

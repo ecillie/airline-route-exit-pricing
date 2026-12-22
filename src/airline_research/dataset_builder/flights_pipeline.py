@@ -8,6 +8,7 @@ import pandas as pd
 
 from ..ingestion.common.periods import expand
 from ..ingestion.db1b import read_db1b
+from ..ingestion.t100 import read_t100
 from ..util.paths import resolve_legacy_default_path
 from .commands.domain import (
     FlightBuildOptions,
@@ -153,9 +154,7 @@ def _source_summary(path: Path, kind: str):
     from ..ingestion.common.gathering.summaries import prepared
 
     def build():
-        if kind == "ontime":
-            return clean_ontime_detail(load_ontime_file(path))
-        return clean_t100(unzip_to_df(path, usecols=list(T100_COLUMNS)))
+        return clean_ontime_detail(load_ontime_file(path))
 
     return prepared(path, "combined." + kind, {}, build)
 
@@ -164,14 +163,15 @@ def load_t100(
     raw_data_dir: str | Path = DEFAULT_RAW_DATA_DIR,
 ) -> pd.DataFrame:
     raw_data_dir = resolve_legacy_default_path(raw_data_dir, DEFAULT_RAW_DATA_DIR, "data", "raw")
+    folder = raw_data_dir / "t100"
     cleaned_dfs = []
 
-    for year in range(2021, 2026):
-        path = raw_data_dir / "t100" / f"T100_Domestic_Segment_{year}.zip"
-
+    for year in expand("year", "2021", "2025"):
         print(f"  Loading T100 {year}...")
 
-        cleaned_dfs.append(_source_summary(path, "t100"))
+        raw = read_t100(folder, [year], columns=T100_COLUMNS)
+        raw = raw.astype({"YEAR": "int64", "QUARTER": "int64"})
+        cleaned_dfs.append(clean_t100(raw))
 
     return pd.concat(
         cleaned_dfs,

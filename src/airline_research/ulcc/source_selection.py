@@ -62,3 +62,13 @@ def db1b_periods_in_range(folder: Path, start: str | None, end: str | None) -> l
     if not selected:
         raise FileNotFoundError(f"No db1b quarters in {folder} overlap the requested period.")
     return selected
+
+
+def t100_years_in_range(folder: Path, start: str | None, end: str | None) -> list[str]:
+    """Return the recorded T-100 years of ``folder`` overlapping the quarter range, oldest first."""
+    first = str(pd.Period(start, freq="Q").year) if start else ""
+    last = str(pd.Period(end, freq="Q").year) if end else "9999"
+    selected = [year for year in sorted(read_manifest(folder)) if first <= year <= last]
+    if not selected:
+        raise FileNotFoundError(f"No t100 years in {folder} overlap the requested period.")
+    return selected
