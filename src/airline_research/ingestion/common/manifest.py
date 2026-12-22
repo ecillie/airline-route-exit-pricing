@@ -19,6 +19,7 @@ class PeriodRecord:
     sha256: str
     url: str
     downloaded_at: str
+    source_sha256: str = ""
 
 
 def _sha256(path: Path) -> str:
@@ -56,7 +57,14 @@ def _write_manifest(folder: Path, records: dict[str, PeriodRecord]) -> None:
 
 
 def record_period(
-    folder: Path, period: str, staged: Path, *, rows: int, url: str, downloaded_at: str
+    folder: Path,
+    period: str,
+    staged: Path,
+    *,
+    rows: int,
+    url: str,
+    downloaded_at: str,
+    source_sha256: str = "",
 ) -> PeriodRecord:
     """Move ``staged`` into ``folder`` and add its manifest entry as one step.
 
@@ -72,6 +80,7 @@ def record_period(
         sha256=_sha256(staged),
         url=url,
         downloaded_at=downloaded_at,
+        source_sha256=source_sha256,
     )
     records = read_manifest(folder)
     records[period] = record

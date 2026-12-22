@@ -184,3 +184,34 @@ def test_resolve_override_replaces_default():
 
 def test_resolve_uses_default_without_override():
     assert resolve("quarter", ("2024Q1", "2024Q2"), None) == ["2024Q1", "2024Q2"]
+
+
+def test_manifest_without_source_sha256_reads_back_empty(tmp_path):
+    folder = tmp_path / "src"
+    folder.mkdir()
+    entry = {
+        "file": "p.parquet",
+        "rows": 1,
+        "sha256": "abc",
+        "url": "u",
+        "downloaded_at": "2024-01-01T00:00:00Z",
+    }
+    (folder / "manifest.json").write_text(json.dumps({"periods": {"p": entry}}))
+
+    assert read_manifest(folder)["p"].source_sha256 == ""
+
+
+def test_source_sha256_round_trips_through_manifest(tmp_path):
+    folder = tmp_path / "src"
+    written = record_period(
+        folder,
+        "p",
+        stage(tmp_path, "p.tmp"),
+        rows=1,
+        url="u",
+        downloaded_at="2024-01-01T00:00:00Z",
+        source_sha256="f" * 64,
+    )
+
+    assert written.source_sha256 == "f" * 64
+    assert read_manifest(folder)["p"].source_sha256 == "f" * 64
