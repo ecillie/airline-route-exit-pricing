@@ -108,3 +108,50 @@ def test_member_selection(tmp_path):
     assert convert_zip_member_to_parquet(two, destination, SCHEMA, member="b.csv") == 1
     with pytest.raises(ValueError):
         convert_zip_member_to_parquet(two, destination, SCHEMA, member="c.csv")
+
+
+TRAILING = "id,fare,carrier,\n1,2.5,NK,\n2,,F9,\n"
+
+
+def test_ignore_columns_skips_unnamed_trailing_column(tmp_path):
+    source = make_zip(tmp_path / "a.zip", {"a.csv": TRAILING})
+    destination = tmp_path / "a.parquet"
+
+    rows = convert_zip_member_to_parquet(source, destination, SCHEMA, ignore_columns=[""])
+
+    table = pq.read_table(destination)
+    assert rows == 2
+    assert table.schema.equals(SCHEMA)
+    assert table.to_pylist() == [
+        {"id": 1, "fare": 2.5, "carrier": "NK"},
+        {"id": 2, "fare": None, "carrier": "F9"},
+    ]
+
+
+def test_trailing_column_without_ignore_still_fails_naming_it(tmp_path):
+    source = make_zip(tmp_path / "a.zip", {"a.csv": TRAILING})
+    destination = tmp_path / "out" / "a.parquet"
+
+    with pytest.raises(ValueError, match=r"unexpected \['']"):
+        convert_zip_member_to_parquet(source, destination, SCHEMA)
+
+    assert list(destination.parent.iterdir()) == []
+
+
+def test_ignore_does_not_relax_other_unexpected_columns(tmp_path):
+    source = make_zip(tmp_path / "a.zip", {"a.csv": "id,fare,carrier,extra,\n1,2.5,NK,x,\n"})
+    destination = tmp_path / "a.parquet"
+
+    with pytest.raises(ValueError, match="extra"):
+        convert_zip_member_to_parquet(source, destination, SCHEMA, ignore_columns=[""])
+
+
+@pytest.mark.parametrize("ignored", ["absent", "fare"])
+def test_ignore_of_missing_or_required_column_raises(tmp_path, ignored):
+    source = make_zip(tmp_path / "a.zip", {"a.csv": TRAILING})
+    destination = tmp_path / "out" / "a.parquet"
+
+    with pytest.raises(ValueError, match=ignored):
+        convert_zip_member_to_parquet(source, destination, SCHEMA, ignore_columns=["", ignored])
+
+    assert list(destination.parent.iterdir()) == []

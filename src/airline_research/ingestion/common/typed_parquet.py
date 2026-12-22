@@ -2,6 +2,7 @@
 
 import os
 import zipfile
+from collections.abc import Collection
 from pathlib import Path
 
 import pyarrow as pa
@@ -31,12 +32,17 @@ def convert_zip_member_to_parquet(
     *,
     member: str | None = None,
     block_bytes: int = 8 * 1024**2,
+    ignore_columns: Collection[str] = (),
 ) -> int:
     """Write one CSV/TXT member of ``source`` to ``destination`` as Parquet typed by ``schema``.
 
     The member is read in blocks of ``block_bytes`` and written batch by batch. The file is
     built beside ``destination`` and moved into place only once it is complete and its row
     count matches the batches read. Returns the row count.
+
+    ``ignore_columns`` names CSV columns the schema deliberately omits, such as the unnamed
+    column a trailing comma on every row creates. They are skipped and not written; naming a
+    column the CSV lacks or the schema requires raises ``ValueError``.
     """
     temp = destination.with_name(f".{destination.name}.tmp")
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -55,6 +61,14 @@ def convert_zip_member_to_parquet(
             )
             header = set(reader.schema.names)
             expected = set(schema.names)
+            ignored = set(ignore_columns)
+            if ignored - header or ignored & expected:
+                raise ValueError(
+                    f"Ignored columns invalid for {source}: "
+                    f"not in CSV {sorted(ignored - header)}, required by schema "
+                    f"{sorted(ignored & expected)}"
+                )
+            header -= ignored
             if header != expected:
                 raise ValueError(
                     f"CSV columns differ from schema in {source}: "
