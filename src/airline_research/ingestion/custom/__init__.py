@@ -1,4 +1,4 @@
-"""Hand-maintained airport CBD distances: typed Parquet beside the CSV under data/manual."""
+"""Hand-maintained airport CBD distances: typed Parquet in the raw custom folder beside the CSV."""
 
 from .ingest import ingest_custom as ingest_custom
 from .reader import read_custom as read_custom
