@@ -374,13 +374,15 @@ def expected_marketing():
 
 
 def test_load_ontime_pins_rows(on_time_raw):
-    frame = flights_pipeline.load_ontime(on_time_raw)
+    frame = flights_pipeline.build_ontime_route_quarters(on_time_raw)
 
     assert_pinned(frame, expected_marketing())
 
 
 def test_load_ontime_pins_rows_and_carrier_crosswalk(on_time_raw):
-    frame, crosswalk = flights_pipeline.load_ontime(on_time_raw, return_crosswalk=True)
+    frame, crosswalk = flights_pipeline.build_ontime_route_quarters(
+        on_time_raw, return_crosswalk=True
+    )
 
     assert_pinned(frame, expected_marketing())
     filler = [("AAA-BBB", "AAA", "BBB", *when, "ZZ", "ZZ", 1.0) for when in QUARTERS]
@@ -418,4 +420,4 @@ def test_load_ontime_pins_nulls_that_raise(tmp_path, row, error, message):
     write_on_time(tmp_path, [row])
 
     with pytest.raises(error, match=message):
-        flights_pipeline.load_ontime(tmp_path)
+        flights_pipeline.build_ontime_route_quarters(tmp_path)

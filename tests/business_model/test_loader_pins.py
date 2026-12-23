@@ -633,7 +633,7 @@ def test_load_ontime_pins_rows(tmp_path, basis, carriers, expected):
         },
     )
 
-    frame, rows_read = business_data.load_ontime(
+    frame, rows_read = business_data.summarize_ontime_carrier_years(
         [folder],
         start_year=2021,
         end_year=2021,
@@ -714,7 +714,7 @@ def test_load_cbd_distances_pins_rows(tmp_path):
         ("load_p10", {}, ["carrier", "carrier_name", "year", *list(P10_DTYPES)[3:-1]]),
         ("load_b43", {}, list(B43_DTYPES)),
         ("summarize_db1b_carrier_years", {"min_quarters": 1}, list(DB1B_DTYPES)),
-        ("load_ontime", {"min_months": 1}, list(ONTIME_DTYPES)),
+        ("summarize_ontime_carrier_years", {"min_months": 1}, list(ONTIME_DTYPES)),
     ],
 )
 def test_loaders_pin_the_empty_frame_without_sources(loader, extra, columns):

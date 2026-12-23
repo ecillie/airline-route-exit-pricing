@@ -1,14 +1,13 @@
 import argparse
 from collections.abc import Sequence
 from pathlib import Path
-from types import MappingProxyType
 
 import pandas as pd
 
 from ..cleaning.db1b import load_db1b
+from ..cleaning.on_time import load_ontime
 from ..cleaning.t100 import load_t100
 from ..ingestion.common.periods import expand
-from ..ingestion.on_time import read_on_time
 from ..util.paths import resolve_legacy_default_path
 from .commands.domain import (
     FlightBuildOptions,
@@ -60,16 +59,14 @@ DB1B_COLUMNS = (
     "mkt_coupons",
 )
 
-ONTIME_COLUMNS = MappingProxyType(
-    {
-        "YEAR": "year",
-        "MONTH": "month",
-        "MKT_UNIQUE_CARRIER": "carrier",
-        "OP_UNIQUE_CARRIER": "operating_carrier",
-        "ORIGIN": "origin",
-        "DEST": "dest",
-        "CANCELLED": "cancelled",
-    }
+ONTIME_COLUMNS = (
+    "year",
+    "month",
+    "marketing_carrier",
+    "operating_carrier",
+    "origin",
+    "dest",
+    "cancelled",
 )
 
 
@@ -79,7 +76,7 @@ def flight_pipeline(
     raw_data_dir = resolve_legacy_default_path(raw_data_dir, DEFAULT_RAW_DATA_DIR, "data", "raw")
 
     print("Loading On-Time data...")
-    ontime_df, carrier_crosswalk = load_ontime(
+    ontime_df, carrier_crosswalk = build_ontime_route_quarters(
         raw_data_dir,
         return_crosswalk=True,
     )
@@ -334,7 +331,7 @@ def clean_db1b(df: pd.DataFrame) -> pd.DataFrame:
     return route_quarter_carrier
 
 
-def load_ontime(
+def build_ontime_route_quarters(
     raw_data_dir: str | Path = DEFAULT_RAW_DATA_DIR,
     *,
     return_crosswalk: bool = False,
@@ -346,8 +343,9 @@ def load_ontime(
     for period in expand("month", "2021-01", "2025-12"):
         print(f"  Loading On-Time {period}...")
 
-        raw = read_on_time(folder, [period], columns=list(ONTIME_COLUMNS))
-        raw = raw.rename(columns=dict(ONTIME_COLUMNS)).astype({"year": "int64", "month": "int64"})
+        raw = load_ontime(folder, period, columns=ONTIME_COLUMNS)
+        raw = raw.rename(columns={"marketing_carrier": "carrier"})
+        raw = raw.astype({"year": "int64", "month": "int64"})
         cleaned_dfs.append(clean_ontime_detail(raw))
 
     combined_df = pd.concat(

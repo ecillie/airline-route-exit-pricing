@@ -10,13 +10,13 @@ import numpy as np
 import pandas as pd
 
 from ..cleaning.db1b import load_db1b
+from ..cleaning.on_time import load_ontime
 from ..cleaning.t100 import load_t100
 from ..ingestion.b43 import read_b43
-from ..ingestion.common.bts import clean_code, normalize_column_name, normalize_columns
+from ..ingestion.common.bts import clean_code
 from ..ingestion.common.manifest import read_manifest
 from ..ingestion.custom import read_custom
 from ..ingestion.custom.schema import PERIOD as CBD_PERIOD
-from ..ingestion.on_time import ON_TIME_SCHEMA, read_on_time
 from ..ingestion.p6 import read_p6
 from ..ingestion.p10 import read_p10
 from ..ingestion.p12 import read_p12
@@ -44,23 +44,17 @@ DB1B_COLUMNS = (
     "passengers",
     "mkt_fare",
 )
-ONTIME_COLUMNS = frozenset(
-    {
-        "YEAR",
-        "MONTH",
-        "MKT_UNIQUE_CARRIER",
-        "MARKETING_AIRLINE_NETWORK",
-        "OP_UNIQUE_CARRIER",
-        "OPERATING_AIRLINE",
-        "CANCELLED",
-        "DIVERTED",
-        "DEP_DEL15",
-        "DEPDELAY15",
-        "DEP_DELAY_NEW",
-        "ARR_DEL15",
-        "ARRDELAY15",
-        "ARR_DELAY_NEW",
-    }
+ONTIME_COLUMNS = (
+    "year",
+    "month",
+    "marketing_carrier",
+    "operating_carrier",
+    "dep_delay_new",
+    "dep_del15",
+    "arr_delay_new",
+    "arr_del15",
+    "cancelled",
+    "diverted",
 )
 
 
@@ -606,10 +600,6 @@ def summarize_db1b_carrier_years(
     return annual[columns], rows_read
 
 
-def _ontime_parquet_columns() -> list[str]:
-    return [name for name in ON_TIME_SCHEMA.names if normalize_column_name(name) in ONTIME_COLUMNS]
-
-
 def _ontime_months_in_range(
     folder: Path, start_year: int | None, end_year: int | None
 ) -> list[str]:
@@ -622,39 +612,31 @@ def _ontime_months_in_range(
 
 
 def _ontime_month_pieces(
-    raw: pd.DataFrame,
+    frame: pd.DataFrame,
     start_year: int | None,
     end_year: int | None,
     carriers: set[str] | None,
-    carrier_aliases: Sequence[str],
-    carrier_basis: str,
+    carrier_column: str,
 ) -> list[pd.DataFrame]:
-    frame = normalize_columns(raw)
-    frame, year = _year_filter(frame, start_year=start_year, end_year=end_year)
+    frame, year = _year_filter(frame, start_year=start_year, end_year=end_year, column="year")
     if frame.empty:
         return []
-    carrier_column = _first_column(frame, carrier_aliases)
-    if carrier_column is None:
-        raise ValueError(
-            f"On-time input lacks a {carrier_basis}-carrier column; "
-            f"available columns: {list(frame.columns[:30])}"
-        )
     carrier = clean_code(frame[carrier_column])
-    cancelled = _numeric(frame, ("CANCELLED",), 0).fillna(0)
-    diverted = _numeric(frame, ("DIVERTED",), 0).fillna(0)
-    dep_del15 = _numeric(frame, ("DEP_DEL15", "DEPDELAY15"))
+    cancelled = _numeric(frame, ("cancelled",), 0).fillna(0)
+    diverted = _numeric(frame, ("diverted",), 0).fillna(0)
+    dep_del15 = _numeric(frame, ("dep_del15",))
     if dep_del15.isna().all():
-        delay = _numeric(frame, ("DEP_DELAY_NEW",))
+        delay = _numeric(frame, ("dep_delay_new",))
         dep_del15 = delay.ge(15).where(delay.notna())
-    arr_del15 = _numeric(frame, ("ARR_DEL15", "ARRDELAY15"))
+    arr_del15 = _numeric(frame, ("arr_del15",))
     if arr_del15.isna().all():
-        delay = _numeric(frame, ("ARR_DELAY_NEW",))
+        delay = _numeric(frame, ("arr_delay_new",))
         arr_del15 = delay.ge(15).where(delay.notna())
     clean = pd.DataFrame(
         {
             "carrier": carrier,
             "year": year,
-            "month": _numeric(frame, ("MONTH",)),
+            "month": _numeric(frame, ("month",)),
             "dep_valid": (cancelled < 0.5) & dep_del15.notna(),
             "dep_on_time": (cancelled < 0.5) & dep_del15.lt(0.5),
             "arr_valid": (cancelled < 0.5) & (diverted < 0.5) & arr_del15.notna(),
@@ -674,7 +656,7 @@ def _ontime_month_pieces(
     ]
 
 
-def load_ontime(
+def summarize_ontime_carrier_years(
     inputs: Sequence[str | Path] | None,
     *,
     start_year: int | None,
@@ -685,22 +667,16 @@ def load_ontime(
 ) -> tuple[pd.DataFrame, int]:
     if carrier_basis not in {"operating", "marketing"}:
         raise ValueError("on-time carrier basis must be 'operating' or 'marketing'")
-    carrier_aliases = (
-        ("OP_UNIQUE_CARRIER", "OPERATING_AIRLINE")
-        if carrier_basis == "operating"
-        else ("MKT_UNIQUE_CARRIER", "MARKETING_AIRLINE_NETWORK")
-    )
+    carrier_column = f"{carrier_basis}_carrier"
     pieces: list[pd.DataFrame] = []
     rows_read = 0
     for value in inputs or []:
         folder = Path(value).expanduser()
         for month in _ontime_months_in_range(folder, start_year, end_year):
-            raw = read_on_time(folder, [month], columns=_ontime_parquet_columns())
-            rows_read += len(raw)
+            frame = load_ontime(folder, month, columns=ONTIME_COLUMNS)
+            rows_read += len(frame)
             pieces.extend(
-                _ontime_month_pieces(
-                    raw, start_year, end_year, carriers, carrier_aliases, carrier_basis
-                )
+                _ontime_month_pieces(frame, start_year, end_year, carriers, carrier_column)
             )
     columns = [
         "carrier",
@@ -819,7 +795,7 @@ def build_raw_metrics(
         carriers=carriers,
         min_quarters=min_db1b_quarters,
     )
-    ontime, ontime_rows = load_ontime(
+    ontime, ontime_rows = summarize_ontime_carrier_years(
         ontime_inputs,
         start_year=start_year,
         end_year=end_year,
