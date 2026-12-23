@@ -4,14 +4,16 @@ import pyarrow.parquet as pq
 import pytest
 
 from airline_research.cleaning.db1b import load_db1b
+from airline_research.cleaning.t100 import load_t100
 from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.db1b import DB1B_SCHEMA
+from airline_research.ingestion.t100 import T100_SCHEMA
 
 CLEANED_NAMES = (
     "itin_id mkt_id mkt_coupons year quarter origin_airport_id origin_airport_seq_id "
-    "origin_city_market_id origin origin_country origin_state_fips origin_state "
-    "origin_state_name origin_wac dest_airport_id dest_airport_seq_id dest_city_market_id dest "
-    "dest_country dest_state_fips dest_state dest_state_name dest_wac airport_group wac_group "
+    "origin_city_market_id origin origin_country origin_state_fips origin_state_abr "
+    "origin_state_nm origin_wac dest_airport_id dest_airport_seq_id dest_city_market_id dest "
+    "dest_country dest_state_fips dest_state_abr dest_state_nm dest_wac airport_group wac_group "
     "tk_carrier_change tk_carrier_group op_carrier_change op_carrier_group reporting_carrier "
     "carrier operating_carrier bulk_fare passengers mkt_fare mkt_distance mkt_distance_group "
     "mkt_miles_flown non_stop_miles itin_geo_type mkt_geo_type"
@@ -68,6 +70,20 @@ def test_returns_every_row_of_the_quarter_untouched(folder):
     assert frame.loc[0, "reporting_carrier"] == "OO"
     assert frame.loc[0, "origin"] == " jfk "
     assert frame["mkt_fare"].tolist()[1:3] == [-1.0, -1.0]
+
+
+def test_state_columns_are_named_as_in_t100(folder, tmp_path_factory):
+    t100_folder = tmp_path_factory.mktemp("t100")
+    staged = t100_folder / ".2021.stage"
+    pq.write_table(T100_SCHEMA.empty_table(), staged)
+    record_period(t100_folder, "2021", staged, rows=0, url="synthetic", downloaded_at="2024-01-01")
+
+    db1b = load_db1b(folder, "2021Q1").columns
+    t100 = load_t100(t100_folder, "2021").columns
+
+    assert [name for name in db1b if "_state_" in name] == [
+        name for name in t100 if "_state_" in name
+    ]
 
 
 def test_keeps_ingested_types(folder):
