@@ -1,0 +1,168 @@
+import io
+import zipfile
+
+import pytest
+
+from airline_research.ingestion import airports, b43, custom, db1b, on_time, p6, p10, p12, t100
+from airline_research.ingestion.common.manifest import read_manifest
+from airline_research.ingestion.run_all import run_all
+
+ORDER = ["on_time", "t100", "db1b", "p12", "p6", "p10", "b43", "airports", "custom"]
+SCHEMAS = {
+    "on_time": on_time.ON_TIME_SCHEMA,
+    "t100": t100.T100_SCHEMA,
+    "db1b": db1b.DB1B_SCHEMA,
+    "p12": p12.P12_SCHEMA,
+    "p6": p6.P6_SCHEMA,
+    "p10": p10.P10_SCHEMA,
+    "b43": b43.B43_SCHEMA,
+    "airports": airports.MASTER_SCHEMA,
+}
+FORM_CODES = {
+    "FGK": "on_time",
+    "FIM": "t100",
+    "FMI": "p12",
+    "FME": "p6",
+    "GDF": "p10",
+    "GEH": "b43",
+    "FLL": "airports",
+}
+YEARS = ["2021", "2022", "2023", "2024", "2025"]
+PERIODS = {
+    "on_time": [f"{year}-{month:02d}" for year in YEARS for month in range(1, 13)],
+    "t100": YEARS,
+    "db1b": [f"{year}Q{q}" for year in YEARS for q in range(1, 5)][:-2],
+    "p12": YEARS,
+    "p6": YEARS,
+    "p10": YEARS,
+    "b43": YEARS,
+    "airports": ["master"],
+    "custom": ["airport_cbd_distances"],
+}
+FORM_PAGE = "".join(
+    f'<input type="hidden" name="{name}" value="x" />'
+    for name in ("__VIEWSTATE", "__VIEWSTATEGENERATOR", "__EVENTVALIDATION")
+)
+
+
+def make_zip(source: str) -> bytes:
+    """A one-row archive of empty cells under the source's real header."""
+    names = list(SCHEMAS[source].names)
+    # DB1B rows end in a comma, which reads as an unnamed column.
+    if source == "db1b":
+        names.append("")
+    csv = ",".join(names) + "\n" + "," * (len(names) - 1) + "\n"
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(f"{source}.csv", csv)
+    return buffer.getvalue()
+
+
+class FakeResponse:
+    def __init__(self, body: bytes = b"", text: str = "", url: str = ""):
+        self.body = body
+        self.text = text
+        self.url = url
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def raise_for_status(self):
+        return None
+
+    def iter_content(self, size):
+        yield self.body
+
+
+class FakeSession:
+    """Serve every source; ``ran`` lists the source of each archive requested."""
+
+    def __init__(self):
+        self.headers: dict[str, str] = {}
+        self.ran: list[str] = []
+
+    def get(self, url, **kwargs):
+        if "DB1BMarket_" in url:
+            return self._archive("db1b")
+        return FakeResponse(text=FORM_PAGE, url=url + "?landing")
+
+    def post(self, url, **kwargs):
+        return self._archive(FORM_CODES[kwargs["params"]["gnoyr_VQ"]])
+
+    def _archive(self, source):
+        self.ran.append(source)
+        return FakeResponse(body=make_zip(source))
+
+
+def write_cbd_csv(raw_folder):
+    folder = raw_folder / "custom"
+    folder.mkdir(parents=True)
+    header = ",".join(custom.CBD_SCHEMA.names)
+    row = "AA,American,2021,DFW,1.0,10.0,21.3,note,Dallas,driving,https://example.org"
+    (folder / "airport_cbd_distances.csv").write_text(f"{header}\n{row}\n")
+
+
+def test_full_run_fills_every_source_folder_in_order(tmp_path, monkeypatch):
+    write_cbd_csv(tmp_path)
+    session = FakeSession()
+    real_ingest = custom.ingest_custom
+
+    def logged_ingest(csv_path, folder):
+        session.ran.append("custom")
+        return real_ingest(csv_path, folder)
+
+    monkeypatch.setattr(custom, "ingest_custom", logged_ingest)
+
+    fetched = run_all(raw_folder=tmp_path, session=session)
+
+    assert list(dict.fromkeys(session.ran)) == ORDER
+    assert fetched == PERIODS
+    for name, periods in PERIODS.items():
+        folder = tmp_path / name
+        assert sorted(read_manifest(folder)) == periods
+        assert all((folder / f"{period}.parquet").is_file() for period in periods)
+
+
+def test_second_run_returns_empty_lists_except_custom(tmp_path):
+    write_cbd_csv(tmp_path)
+    run_all(raw_folder=tmp_path, session=FakeSession())
+    second = FakeSession()
+
+    fetched = run_all(raw_folder=tmp_path, session=second)
+
+    assert fetched == {**{name: [] for name in ORDER}, "custom": PERIODS["custom"]}
+    assert second.ran == []
+
+
+@pytest.mark.parametrize("source", ORDER)
+def test_named_source_runs_alone(tmp_path, source):
+    if source == "custom":
+        write_cbd_csv(tmp_path)
+    session = FakeSession()
+
+    fetched = run_all(source, raw_folder=tmp_path, session=session)
+
+    assert fetched == {source: PERIODS[source]}
+    assert set(session.ran) == ({source} - {"custom"})
+    assert [path.name for path in tmp_path.iterdir()] == [source]
+
+
+def test_unknown_source_is_named_and_nothing_runs(tmp_path):
+    session = FakeSession()
+
+    with pytest.raises(ValueError, match="'p99'"):
+        run_all("p99", raw_folder=tmp_path, session=session)
+
+    assert session.ran == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_default_raw_folder_is_raw_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr("airline_research.ingestion.run_all.raw_dir", lambda: tmp_path)
+
+    run_all("p12", session=FakeSession())
+
+    assert (tmp_path / "p12" / "2021.parquet").is_file()
