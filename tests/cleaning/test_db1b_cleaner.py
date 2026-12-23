@@ -81,9 +81,10 @@ def test_state_columns_are_named_as_in_t100(folder, tmp_path_factory):
     db1b = load_db1b(folder, "2021Q1").columns
     t100 = load_t100(t100_folder, "2021").columns
 
-    assert [name for name in db1b if "_state_" in name] == [
+    # The two sources order these columns differently; only the names have to agree.
+    assert sorted(name for name in db1b if "_state_" in name) == sorted(
         name for name in t100 if "_state_" in name
-    ]
+    )
 
 
 def test_keeps_ingested_types(folder):
