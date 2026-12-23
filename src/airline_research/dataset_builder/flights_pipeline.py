@@ -5,9 +5,9 @@ from types import MappingProxyType
 
 import pandas as pd
 
+from ..cleaning.db1b import load_db1b
 from ..cleaning.t100 import load_t100
 from ..ingestion.common.periods import expand
-from ..ingestion.db1b import read_db1b
 from ..ingestion.on_time import read_on_time
 from ..util.paths import resolve_legacy_default_path
 from .commands.domain import (
@@ -49,15 +49,15 @@ T100_COLUMNS = (
 )
 
 DB1B_COLUMNS = (
-    "Year",
-    "Quarter",
-    "Origin",
-    "Dest",
-    "TkCarrier",
-    "Passengers",
-    "MktFare",
-    "MktDistance",
-    "MktCoupons",
+    "year",
+    "quarter",
+    "origin",
+    "dest",
+    "carrier",
+    "passengers",
+    "mkt_fare",
+    "mkt_distance",
+    "mkt_coupons",
 )
 
 ONTIME_COLUMNS = MappingProxyType(
@@ -94,7 +94,7 @@ def flight_pipeline(
     print(f"T100 cleaned: {t100_df.shape}")
 
     print("Loading DB1B data...")
-    db1b_df = load_db1b(raw_data_dir)
+    db1b_df = build_db1b_route_quarters(raw_data_dir)
     print(f"DB1B cleaned: {db1b_df.shape}")
 
     print("Merging datasets...")
@@ -275,7 +275,7 @@ def attribute_t100_to_marketing(
     return grouped
 
 
-def load_db1b(
+def build_db1b_route_quarters(
     raw_data_dir: str | Path = DEFAULT_RAW_DATA_DIR,
 ) -> pd.DataFrame:
     raw_data_dir = resolve_legacy_default_path(raw_data_dir, DEFAULT_RAW_DATA_DIR, "data", "raw")
@@ -285,8 +285,8 @@ def load_db1b(
     for period in expand("quarter", "2021Q1", "2025Q2"):
         print(f"  Loading DB1B {period[:4]} Q{period[-1]}...")
 
-        raw = read_db1b(folder, [period], columns=DB1B_COLUMNS)
-        raw = raw.astype({"Year": "int64", "Quarter": "int64"})
+        raw = load_db1b(folder, period, columns=DB1B_COLUMNS)
+        raw = raw.astype({"year": "int64", "quarter": "int64"})
         cleaned_dfs.append(clean_db1b(raw))
 
     return pd.concat(
@@ -296,30 +296,30 @@ def load_db1b(
 
 
 def clean_db1b(df: pd.DataFrame) -> pd.DataFrame:
-    df = df.loc[df["MktCoupons"].eq(1)].copy()
+    df = df.loc[df["mkt_coupons"].eq(1)].copy()
 
-    df["airport_1"] = df[["Origin", "Dest"]].min(axis=1)
-    df["airport_2"] = df[["Origin", "Dest"]].max(axis=1)
+    df["airport_1"] = df[["origin", "dest"]].min(axis=1)
+    df["airport_2"] = df[["origin", "dest"]].max(axis=1)
 
     df["route"] = df["airport_1"] + "-" + df["airport_2"]
 
-    df["fare_weighted"] = df["MktFare"] * df["Passengers"]
+    df["fare_weighted"] = df["mkt_fare"] * df["passengers"]
 
     route_quarter_carrier = df.groupby(
         [
             "route",
             "airport_1",
             "airport_2",
-            "Year",
-            "Quarter",
-            "TkCarrier",
+            "year",
+            "quarter",
+            "carrier",
         ],
         as_index=False,
         observed=True,
     ).agg(
-        db1b_passengers=("Passengers", "sum"),
+        db1b_passengers=("passengers", "sum"),
         fare_weighted=("fare_weighted", "sum"),
-        db1b_distance=("MktDistance", "mean"),
+        db1b_distance=("mkt_distance", "mean"),
     )
 
     route_quarter_carrier["avg_fare"] = route_quarter_carrier[
@@ -328,15 +328,6 @@ def clean_db1b(df: pd.DataFrame) -> pd.DataFrame:
 
     route_quarter_carrier.drop(
         columns="fare_weighted",
-        inplace=True,
-    )
-
-    route_quarter_carrier.rename(
-        columns={
-            "Year": "year",
-            "Quarter": "quarter",
-            "TkCarrier": "carrier",
-        },
         inplace=True,
     )
 

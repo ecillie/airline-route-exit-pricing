@@ -218,7 +218,7 @@ def test_load_db1b_pins_rows(tmp_path):
         ],
     )
 
-    frame = flights_pipeline.load_db1b(tmp_path)
+    frame = flights_pipeline.build_db1b_route_quarters(tmp_path)
 
     dtypes = {
         "route": "object",
@@ -272,7 +272,7 @@ def test_load_db1b_pins_nulls_that_raise(tmp_path, row, error, message):
     write_db1b(tmp_path, [row])
 
     with pytest.raises(error, match=message):
-        flights_pipeline.load_db1b(tmp_path)
+        flights_pipeline.build_db1b_route_quarters(tmp_path)
 
 
 # ---------------------------------------------------------------------------------- On-time

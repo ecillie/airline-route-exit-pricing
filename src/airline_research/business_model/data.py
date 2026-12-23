@@ -9,13 +9,13 @@ from typing import cast
 import numpy as np
 import pandas as pd
 
+from ..cleaning.db1b import load_db1b
 from ..cleaning.t100 import load_t100
 from ..ingestion.b43 import read_b43
 from ..ingestion.common.bts import clean_code, normalize_column_name, normalize_columns
 from ..ingestion.common.manifest import read_manifest
 from ..ingestion.custom import read_custom
 from ..ingestion.custom.schema import PERIOD as CBD_PERIOD
-from ..ingestion.db1b import DB1B_SCHEMA, read_db1b
 from ..ingestion.on_time import ON_TIME_SCHEMA, read_on_time
 from ..ingestion.p6 import read_p6
 from ..ingestion.p10 import read_p10
@@ -35,22 +35,14 @@ T100_COLUMNS = (
     "distance",
     "air_time",
 )
-DB1B_COLUMNS = frozenset(
-    {
-        "YEAR",
-        "QUARTER",
-        "TK_CARRIER",
-        "TKCARRIER",
-        "RP_CARRIER",
-        "RPCARRIER",
-        "PASSENGERS",
-        "MKT_FARE",
-        "MKTFARE",
-        "ORIGIN_COUNTRY",
-        "ORIGINCOUNTRY",
-        "DEST_COUNTRY",
-        "DESTCOUNTRY",
-    }
+DB1B_COLUMNS = (
+    "year",
+    "quarter",
+    "origin_country",
+    "dest_country",
+    "carrier",
+    "passengers",
+    "mkt_fare",
 )
 ONTIME_COLUMNS = frozenset(
     {
@@ -536,37 +528,25 @@ def load_b43(
     return result[columns], rows_read
 
 
-def _db1b_parquet_columns() -> list[str]:
-    return [name for name in DB1B_SCHEMA.names if normalize_column_name(name) in DB1B_COLUMNS]
-
-
 def _db1b_period_pieces(
-    raw: pd.DataFrame, start_year: int | None, end_year: int | None, carriers: set[str] | None
+    frame: pd.DataFrame, start_year: int | None, end_year: int | None, carriers: set[str] | None
 ) -> list[pd.DataFrame]:
-    frame = normalize_columns(raw)
-    frame, year = _year_filter(frame, start_year=start_year, end_year=end_year)
+    frame, year = _year_filter(frame, start_year=start_year, end_year=end_year, column="year")
     if frame.empty:
         return []
-    origin_country = _first_column(frame, ("ORIGIN_COUNTRY", "ORIGINCOUNTRY"))
-    dest_country = _first_column(frame, ("DEST_COUNTRY", "DESTCOUNTRY"))
-    if origin_country and dest_country:
-        domestic = clean_code(frame[origin_country]).isin({"US", "USA"}) & clean_code(
-            frame[dest_country]
-        ).isin({"US", "USA"})
-        frame = frame.loc[domestic]
-        year = year.loc[frame.index]
-    carrier_col = _first_column(frame, ("TK_CARRIER", "TKCARRIER", "RP_CARRIER", "RPCARRIER"))
-    fare_col = _first_column(frame, ("MKT_FARE", "MKTFARE"))
-    if carrier_col is None or fare_col is None:
-        return []
-    passenger = _numeric(frame, ("PASSENGERS",)).fillna(1)
+    domestic = clean_code(frame["origin_country"]).isin({"US", "USA"}) & clean_code(
+        frame["dest_country"]
+    ).isin({"US", "USA"})
+    frame = frame.loc[domestic]
+    year = year.loc[frame.index]
+    passenger = _numeric(frame, ("passengers",)).fillna(1)
     clean = pd.DataFrame(
         {
-            "carrier": clean_code(frame[carrier_col]),
+            "carrier": clean_code(frame["carrier"]),
             "year": year,
-            "quarter": _numeric(frame, ("QUARTER",)),
+            "quarter": _numeric(frame, ("quarter",)),
             "fare_weight": passenger,
-            "weighted_fare": pd.to_numeric(frame[fare_col], errors="coerce") * passenger,
+            "weighted_fare": _numeric(frame, ("mkt_fare",)) * passenger,
         }
     )
     clean = _carrier_filter(clean, carriers)
@@ -592,7 +572,7 @@ def _db1b_periods_in_years(folder: Path, start_year: int | None, end_year: int |
     ]
 
 
-def load_db1b(
+def summarize_db1b_carrier_years(
     inputs: Sequence[str | Path] | None,
     *,
     start_year: int | None,
@@ -605,9 +585,9 @@ def load_db1b(
     for value in inputs or ():
         folder = Path(value).expanduser()
         for period in _db1b_periods_in_years(folder, start_year, end_year):
-            raw = read_db1b(folder, [period], columns=_db1b_parquet_columns())
-            rows_read += len(raw)
-            pieces.extend(_db1b_period_pieces(raw, start_year, end_year, carriers))
+            frame = load_db1b(folder, period, columns=DB1B_COLUMNS)
+            rows_read += len(frame)
+            pieces.extend(_db1b_period_pieces(frame, start_year, end_year, carriers))
     columns = ["carrier", "year", "db1b_average_fare_usd", "db1b_quarters"]
     if not pieces:
         return pd.DataFrame(columns=pd.Index(columns)), rows_read
@@ -832,7 +812,7 @@ def build_raw_metrics(
     b43, b43_rows = load_b43(
         b43_inputs, start_year=start_year, end_year=end_year, carriers=carriers
     )
-    fares, db1b_rows = load_db1b(
+    fares, db1b_rows = summarize_db1b_carrier_years(
         db1b_inputs,
         start_year=start_year,
         end_year=end_year,

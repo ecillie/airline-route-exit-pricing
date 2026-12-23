@@ -195,7 +195,7 @@ def test_business_model_loader_weights_fares_and_keeps_numeric_dtypes(folder):
     )
     fetch(folder, {"2022Q1": rows}, "2022Q1", "2022Q1")
 
-    result, rows_read = business_data.load_db1b(
+    result, rows_read = business_data.summarize_db1b_carrier_years(
         [folder], start_year=2021, end_year=2021, carriers={"AA"}, min_quarters=2
     )
 
@@ -211,7 +211,7 @@ def test_business_model_loader_weights_fares_and_keeps_numeric_dtypes(folder):
 def test_business_model_loader_blanks_the_fare_below_the_minimum_quarters(folder):
     fetch(folder, {}, "2021Q1", "2021Q1")
 
-    result, _ = business_data.load_db1b(
+    result, _ = business_data.summarize_db1b_carrier_years(
         [folder], start_year=None, end_year=None, carriers=None, min_quarters=4
     )
 
@@ -220,7 +220,7 @@ def test_business_model_loader_blanks_the_fare_below_the_minimum_quarters(folder
 
 
 def test_business_model_loader_skips_a_missing_folder(tmp_path):
-    result, rows_read = business_data.load_db1b(
+    result, rows_read = business_data.summarize_db1b_carrier_years(
         [tmp_path / "absent"], start_year=None, end_year=None, carriers=None, min_quarters=1
     )
 
@@ -242,7 +242,7 @@ def test_dataset_builder_reads_the_published_quarters_with_integer_keys(tmp_path
         "2025Q2",
     )
 
-    result = flights_pipeline.load_db1b(tmp_path)
+    result = flights_pipeline.build_db1b_route_quarters(tmp_path)
 
     assert len(result) == 18
     assert result["year"].dtype == "int64"
@@ -259,4 +259,4 @@ def test_dataset_builder_names_a_quarter_missing_from_the_manifest(tmp_path):
     fetch(tmp_path / "db1b", {}, "2021Q1", "2021Q1")
 
     with pytest.raises(ValueError, match="2021Q2"):
-        flights_pipeline.load_db1b(tmp_path)
+        flights_pipeline.build_db1b_route_quarters(tmp_path)

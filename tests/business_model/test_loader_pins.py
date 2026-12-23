@@ -534,7 +534,7 @@ def test_load_db1b_pins_rows(tmp_path, carriers, expected):
         {"2020Q4": outside, "2021Q1": DB1B_Q1, "2021Q2": DB1B_Q2, "2022Q1": outside},
     )
 
-    frame, rows_read = business_data.load_db1b(
+    frame, rows_read = business_data.summarize_db1b_carrier_years(
         [folder], start_year=2021, end_year=2021, carriers=carriers, min_quarters=2
     )
 
@@ -713,7 +713,7 @@ def test_load_cbd_distances_pins_rows(tmp_path):
         ("load_p6", {}, ["carrier", "carrier_name", "year", "personnel_cost_usd"]),
         ("load_p10", {}, ["carrier", "carrier_name", "year", *list(P10_DTYPES)[3:-1]]),
         ("load_b43", {}, list(B43_DTYPES)),
-        ("load_db1b", {"min_quarters": 1}, list(DB1B_DTYPES)),
+        ("summarize_db1b_carrier_years", {"min_quarters": 1}, list(DB1B_DTYPES)),
         ("load_ontime", {"min_months": 1}, list(ONTIME_DTYPES)),
     ],
 )
