@@ -1,26 +1,21 @@
 """Shared helpers for discovering, reading, and downloading BTS data files."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from pathlib import Path
 from typing import BinaryIO
 
 import pandas as pd
-import requests
 
 from ...util.shared_io.domain import TableReaderOptions
 from ...util.shared_io.services import (
-    discover_source_files,
     read_csv_chunks,
-    read_source_table_chunks,
     selected_actual_columns,
 )
 from ...util.shared_io.transport import (
     WEBFORM_STATE_FIELDS as WEBFORM_STATE_FIELDS,
 )
 from ...util.shared_io.transport import (
-    TransportDependencies,
     extract_webform_state,
-    stream_zip_response,
     valid_zip_archive,
 )
 from ...util.shared_io.util import normalize_bts_column_name
@@ -56,17 +51,6 @@ def canonical_airport_pair(
     return airport_1, airport_2, airport_1 + "-" + airport_2
 
 
-def discover_files(inputs: Sequence[str | Path], *, label: str = "input") -> list[Path]:
-    from .gathering.source_adapter import gathering_source_store
-
-    return discover_source_files(
-        inputs,
-        label=label,
-        store=gathering_source_store(),
-        options=TableReaderOptions(),
-    )
-
-
 def _selected_actual_columns(
     columns: Iterable[object], wanted_columns: set[str] | None
 ) -> list[object] | None:
@@ -86,22 +70,6 @@ def _read_csv_chunks(
     )
 
 
-def read_table_chunks(
-    path: Path,
-    *,
-    wanted_columns: set[str] | None = None,
-    chunksize: int = DEFAULT_CHUNK_SIZE,
-) -> Iterable[pd.DataFrame]:
-    from .gathering.source_adapter import gathering_source_store
-
-    yield from read_source_table_chunks(
-        path,
-        wanted_columns=wanted_columns,
-        chunksize=chunksize,
-        store=gathering_source_store(),
-    )
-
-
 def valid_zip(path: Path) -> bool:
     return valid_zip_archive(path)
 
@@ -111,14 +79,4 @@ def webform_state(page: str, *, form_name: str = "BTS form") -> dict[str, str]:
         page,
         form_name=form_name,
         field_names=WEBFORM_STATE_FIELDS,
-    )
-
-
-def stream_response_to_zip(response: requests.Response, destination: Path) -> None:
-    from .gathering.cache import guard_download
-
-    stream_zip_response(
-        response,
-        destination,
-        TransportDependencies(guard_download=guard_download, valid_zip=valid_zip),
     )
