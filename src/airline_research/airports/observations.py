@@ -7,9 +7,51 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..ingestion.common.gathering.summaries import prepared
-from .master_download import normalize_column_name
-from .source_service import read_airport_input_chunks
+from ..ingestion.common.manifest import read_manifest
+from ..ingestion.db1b.reader import read_db1b
+from ..ingestion.t100.reader import read_t100
+from .source_service import AirportSource
+
+T100_COLUMNS = (
+    "YEAR",
+    "ORIGIN",
+    "ORIGIN_AIRPORT_ID",
+    "ORIGIN_AIRPORT_SEQ_ID",
+    "ORIGIN_CITY_MARKET_ID",
+    "ORIGIN_CITY_NAME",
+    "ORIGIN_STATE_ABR",
+    "DEST",
+    "DEST_AIRPORT_ID",
+    "DEST_AIRPORT_SEQ_ID",
+    "DEST_CITY_MARKET_ID",
+    "DEST_CITY_NAME",
+    "DEST_STATE_ABR",
+)
+DB1B_COLUMNS = (
+    "Year",
+    "Origin",
+    "OriginAirportID",
+    "OriginAirportSeqID",
+    "OriginCityMarketID",
+    "OriginState",
+    "OriginCountry",
+    "Dest",
+    "DestAirportID",
+    "DestAirportSeqID",
+    "DestCityMarketID",
+    "DestState",
+    "DestCountry",
+)
+SOURCE_READERS = {
+    "t100": (read_t100, T100_COLUMNS),
+    "db1b": (read_db1b, DB1B_COLUMNS),
+}
+
+
+def normalize_column_name(value: object) -> str:
+    """Upper-snake a column name, splitting camelCase (DB1B ``OriginAirportID``)."""
+    value = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", str(value).strip())
+    return re.sub(r"[^A-Z0-9]+", "_", value.upper()).strip("_")
 
 
 @dataclass(slots=True, frozen=True)
@@ -25,7 +67,7 @@ class EndpointFields:
 
 ENDPOINTS = (
     EndpointFields(
-        code=("ORIGIN", "ORIGIN_AIRPORT"),
+        code=("ORIGIN",),
         airport_id=("ORIGIN_AIRPORT_ID",),
         airport_seq_id=("ORIGIN_AIRPORT_SEQ_ID",),
         city_market_id=("ORIGIN_CITY_MARKET_ID",),
@@ -34,31 +76,13 @@ ENDPOINTS = (
         country_code=("ORIGIN_COUNTRY",),
     ),
     EndpointFields(
-        code=("DEST", "DESTINATION", "DEST_AIRPORT"),
+        code=("DEST",),
         airport_id=("DEST_AIRPORT_ID",),
         airport_seq_id=("DEST_AIRPORT_SEQ_ID",),
         city_market_id=("DEST_CITY_MARKET_ID",),
         city_name=("DEST_CITY_NAME",),
         state_code=("DEST_STATE", "DEST_STATE_ABR"),
         country_code=("DEST_COUNTRY",),
-    ),
-    EndpointFields(
-        code=("AIRPORT_1",),
-        airport_id=(),
-        airport_seq_id=(),
-        city_market_id=(),
-        city_name=(),
-        state_code=(),
-        country_code=(),
-    ),
-    EndpointFields(
-        code=("AIRPORT_2",),
-        airport_id=(),
-        airport_seq_id=(),
-        city_market_id=(),
-        city_name=(),
-        state_code=(),
-        country_code=(),
     ),
 )
 
@@ -82,27 +106,13 @@ def _numeric_series(frame: pd.DataFrame, aliases: Sequence[str]) -> pd.Series:
     return pd.to_numeric(frame[column], errors="coerce").astype("Int64")
 
 
-def _source_dataset(path: Path) -> str:
-    lower_parts = [part.lower() for part in path.parts]
-    label = next(
-        (name for name in ("db1b", "t100", "expanded_dataset") if name in lower_parts),
-        None,
-    )
-    if label is not None:
-        return label
-    parent = path.parent.name
-    return parent if len(parent) > 0 else "input"
+def _year_series(frame: pd.DataFrame) -> pd.Series:
+    return pd.to_numeric(frame["YEAR"], errors="coerce").astype("Int64")
 
 
-def _year_series(frame: pd.DataFrame, path: Path) -> pd.Series:
-    if "YEAR" in frame:
-        return pd.to_numeric(frame["YEAR"], errors="coerce").astype("Int64")
-    match = re.search(r"(?<!\d)(20\d{2})(?!\d)", path.name)
-    value = int(match.group(1)) if match else pd.NA
-    return pd.Series(value, index=frame.index, dtype="Int64")
-
-
-def _endpoint_records(frame: pd.DataFrame, path: Path, spec: EndpointFields) -> pd.DataFrame:
+def _endpoint_records(
+    frame: pd.DataFrame, label: str, path: Path, spec: EndpointFields
+) -> pd.DataFrame:
     code_column = _first_column(frame, spec.code)
     id_column = _first_column(frame, spec.airport_id)
     if code_column is None and id_column is None:
@@ -117,7 +127,7 @@ def _endpoint_records(frame: pd.DataFrame, path: Path, spec: EndpointFields) -> 
             "input_city_name": _string_series(frame, spec.city_name),
             "input_state_code": _string_series(frame, spec.state_code),
             "input_country_code": _string_series(frame, spec.country_code),
-            "year": _year_series(frame, path),
+            "year": _year_series(frame),
         }
     )
     endpoint["input_airport_code"] = endpoint["input_airport_code"].where(
@@ -128,7 +138,7 @@ def _endpoint_records(frame: pd.DataFrame, path: Path, spec: EndpointFields) -> 
     ].copy()
     if endpoint.empty:
         return endpoint
-    endpoint["source_dataset"] = _source_dataset(path)
+    endpoint["source_dataset"] = label
     endpoint["source_file"] = str(path)
     identity = [
         "input_airport_code",
@@ -150,42 +160,37 @@ def _endpoint_records(frame: pd.DataFrame, path: Path, spec: EndpointFields) -> 
     )
 
 
-def _observed_source_pieces(path: Path, chunksize: int):
+def _observed_period_pieces(
+    source: AirportSource, period: str, chunksize: int
+) -> tuple[list[pd.DataFrame], int]:
+    read, columns = SOURCE_READERS[source.label]
+    path = source.folder / read_manifest(source.folder)[period].file
+    raw = read(source.folder, [period], columns)
+    raw.columns = [normalize_column_name(column) for column in raw.columns]
     pieces = []
-    rows_scanned = 0
-    for raw in read_airport_input_chunks(path, chunksize=chunksize):
-        rows_scanned += len(raw)
-        frame = raw.copy()
-        frame.columns = [normalize_column_name(column) for column in frame.columns]
+    for start in range(0, len(raw), chunksize):
+        frame = raw.iloc[start : start + chunksize]
         for spec in ENDPOINTS:
-            endpoint = _endpoint_records(frame, path, spec)
+            endpoint = _endpoint_records(frame, source.label, path, spec)
             if not endpoint.empty:
                 pieces.append(endpoint)
-    return pieces, rows_scanned
+    return pieces, len(raw)
 
 
-@dataclass(slots=True, frozen=True)
-class ObservedEvidenceFetch:
-    path: Path
-    chunksize: int
-
-    def __call__(self) -> tuple[list[pd.DataFrame], int]:
-        return _observed_source_pieces(self.path, self.chunksize)
-
-
-def collect_observed_airports(files: Sequence[Path], *, chunksize: int) -> tuple[pd.DataFrame, int]:
+def collect_observed_airports(
+    sources: Sequence[AirportSource], *, chunksize: int
+) -> tuple[pd.DataFrame, int]:
+    jobs = [(source, period) for source in sources for period in source.periods]
     pieces: list[pd.DataFrame] = []
     rows_scanned = 0
-    for index, path in enumerate(files, start=1):
-        print(f"[{index}/{len(files)}] Reading {path}", flush=True)
-        source_pieces, source_rows = prepared(
-            path,
-            "airport.evidence",
-            {"chunksize": chunksize, "source_path": str(path)},
-            ObservedEvidenceFetch(path=path, chunksize=chunksize),
+    for index, (source, period) in enumerate(jobs, start=1):
+        print(
+            f"[{index}/{len(jobs)}] Reading {source.label} {period} from {source.folder}",
+            flush=True,
         )
-        pieces.extend(source_pieces)
-        rows_scanned += source_rows
+        period_pieces, period_rows = _observed_period_pieces(source, period, chunksize)
+        pieces.extend(period_pieces)
+        rows_scanned += period_rows
     if not pieces:
         raise ValueError("The inputs contained no recognizable airport columns.")
     return pd.concat(pieces, ignore_index=True), rows_scanned

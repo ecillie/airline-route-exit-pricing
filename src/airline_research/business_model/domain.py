@@ -16,11 +16,11 @@ class BusinessModelOptions:
     t100: tuple[str, ...] = ("data/raw/t100",)
     db1b: tuple[str, ...] = ("data/raw/db1b",)
     on_time: tuple[str, ...] | None = None
-    p12: tuple[str, ...] = ("data/raw/business_model/p12",)
-    p6: tuple[str, ...] = ("data/raw/business_model/p6",)
-    p10: tuple[str, ...] = ("data/raw/business_model/p10",)
-    b43: tuple[str, ...] = ("data/raw/business_model/b43",)
-    cbd_distances: Path = Path("data/manual/airport_cbd_distances.csv")
+    p12: tuple[str, ...] = ("data/raw/p12",)
+    p6: tuple[str, ...] = ("data/raw/p6",)
+    p10: tuple[str, ...] = ("data/raw/p10",)
+    b43: tuple[str, ...] = ("data/raw/b43",)
+    cbd_folder: Path = Path("data/raw/custom")
     metrics_csv: Path | None = None
     start_year: int | None = None
     end_year: int | None = None
@@ -46,9 +46,7 @@ def business_model_options_from_namespace(
     p6 = getattr(args, "p6", defaults.p6) if prepared else args.p6
     p10 = getattr(args, "p10", defaults.p10) if prepared else args.p10
     b43 = getattr(args, "b43", defaults.b43) if prepared else args.b43
-    cbd_distances = (
-        getattr(args, "cbd_distances", defaults.cbd_distances) if prepared else args.cbd_distances
-    )
+    cbd_folder = getattr(args, "cbd_folder", defaults.cbd_folder) if prepared else args.cbd_folder
     return BusinessModelOptions(
         t100=tuple(t100),
         db1b=tuple(db1b),
@@ -57,7 +55,7 @@ def business_model_options_from_namespace(
         p6=tuple(p6),
         p10=tuple(p10),
         b43=tuple(b43),
-        cbd_distances=cbd_distances,
+        cbd_folder=cbd_folder,
         metrics_csv=args.metrics_csv,
         start_year=args.start_year,
         end_year=args.end_year,

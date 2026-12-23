@@ -67,6 +67,41 @@ def test_manifest_write_failure_leaves_no_file_or_entry(tmp_path, monkeypatch):
     assert sorted(p.name for p in folder.iterdir()) == ["2024-01.parquet", "manifest.json"]
 
 
+def fail_manifest_write(monkeypatch):
+    def boom(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(manifest, "_write_manifest", boom)
+
+
+def test_manifest_write_failure_restores_previous_period_file(tmp_path, monkeypatch):
+    folder = tmp_path / "src"
+    first = record(folder, tmp_path, "2024-01", b"old bytes")
+    before = (folder / "manifest.json").read_text()
+
+    fail_manifest_write(monkeypatch)
+    with pytest.raises(OSError, match="disk full"):
+        record(folder, tmp_path, "2024-01", b"new bytes")
+    monkeypatch.undo()
+
+    assert (folder / "2024-01.parquet").read_bytes() == b"old bytes"
+    assert (folder / "manifest.json").read_text() == before
+    assert read_manifest(folder) == {"2024-01": first}
+    assert missing_periods(folder, ["2024-01"]) == []
+    assert sorted(p.name for p in folder.iterdir()) == ["2024-01.parquet", "manifest.json"]
+
+
+def test_manifest_write_failure_leaves_nothing_for_new_period(tmp_path, monkeypatch):
+    folder = tmp_path / "src"
+
+    fail_manifest_write(monkeypatch)
+    with pytest.raises(OSError, match="disk full"):
+        record(folder, tmp_path, "2024-01")
+    monkeypatch.undo()
+
+    assert list(folder.iterdir()) == []
+
+
 def test_manifest_json_is_sorted_and_indented(tmp_path):
     folder = tmp_path / "src"
     record(folder, tmp_path, "2024-02")
@@ -149,3 +184,34 @@ def test_resolve_override_replaces_default():
 
 def test_resolve_uses_default_without_override():
     assert resolve("quarter", ("2024Q1", "2024Q2"), None) == ["2024Q1", "2024Q2"]
+
+
+def test_manifest_without_source_sha256_reads_back_empty(tmp_path):
+    folder = tmp_path / "src"
+    folder.mkdir()
+    entry = {
+        "file": "p.parquet",
+        "rows": 1,
+        "sha256": "abc",
+        "url": "u",
+        "downloaded_at": "2024-01-01T00:00:00Z",
+    }
+    (folder / "manifest.json").write_text(json.dumps({"periods": {"p": entry}}))
+
+    assert read_manifest(folder)["p"].source_sha256 == ""
+
+
+def test_source_sha256_round_trips_through_manifest(tmp_path):
+    folder = tmp_path / "src"
+    written = record_period(
+        folder,
+        "p",
+        stage(tmp_path, "p.tmp"),
+        rows=1,
+        url="u",
+        downloaded_at="2024-01-01T00:00:00Z",
+        source_sha256="f" * 64,
+    )
+
+    assert written.source_sha256 == "f" * 64
+    assert read_manifest(folder)["p"].source_sha256 == "f" * 64

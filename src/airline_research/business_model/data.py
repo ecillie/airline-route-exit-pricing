@@ -2,23 +2,23 @@
 
 import calendar
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import cast
 
 import numpy as np
 import pandas as pd
 
-from ..ingestion.common.bts import (
-    clean_code,
-    discover_files,
-    normalize_column_name,
-    normalize_columns,
-    read_table_chunks,
-)
+from ..ingestion.b43 import read_b43
+from ..ingestion.common.bts import clean_code, normalize_column_name, normalize_columns
 from ..ingestion.common.manifest import read_manifest
+from ..ingestion.custom import read_custom
+from ..ingestion.custom.schema import PERIOD as CBD_PERIOD
 from ..ingestion.db1b import DB1B_SCHEMA, read_db1b
 from ..ingestion.on_time import ON_TIME_SCHEMA, read_on_time
+from ..ingestion.p6 import read_p6
+from ..ingestion.p10 import read_p10
+from ..ingestion.p12 import read_p12
 from ..ingestion.t100 import T100_SCHEMA, read_t100
 from .config import DEFAULT_CARRIER_NAMES, METRIC_SPECS
 
@@ -75,38 +75,24 @@ ONTIME_COLUMNS = frozenset(
 )
 
 
-def existing_files(inputs: Sequence[str | Path] | None, *, label: str) -> list[Path]:
-    if not inputs:
-        return []
-    from ..ingestion.common.gathering.cache import managed, registered
-
-    existing = [
-        Path(value).expanduser()
-        for value in inputs
-        if Path(value).expanduser().exists() or managed(Path(value)) or registered(Path(value))
+def _manifest_years(folder: Path, start_year: int | None, end_year: int | None) -> list[str]:
+    return [
+        year
+        for year in sorted(read_manifest(folder))
+        if (start_year is None or int(year) >= start_year)
+        and (end_year is None or int(year) <= end_year)
     ]
-    if not existing:
-        return []
-    return discover_files(existing, label=label)
 
 
-def _files_in_year_range(
-    files: Sequence[Path],
-    *,
-    start_year: int | None,
-    end_year: int | None,
-) -> list[Path]:
-    selected: list[Path] = []
-    for path in files:
-        match = re.search(r"(?<!\d)(20\d{2})(?!\d)", path.name)
-        if match:
-            year = int(match.group(1))
-            if start_year is not None and year < start_year:
-                continue
-            if end_year is not None and year > end_year:
-                continue
-        selected.append(path)
-    return selected
+def _manifest_sources(
+    inputs: Sequence[str | Path] | None, start_year: int | None, end_year: int | None
+) -> list[tuple[Path, str]]:
+    folders = [Path(value).expanduser() for value in inputs or ()]
+    return [
+        (folder, year)
+        for folder in folders
+        for year in _manifest_years(folder, start_year, end_year)
+    ]
 
 
 def _first_column(frame: pd.DataFrame, aliases: Sequence[str]) -> str | None:
@@ -182,15 +168,6 @@ def _t100_parquet_columns() -> list[str]:
     return [name for name in T100_SCHEMA.names if normalize_column_name(name) in T100_COLUMNS]
 
 
-def _t100_years_in_range(folder: Path, start_year: int | None, end_year: int | None) -> list[str]:
-    return [
-        year
-        for year in sorted(read_manifest(folder))
-        if (start_year is None or int(year) >= start_year)
-        and (end_year is None or int(year) <= end_year)
-    ]
-
-
 def load_t100(
     inputs: Sequence[str | Path],
     *,
@@ -199,11 +176,7 @@ def load_t100(
     carriers: set[str] | None,
     min_departures: float,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]:
-    sources = [
-        (Path(value).expanduser(), year)
-        for value in inputs
-        for year in _t100_years_in_range(Path(value).expanduser(), start_year, end_year)
-    ]
+    sources = _manifest_sources(inputs, start_year, end_year)
     if not sources:
         raise FileNotFoundError("No T-100 files were found.")
     pieces: list[pd.DataFrame] = []
@@ -327,60 +300,49 @@ def _domestic_rows(frame: pd.DataFrame) -> pd.DataFrame:
     return frame.loc[domestic].copy() if domestic.any() else frame
 
 
+_FORM41_ID_COLUMNS = ("YEAR", "UNIQUE_CARRIER", "UNIQUE_CARRIER_NAME")
+
+
+def _blank_as_missing(values: pd.Series) -> pd.Series:
+    """Typed Parquet keeps an empty string where the CSV readers had a missing value."""
+    return values.mask(values.eq(""))
+
+
 def _load_form41_numeric(
     inputs: Sequence[str | Path] | None,
     *,
-    fields: dict[str, Sequence[str]],
+    read: Callable[..., pd.DataFrame],
+    id_columns: Sequence[str],
+    fields: dict[str, str],
     start_year: int | None,
     end_year: int | None,
     carriers: set[str] | None,
-    label: str,
     quarterly_coverage_column: str | None,
 ) -> tuple[pd.DataFrame, int]:
-    files = _files_in_year_range(
-        existing_files(inputs, label=label),
-        start_year=start_year,
-        end_year=end_year,
-    )
     pieces: list[pd.DataFrame] = []
     rows_read = 0
-    wanted = {
-        "YEAR",
-        "QUARTER",
-        "UNIQUE_CARRIER",
-        "UNIQUECARRIER",
-        "CARRIER",
-        "UNIQUE_CARRIER_NAME",
-        "UNIQUECARRIERNAME",
-        "CARRIER_NAME",
-        "CARRIERNAME",
-        "CARRIER_REGION",
-        "CARRIERREGION",
-        "REGION",
-        "ENTITY",
-    } | {alias for aliases in fields.values() for alias in aliases}
-    for path in files:
-        for raw in read_table_chunks(path, wanted_columns=wanted):
-            rows_read += len(raw)
-            frame = normalize_columns(raw)
-            frame, year = _year_filter(frame, start_year=start_year, end_year=end_year)
-            frame = _domestic_rows(frame)
-            year = year.loc[frame.index]
-            if frame.empty:
-                continue
-            carrier = _carrier(frame)
-            clean = pd.DataFrame(
-                {
-                    "carrier": carrier,
-                    "carrier_name": _carrier_name(frame, carrier),
-                    "year": year,
-                    "_quarter": _numeric(frame, ("QUARTER",)),
-                    **{name: _numeric(frame, aliases) for name, aliases in fields.items()},
-                }
-            )
-            clean = _carrier_filter(clean, carriers)
-            if not clean.empty:
-                pieces.append(clean)
+    columns = [*id_columns, *fields.values()]
+    for folder, year_key in _manifest_sources(inputs, start_year, end_year):
+        frame = read(folder, [year_key], columns=columns)
+        rows_read += len(frame)
+        frame, year = _year_filter(frame, start_year=start_year, end_year=end_year)
+        frame = _domestic_rows(frame)
+        year = year.loc[frame.index]
+        if frame.empty:
+            continue
+        carrier = _blank_as_missing(_carrier(frame))
+        clean = pd.DataFrame(
+            {
+                "carrier": carrier,
+                "carrier_name": _carrier_name(frame, carrier),
+                "year": year,
+                "_quarter": _numeric(frame, ("QUARTER",)),
+                **{name: _numeric(frame, (column,)) for name, column in fields.items()},
+            }
+        )
+        clean = _carrier_filter(clean, carriers)
+        if not clean.empty:
+            pieces.append(clean)
     if not pieces:
         return pd.DataFrame(
             columns=pd.Index(["carrier", "carrier_name", "year", *fields])
@@ -409,20 +371,18 @@ def load_p12(
 ) -> tuple[pd.DataFrame, int]:
     frame, rows = _load_form41_numeric(
         inputs,
+        read=read_p12,
+        id_columns=_FORM41_ID_COLUMNS + ("QUARTER", "REGION"),
         fields={
-            "operating_expense_usd": ("OP_EXPENSES", "OPEXPENSES"),
-            "passenger_revenue_usd": ("TRANS_REV_PAX", "TRANSREVPAX"),
-            "operating_revenue_usd": ("OP_REVENUES", "OPREVENUES"),
-            "baggage_fees_usd": ("PROP_BAG", "PROPBAG"),
-            "reservation_cancellation_fees_usd": (
-                "RES_CANCEL_FEES",
-                "RESCANCELFEES",
-            ),
+            "operating_expense_usd": "OP_EXPENSES",
+            "passenger_revenue_usd": "TRANS_REV_PAX",
+            "operating_revenue_usd": "OP_REVENUES",
+            "baggage_fees_usd": "PROP_BAG",
+            "reservation_cancellation_fees_usd": "RES_CANCEL_FEES",
         },
         start_year=start_year,
         end_year=end_year,
         carriers=carriers,
-        label="Form 41 P-1.2",
         quarterly_coverage_column="p12_quarters",
     )
     money = [column for column in frame if column.endswith("_usd")]
@@ -439,17 +399,12 @@ def load_p6(
 ) -> tuple[pd.DataFrame, int]:
     frame, rows = _load_form41_numeric(
         inputs,
-        fields={
-            "personnel_cost_usd": (
-                "SALARIES_BENEFITS",
-                "SALARIESBENEFITS",
-                "SALARIES",
-            )
-        },
+        read=read_p6,
+        id_columns=_FORM41_ID_COLUMNS + ("QUARTER", "REGION"),
+        fields={"personnel_cost_usd": "SALARIES_BENEFITS"},
         start_year=start_year,
         end_year=end_year,
         carriers=carriers,
-        label="Form 41 P-6",
         quarterly_coverage_column="p6_quarters",
     )
     if "personnel_cost_usd" in frame:
@@ -466,19 +421,16 @@ def load_p10(
 ) -> tuple[pd.DataFrame, int]:
     frame, rows = _load_form41_numeric(
         inputs,
+        read=read_p10,
+        id_columns=_FORM41_ID_COLUMNS + ("ENTITY",),
         fields={
-            "total_employees": ("TOTAL", "TOTAL_EMPLOYEES"),
-            "pilots_copilots": ("PILOTS_COPILOTS", "PILOTSCOPILOTS"),
-            "other_flight_personnel": (
-                "OTHER_FLIGHT_PERSONNEL",
-                "OTHERFLIGHTPERSONNEL",
-                "OTHER_FLT_PERS",
-            ),
+            "total_employees": "TOTAL",
+            "pilots_copilots": "PILOTS_COPILOTS",
+            "other_flight_personnel": "OTHER_FLT_PERS",
         },
         start_year=start_year,
         end_year=end_year,
         carriers=carriers,
-        label="Form 41 P-10",
         quarterly_coverage_column=None,
     )
     if not frame.empty:
@@ -532,71 +484,44 @@ def load_b43(
     end_year: int | None,
     carriers: set[str] | None,
 ) -> tuple[pd.DataFrame, int]:
-    files = _files_in_year_range(
-        existing_files(inputs, label="Form 41 B-43"),
-        start_year=start_year,
-        end_year=end_year,
-    )
-    wanted = {
-        "YEAR",
-        "UNIQUE_CARRIER",
-        "UNIQUECARRIER",
-        "CARRIER",
-        "UNIQUE_CARRIER_NAME",
-        "UNIQUECARRIERNAME",
-        "CARRIER_NAME",
-        "CARRIERNAME",
-        "TAIL_NUMBER",
-        "TAILNUMBER",
-        "MODEL",
-        "AIRCRAFT_TYPE",
-        "AIRCRAFTTYPE",
-        "AIRCRAFT_STATUS",
-        "AIRCRAFTSTATUS",
-        "OPERATING_STATUS",
-        "OPERATINGSTATUS",
-    }
     pieces: list[pd.DataFrame] = []
     rows_read = 0
-    for path in files:
-        for raw in read_table_chunks(path, wanted_columns=wanted):
-            rows_read += len(raw)
-            frame = normalize_columns(raw)
-            frame, year = _year_filter(frame, start_year=start_year, end_year=end_year)
-            if frame.empty:
-                continue
-            carrier = _carrier(frame)
-            tail_col = _first_column(frame, ("TAIL_NUMBER", "TAILNUMBER"))
-            model_col = _first_column(frame, ("MODEL", "AIRCRAFT_TYPE", "AIRCRAFTTYPE"))
-            if tail_col is None or model_col is None:
-                continue
-            clean = pd.DataFrame(
-                {
-                    "carrier": carrier,
-                    "carrier_name": _carrier_name(frame, carrier),
-                    "year": year,
-                    "tail_number": clean_code(frame[tail_col]),
-                    "model": frame[model_col],
-                }
-            )
-            operating_col = _first_column(frame, ("OPERATING_STATUS", "OPERATINGSTATUS"))
-            if operating_col is not None:
-                operating = clean_code(frame[operating_col])
-                recognized = operating.isin({"Y", "YES", "1", "ACTIVE", "OPERATING"})
-                if recognized.any():
-                    clean = clean.loc[recognized]
-            status_col = _first_column(frame, ("AIRCRAFT_STATUS", "AIRCRAFTSTATUS"))
-            if status_col is not None and not clean.empty:
-                status = clean_code(frame.loc[clean.index, status_col])
-                inactive = status.str.contains(
-                    "RETIRED|DESTROYED|SCRAPPED|STORED|INACTIVE", na=False
-                )
-                clean = clean.loc[~inactive]
-            clean = _carrier_filter(clean, carriers)
-            clean = clean[clean["tail_number"].notna() & clean["tail_number"].ne("")]
-            if not clean.empty:
-                clean["fleet_family"] = clean["model"].map(_fleet_family)
-                pieces.append(clean)
+    columns = [
+        *_FORM41_ID_COLUMNS,
+        "TAIL_NUMBER",
+        "MODEL",
+        "AIRCRAFT_STATUS",
+        "OPERATING_STATUS",
+    ]
+    for folder, year_key in _manifest_sources(inputs, start_year, end_year):
+        frame = read_b43(folder, [year_key], columns=columns)
+        rows_read += len(frame)
+        frame, year = _year_filter(frame, start_year=start_year, end_year=end_year)
+        if frame.empty:
+            continue
+        carrier = _blank_as_missing(_carrier(frame))
+        clean = pd.DataFrame(
+            {
+                "carrier": carrier,
+                "carrier_name": _carrier_name(frame, carrier),
+                "year": year,
+                "tail_number": _blank_as_missing(clean_code(frame["TAIL_NUMBER"])),
+                "model": frame["MODEL"],
+            }
+        )
+        operating = clean_code(frame["OPERATING_STATUS"])
+        recognized = operating.isin({"Y", "YES", "1", "ACTIVE", "OPERATING"})
+        if recognized.any():
+            clean = clean.loc[recognized]
+        if not clean.empty:
+            status = clean_code(frame.loc[clean.index, "AIRCRAFT_STATUS"])
+            inactive = status.str.contains("RETIRED|DESTROYED|SCRAPPED|STORED|INACTIVE", na=False)
+            clean = clean.loc[~inactive]
+        clean = _carrier_filter(clean, carriers)
+        clean = clean[clean["tail_number"].notna()]
+        if not clean.empty:
+            clean["fleet_family"] = clean["model"].map(_fleet_family)
+            pieces.append(clean)
     columns = [
         "carrier",
         "carrier_name",
@@ -833,30 +758,22 @@ def load_ontime(
 
 
 def load_cbd_distances(
-    path: str | Path | None,
+    folder: str | Path | None,
     top_airports: pd.DataFrame,
 ) -> pd.DataFrame:
     columns = ["carrier", "year", "average_top5_airport_cbd_distance_miles"]
-    if path is None or not Path(path).expanduser().is_file():
+    if folder is None:
         return pd.DataFrame(columns=pd.Index(columns))
-    distances = normalize_columns(pd.read_csv(Path(path).expanduser()))
-    aliases = {
-        "carrier": _first_column(distances, ("CARRIER",)),
-        "year": _first_column(distances, ("YEAR",)),
-        "airport": _first_column(distances, ("AIRPORT",)),
-        "distance": _first_column(
-            distances,
-            ("DISTANCE_TO_CBD_MILES", "CBD_DISTANCE_MILES", "DISTANCE_MILES"),
-        ),
-    }
-    if any(value is None for value in aliases.values()):
-        raise ValueError("CBD file must contain carrier, year, airport, and distance_to_cbd_miles.")
+    folder = Path(folder).expanduser()
+    if CBD_PERIOD not in read_manifest(folder):
+        return pd.DataFrame(columns=pd.Index(columns))
+    distances = read_custom(folder, columns=["carrier", "year", "airport", "distance_to_cbd_miles"])
     clean = pd.DataFrame(
         {
-            "carrier": clean_code(distances[aliases["carrier"]]),
-            "year": pd.to_numeric(distances[aliases["year"]], errors="coerce").astype("Int64"),
-            "airport": clean_code(distances[aliases["airport"]]),
-            "distance": pd.to_numeric(distances[aliases["distance"]], errors="coerce"),
+            "carrier": clean_code(distances["carrier"]),
+            "year": pd.to_numeric(distances["year"], errors="coerce").astype("Int64"),
+            "airport": clean_code(distances["airport"]),
+            "distance": pd.to_numeric(distances["distance_to_cbd_miles"], errors="coerce"),
         }
     )
     merged = top_airports.merge(clean, on=["carrier", "year", "airport"], how="left")
@@ -894,7 +811,7 @@ def build_raw_metrics(
     p6_inputs: Sequence[str | Path] | None = None,
     p10_inputs: Sequence[str | Path] | None = None,
     b43_inputs: Sequence[str | Path] | None = None,
-    cbd_path: str | Path | None = None,
+    cbd_folder: str | Path | None = None,
     start_year: int | None = None,
     end_year: int | None = None,
     carriers: set[str] | None = None,
@@ -937,7 +854,7 @@ def build_raw_metrics(
         min_months=min_ontime_months,
         carrier_basis=ontime_carrier_basis,
     )
-    cbd = load_cbd_distances(cbd_path, top_airports)
+    cbd = load_cbd_distances(cbd_folder, top_airports)
 
     metrics = t100.copy()
     for extra in (p12, p6, p10, b43, fares, ontime, cbd):

@@ -2,9 +2,9 @@
 
 import pandas as pd
 
-from .master_download import BTS_FORM_URL
+from ..ingestion.airports.download import FORM_URL
 
-BTS_MASTER_URL = f"{BTS_FORM_URL}?gnoyr_VQ=FLL"
+BTS_MASTER_URL = f"{FORM_URL}?gnoyr_VQ=FLL"
 
 
 def _latest_master(master: pd.DataFrame) -> pd.DataFrame:

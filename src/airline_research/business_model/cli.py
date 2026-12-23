@@ -8,8 +8,9 @@ from pathlib import Path
 
 import pandas as pd
 
+from ..ingestion.common.manifest import read_manifest
 from .config import INDEX_NAMES, METRIC_SPECS
-from .data import build_raw_metrics, existing_files
+from .data import build_raw_metrics
 from .domain import BusinessModelOptions, business_model_options_from_namespace
 from .scoring import score_business_models
 from .use_cases import BusinessModelDependencies, run_business_model_analysis
@@ -53,8 +54,8 @@ def _coverage(raw_metrics: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def _file_count(paths: Sequence[str] | None, label: str) -> int:
-    return len(existing_files(paths, label=label))
+def _file_count(paths: Sequence[str] | None) -> int:
+    return sum(len(read_manifest(Path(value).expanduser())) for value in paths or ())
 
 
 def publish_cbd_template(top_airports: pd.DataFrame, output_dir: Path) -> None:
@@ -147,14 +148,15 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="On-time monthly Parquet folder(s). Defaults to data/raw/on_time when present.",
     )
-    parser.add_argument("--p12", nargs="+", default=["data/raw/business_model/p12"])
-    parser.add_argument("--p6", nargs="+", default=["data/raw/business_model/p6"])
-    parser.add_argument("--p10", nargs="+", default=["data/raw/business_model/p10"])
-    parser.add_argument("--b43", nargs="+", default=["data/raw/business_model/b43"])
+    parser.add_argument("--p12", nargs="+", default=["data/raw/p12"])
+    parser.add_argument("--p6", nargs="+", default=["data/raw/p6"])
+    parser.add_argument("--p10", nargs="+", default=["data/raw/p10"])
+    parser.add_argument("--b43", nargs="+", default=["data/raw/b43"])
     parser.add_argument(
-        "--cbd-distances",
+        "--cbd-folder",
         type=Path,
-        default=Path("data/manual/airport_cbd_distances.csv"),
+        default=Path("data/raw/custom"),
+        help="Folder holding the ingested airport_cbd_distances table.",
     )
     parser.add_argument(
         "--metrics-csv",

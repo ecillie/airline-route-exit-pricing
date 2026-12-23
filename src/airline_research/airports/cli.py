@@ -3,13 +3,11 @@
 import argparse
 import json
 import sys
-import zipfile
 from pathlib import Path
 
 import requests
 
-from ..ingestion.common.gathering import cache
-from . import acquisition, dimension, observations, source_service
+from . import dimension, observations, source_service
 from .domain import airport_options_from_namespace
 from .policy import AirportChunkPolicy
 from .use_cases import AirportDependencies, run_airport_location_analysis
@@ -27,18 +25,21 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="+",
         type=Path,
         default=[Path("data/raw/t100"), Path("data/raw/db1b")],
-        help=("Input files/directories. Defaults to data/raw/t100 and data/raw/db1b."),
+        help=(
+            "Input folders named t100 or db1b, each with a manifest. "
+            "Defaults to data/raw/t100 and data/raw/db1b."
+        ),
     )
     parser.add_argument(
-        "--master-cache",
+        "--master-folder",
         type=Path,
-        default=Path("data/reference/bts_master_coordinate.zip"),
-        help="Cached official BTS Master Coordinate ZIP.",
+        default=Path("data/raw/airports"),
+        help="Folder holding the recorded official BTS Master Coordinate Parquet file.",
     )
     parser.add_argument(
         "--refresh-master",
         action="store_true",
-        help="Redownload the BTS Master Coordinate table even when cached.",
+        help="Redownload the BTS Master Coordinate table even when already recorded.",
     )
     parser.add_argument(
         "--output",
@@ -59,12 +60,8 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def get_airport_master_mtime(path: Path) -> float:
-    return cache.source_mtime(path) if cache.managed(path) else path.stat().st_mtime
-
-
 def report_airport_discovery(file_count: int) -> None:
-    print(f"Found {file_count} input files.")
+    print(f"Found {file_count} input period files.")
 
 
 def report_airport_master(action: str, path: Path) -> None:
@@ -76,11 +73,11 @@ def main(argv: list[str] | None = None) -> int:
     if violation := AirportChunkPolicy(options=options).find_violation():
         raise violation
     dependencies = AirportDependencies(
-        discover=source_service.discover_airport_inputs,
-        download_master=acquisition.download_master_coordinate,
+        discover=source_service.discover_airport_sources,
+        download_master=source_service.download_master_coordinate,
         collect=observations.collect_observed_airports,
         load_master=source_service.load_master_coordinate,
-        source_mtime=get_airport_master_mtime,
+        retrieved_at=source_service.master_retrieved_at,
         build_dimension=dimension.build_airport_dimension,
         report_discovery=report_airport_discovery,
         report_master=report_airport_master,
@@ -101,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
         "input_rows_scanned": int(rows_scanned),
         "location_status": status_counts,
         "master_coordinate_action": master_action,
-        "master_coordinate_cache": str(options.master_cache.resolve()),
+        "master_coordinate_folder": str(options.master_folder.resolve()),
         "output": str(options.output.resolve()),
         "note": (
             "source_record_count counts endpoint rows in source files; it is an "
@@ -125,7 +122,6 @@ if __name__ == "__main__":
         FileNotFoundError,
         ValueError,
         RuntimeError,
-        zipfile.BadZipFile,
         requests.RequestException,
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)
