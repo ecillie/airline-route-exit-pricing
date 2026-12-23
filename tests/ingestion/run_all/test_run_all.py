@@ -1,4 +1,5 @@
 import io
+import traceback
 import zipfile
 
 import pytest
@@ -82,10 +83,10 @@ class FakeSession:
     """Serve every source; ``ran`` lists the source of each archive requested.
 
     ``errors`` maps a source to the outcomes of its next archive requests: an exception to
-    raise, or None to serve the archive.
+    raise, bytes to serve as the body, or None to serve the archive.
     """
 
-    def __init__(self, errors: dict[str, list[BaseException | None]] | None = None):
+    def __init__(self, errors: dict[str, list[BaseException | bytes | None]] | None = None):
         self.headers: dict[str, str] = {}
         self.ran: list[str] = []
         self.errors = errors or {}
@@ -101,8 +102,11 @@ class FakeSession:
     def _archive(self, source):
         self.ran.append(source)
         if outcomes := self.errors.get(source):
-            if (error := outcomes.pop(0)) is not None:
-                raise error
+            outcome = outcomes.pop(0)
+            if isinstance(outcome, bytes):
+                return FakeResponse(body=outcome)
+            if outcome is not None:
+                raise outcome
         return FakeResponse(body=make_zip(source))
 
 
@@ -214,6 +218,31 @@ def test_exhausted_source_is_reported_after_the_others_run(tmp_path, waits, caps
     assert raised.value.fetched == {name: PERIODS[name] for name in ORDER if name != "p6"}
     assert "p6" in str(raised.value) and "503 refused" in str(raised.value)
     assert "p6: failed: HTTPError: 503 refused" in capsys.readouterr().out.splitlines()
+
+
+def test_web_page_instead_of_zip_gets_three_attempts(tmp_path, waits):
+    session = FakeSession({"db1b": [b"<html>Service unavailable</html>"] * 3})
+
+    with pytest.raises(IngestError) as raised:
+        run_all("db1b", raw_folder=tmp_path, session=session)
+
+    assert isinstance(raised.value.failures["db1b"], zipfile.BadZipFile)
+    assert session.ran == ["db1b"] * 3
+    assert waits == [2, 4]
+
+
+def test_combined_error_chains_each_source_traceback(tmp_path):
+    session = FakeSession({"p12": [ValueError("unexpected columns")]})
+
+    with pytest.raises(IngestError) as raised:
+        run_all(raw_folder=tmp_path, session=session)
+
+    cause = raised.value.__cause__
+    assert isinstance(cause, ExceptionGroup)
+    assert list(cause.exceptions) == list(raised.value.failures.values())
+    formatted = "".join(traceback.format_exception(raised.value))
+    assert "in _archive" in formatted  # where p12 raised
+    assert "in _ingest_custom" in formatted  # where custom raised
 
 
 def test_other_errors_fail_at_once(tmp_path, waits):

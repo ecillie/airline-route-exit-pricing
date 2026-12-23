@@ -1,6 +1,7 @@
 """Run every ingestion source in order, or one named source."""
 
 import time
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 
@@ -62,7 +63,7 @@ def _ingest_source(
         try:
             returned = ingest(folder, session=session)
             break
-        except (requests.RequestException, RuntimeError) as exc:
+        except (requests.RequestException, RuntimeError, zipfile.BadZipFile) as exc:
             if attempt == ATTEMPTS:
                 raise
             print(f"{name}: attempt {attempt} failed ({_describe(exc)}); retrying ...", flush=True)
@@ -114,5 +115,6 @@ def run_all(
             failures[name] = exc
             print(f"{name}: failed: {_describe(exc)}", flush=True)
     if failures:
-        raise IngestError(failures, fetched)
+        cause = ExceptionGroup("ingestion source failures", list(failures.values()))
+        raise IngestError(failures, fetched) from cause
     return fetched
