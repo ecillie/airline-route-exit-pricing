@@ -1,31 +1,23 @@
-"""Shared helpers for discovering, reading, and downloading BTS data files."""
+"""Shared helpers for BTS column names, airport codes, and form downloads."""
 
-from collections.abc import Iterable
+import html
+import re
+import zipfile
 from pathlib import Path
-from typing import BinaryIO
 
 import pandas as pd
 
-from ...util.shared_io.domain import TableReaderOptions
-from ...util.shared_io.services import (
-    read_csv_chunks,
-    selected_actual_columns,
-)
-from ...util.shared_io.transport import (
-    WEBFORM_STATE_FIELDS as WEBFORM_STATE_FIELDS,
-)
-from ...util.shared_io.transport import (
-    extract_webform_state,
-    valid_zip_archive,
-)
-from ...util.shared_io.util import normalize_bts_column_name
+SUPPORTED_SUFFIXES = (".csv", ".csv.gz", ".zip", ".parquet")
 
-SUPPORTED_SUFFIXES = TableReaderOptions().supported_suffixes
-DEFAULT_CHUNK_SIZE = TableReaderOptions().chunksize
+WEBFORM_STATE_FIELDS = (
+    "__VIEWSTATE",
+    "__VIEWSTATEGENERATOR",
+    "__EVENTVALIDATION",
+)
 
 
 def normalize_column_name(column: object) -> str:
-    return normalize_bts_column_name(column)
+    return re.sub(r"[^A-Z0-9]+", "_", str(column).strip().upper()).strip("_")
 
 
 def normalize_columns(frame: pd.DataFrame) -> pd.DataFrame:
@@ -51,32 +43,32 @@ def canonical_airport_pair(
     return airport_1, airport_2, airport_1 + "-" + airport_2
 
 
-def _selected_actual_columns(
-    columns: Iterable[object], wanted_columns: set[str] | None
-) -> list[object] | None:
-    return selected_actual_columns(columns, wanted_columns)
-
-
-def _read_csv_chunks(
-    stream_or_path: str | Path | BinaryIO,
-    *,
-    wanted_columns: set[str] | None,
-    chunksize: int,
-) -> Iterable[pd.DataFrame]:
-    yield from read_csv_chunks(
-        stream_or_path,
-        wanted_columns=wanted_columns,
-        chunksize=chunksize,
-    )
-
-
 def valid_zip(path: Path) -> bool:
-    return valid_zip_archive(path)
+    if not path.exists() or path.stat().st_size == 0:
+        return False
+    try:
+        with zipfile.ZipFile(path) as archive:
+            return bool(archive.namelist()) and archive.testzip() is None
+    except zipfile.BadZipFile:
+        return False
 
 
 def webform_state(page: str, *, form_name: str = "BTS form") -> dict[str, str]:
-    return extract_webform_state(
-        page,
-        form_name=form_name,
-        field_names=WEBFORM_STATE_FIELDS,
-    )
+    fields: dict[str, str] = {}
+    for name in WEBFORM_STATE_FIELDS:
+        patterns = (
+            rf'name="{re.escape(name)}"[^>]*value="([^"]*)"',
+            rf'id="{re.escape(name)}"[^>]*value="([^"]*)"',
+        )
+        match = next(
+            (
+                found
+                for pattern in patterns
+                if (found := re.search(pattern, page, flags=re.IGNORECASE))
+            ),
+            None,
+        )
+        if match is None:
+            raise RuntimeError(f"Could not find {name} on the {form_name}.")
+        fields[name] = html.unescape(match.group(1))
+    return fields
