@@ -2,10 +2,11 @@ import io
 import zipfile
 
 import pytest
+import requests
 
 from airline_research.ingestion import airports, b43, custom, db1b, on_time, p6, p10, p12, t100
 from airline_research.ingestion.common.manifest import read_manifest
-from airline_research.ingestion.run_all import run_all
+from airline_research.ingestion.run_all import IngestError, run_all
 
 ORDER = ["on_time", "t100", "db1b", "p12", "p6", "p10", "b43", "airports", "custom"]
 SCHEMAS = {
@@ -78,11 +79,16 @@ class FakeResponse:
 
 
 class FakeSession:
-    """Serve every source; ``ran`` lists the source of each archive requested."""
+    """Serve every source; ``ran`` lists the source of each archive requested.
 
-    def __init__(self):
+    ``errors`` maps a source to the outcomes of its next archive requests: an exception to
+    raise, or None to serve the archive.
+    """
+
+    def __init__(self, errors: dict[str, list[BaseException | None]] | None = None):
         self.headers: dict[str, str] = {}
         self.ran: list[str] = []
+        self.errors = errors or {}
 
     def get(self, url, **kwargs):
         if "DB1BMarket_" in url:
@@ -94,6 +100,9 @@ class FakeSession:
 
     def _archive(self, source):
         self.ran.append(source)
+        if outcomes := self.errors.get(source):
+            if (error := outcomes.pop(0)) is not None:
+                raise error
         return FakeResponse(body=make_zip(source))
 
 
@@ -103,6 +112,14 @@ def write_cbd_csv(raw_folder):
     header = ",".join(custom.CBD_SCHEMA.names)
     row = "AA,American,2021,DFW,1.0,10.0,21.3,note,Dallas,driving,https://example.org"
     (folder / "airport_cbd_distances.csv").write_text(f"{header}\n{row}\n")
+
+
+@pytest.fixture(autouse=True)
+def waits(monkeypatch):
+    """Record the retry waits instead of sleeping."""
+    seconds: list[float] = []
+    monkeypatch.setattr("airline_research.ingestion.run_all.time.sleep", seconds.append)
+    return seconds
 
 
 def test_full_run_fills_every_source_folder_in_order(tmp_path, monkeypatch):
@@ -166,3 +183,118 @@ def test_default_raw_folder_is_raw_dir(tmp_path, monkeypatch):
     run_all("p12", session=FakeSession())
 
     assert (tmp_path / "p12" / "2021.parquet").is_file()
+
+
+@pytest.mark.parametrize("error", [requests.ConnectionError("reset"), RuntimeError("not a zip")])
+def test_retryable_error_gets_three_attempts(tmp_path, waits, capsys, error):
+    session = FakeSession({"p12": [error, error]})
+
+    fetched = run_all("p12", raw_folder=tmp_path, session=session)
+
+    assert fetched == {"p12": YEARS}
+    assert waits == [2, 4]
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 3
+    assert "attempt 1 failed" in lines[0] and str(error) in lines[0]
+    assert "attempt 2 failed" in lines[1]
+    assert lines[2] == "p12: 5 downloaded, 0 reused"
+
+
+def test_exhausted_source_is_reported_after_the_others_run(tmp_path, waits, capsys):
+    write_cbd_csv(tmp_path)
+    errors = [requests.HTTPError("503 refused") for _ in range(4)]
+    session = FakeSession({"p6": list(errors)})
+
+    with pytest.raises(IngestError) as raised:
+        run_all(raw_folder=tmp_path, session=session)
+
+    assert session.ran.count("p6") == 3
+    assert waits == [2, 4]
+    assert raised.value.failures == {"p6": errors[2]}
+    assert raised.value.fetched == {name: PERIODS[name] for name in ORDER if name != "p6"}
+    assert "p6" in str(raised.value) and "503 refused" in str(raised.value)
+    assert "p6: failed: HTTPError: 503 refused" in capsys.readouterr().out.splitlines()
+
+
+def test_other_errors_fail_at_once(tmp_path, waits):
+    error = ValueError("unexpected columns")
+    session = FakeSession({"p12": [error]})
+
+    with pytest.raises(IngestError) as raised:
+        run_all("p12", raw_folder=tmp_path, session=session)
+
+    assert raised.value.failures == {"p12": error}
+    assert raised.value.fetched == {}
+    assert session.ran == ["p12"]
+    assert waits == []
+
+
+def test_missing_cbd_csv_fails_at_once_and_names_the_path(tmp_path, waits):
+    with pytest.raises(IngestError) as raised:
+        run_all(raw_folder=tmp_path, session=FakeSession())
+
+    assert list(raised.value.failures) == ["custom"]
+    assert isinstance(raised.value.failures["custom"], FileNotFoundError)
+    assert str(tmp_path / "custom" / "airport_cbd_distances.csv") in str(raised.value)
+    assert list(raised.value.fetched) == ORDER[:-1]
+    assert waits == []
+
+
+def test_corrupt_manifest_fails_only_its_source(tmp_path, waits):
+    write_cbd_csv(tmp_path)
+    (tmp_path / "p6").mkdir()
+    (tmp_path / "p6" / "manifest.json").write_text("not json")
+
+    with pytest.raises(IngestError) as raised:
+        run_all(raw_folder=tmp_path, session=FakeSession())
+
+    assert list(raised.value.failures) == ["p6"]
+    assert list(raised.value.fetched) == [name for name in ORDER if name != "p6"]
+    assert waits == []
+
+
+def test_retry_keeps_periods_saved_by_failed_attempts(tmp_path, capsys):
+    error = requests.ConnectionError("reset")
+    session = FakeSession({"p12": [None, None, error, None, error]})
+
+    fetched = run_all("p12", raw_folder=tmp_path, session=session)
+
+    assert fetched == {"p12": YEARS}
+    assert capsys.readouterr().out.splitlines()[-1] == "p12: 5 downloaded, 0 reused"
+
+
+def test_rewritten_periods_count_as_downloaded_not_reused(tmp_path, capsys):
+    run_all("p12", raw_folder=tmp_path, session=FakeSession())
+    for year in ("2021", "2022"):
+        (tmp_path / "p12" / f"{year}.parquet").unlink()
+    capsys.readouterr()
+    session = FakeSession({"p12": [None, requests.ConnectionError("reset")]})
+
+    fetched = run_all("p12", raw_folder=tmp_path, session=session)
+
+    assert fetched == {"p12": ["2021", "2022"]}
+    assert capsys.readouterr().out.splitlines()[-1] == "p12: 2 downloaded, 3 reused"
+
+
+def test_each_source_prints_one_line(tmp_path, capsys):
+    write_cbd_csv(tmp_path)
+    run_all(raw_folder=tmp_path, session=FakeSession())
+    first = capsys.readouterr().out.splitlines()
+    run_all(raw_folder=tmp_path, session=FakeSession())
+    second = capsys.readouterr().out.splitlines()
+
+    assert first == [f"{name}: {len(PERIODS[name])} downloaded, 0 reused" for name in ORDER]
+    assert second == [
+        *(f"{name}: 0 downloaded, {len(PERIODS[name])} reused" for name in ORDER[:-1]),
+        "custom: 1 downloaded, 0 reused",
+    ]
+
+
+def test_keyboard_interrupt_stops_the_run(tmp_path):
+    session = FakeSession({"p12": [KeyboardInterrupt()]})
+
+    with pytest.raises(KeyboardInterrupt):
+        run_all(raw_folder=tmp_path, session=session)
+
+    assert session.ran[-1] == "p12"
+    assert not (tmp_path / "p6").exists()
