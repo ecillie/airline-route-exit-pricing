@@ -166,7 +166,7 @@ AA_TOP = [
 
 
 def test_load_t100_pins_totals_top_airports_and_counts(t100_folder):
-    totals, top, stats = business_data.load_t100(
+    totals, top, stats = business_data.summarize_t100_carrier_years(
         [t100_folder], start_year=2021, end_year=2024, carriers=None, min_departures=10
     )
 
@@ -187,7 +187,7 @@ def test_load_t100_pins_totals_top_airports_and_counts(t100_folder):
 
 
 def test_load_t100_pins_the_carrier_filter(t100_folder):
-    totals, top, stats = business_data.load_t100(
+    totals, top, stats = business_data.summarize_t100_carrier_years(
         [t100_folder], start_year=2021, end_year=2024, carriers={"AA"}, min_departures=10
     )
 

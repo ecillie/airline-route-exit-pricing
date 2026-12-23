@@ -5,10 +5,10 @@ from types import MappingProxyType
 
 import pandas as pd
 
+from ..cleaning.t100 import load_t100
 from ..ingestion.common.periods import expand
 from ..ingestion.db1b import read_db1b
 from ..ingestion.on_time import read_on_time
-from ..ingestion.t100 import read_t100
 from ..util.paths import resolve_legacy_default_path
 from .commands.domain import (
     FlightBuildOptions,
@@ -35,17 +35,17 @@ MERGE_KEYS = (
 
 
 T100_COLUMNS = (
-    "YEAR",
-    "QUARTER",
-    "ORIGIN",
-    "DEST",
-    "UNIQUE_CARRIER",
-    "DEPARTURES_PERFORMED",
-    "DEPARTURES_SCHEDULED",
-    "SEATS",
-    "PASSENGERS",
-    "DISTANCE",
-    "PAYLOAD",
+    "year",
+    "quarter",
+    "origin",
+    "dest",
+    "carrier",
+    "departures_performed",
+    "departures_scheduled",
+    "seats",
+    "passengers",
+    "distance",
+    "payload",
 )
 
 DB1B_COLUMNS = (
@@ -86,7 +86,7 @@ def flight_pipeline(
     print(f"On-Time cleaned: {ontime_df.shape}")
 
     print("Loading T100 data...")
-    t100_operating = load_t100(raw_data_dir)
+    t100_operating = build_t100_route_quarters(raw_data_dir)
     t100_df = attribute_t100_to_marketing(
         t100_operating,
         carrier_crosswalk,
@@ -141,7 +141,7 @@ def merge_datasets(
     return merged_df
 
 
-def load_t100(
+def build_t100_route_quarters(
     raw_data_dir: str | Path = DEFAULT_RAW_DATA_DIR,
 ) -> pd.DataFrame:
     raw_data_dir = resolve_legacy_default_path(raw_data_dir, DEFAULT_RAW_DATA_DIR, "data", "raw")
@@ -151,8 +151,8 @@ def load_t100(
     for year in expand("year", "2021", "2025"):
         print(f"  Loading T100 {year}...")
 
-        raw = read_t100(folder, [year], columns=T100_COLUMNS)
-        raw = raw.astype({"YEAR": "int64", "QUARTER": "int64"})
+        raw = load_t100(folder, year, columns=T100_COLUMNS)
+        raw = raw.astype({"year": "int64", "quarter": "int64"})
         cleaned_dfs.append(clean_t100(raw))
 
     return pd.concat(
@@ -164,8 +164,8 @@ def load_t100(
 def clean_t100(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
 
-    df["airport_1"] = df[["ORIGIN", "DEST"]].min(axis=1)
-    df["airport_2"] = df[["ORIGIN", "DEST"]].max(axis=1)
+    df["airport_1"] = df[["origin", "dest"]].min(axis=1)
+    df["airport_2"] = df[["origin", "dest"]].max(axis=1)
 
     df["route"] = df["airport_1"] + "-" + df["airport_2"]
 
@@ -174,28 +174,19 @@ def clean_t100(df: pd.DataFrame) -> pd.DataFrame:
             "route",
             "airport_1",
             "airport_2",
-            "YEAR",
-            "QUARTER",
-            "UNIQUE_CARRIER",
+            "year",
+            "quarter",
+            "carrier",
         ],
         as_index=False,
         observed=True,
     ).agg(
-        departures=("DEPARTURES_PERFORMED", "sum"),
-        scheduled_departures=("DEPARTURES_SCHEDULED", "sum"),
-        seats=("SEATS", "sum"),
-        t100_passengers=("PASSENGERS", "sum"),
-        t100_distance=("DISTANCE", "mean"),
-        payload=("PAYLOAD", "mean"),
-    )
-
-    route_quarter_carrier.rename(
-        columns={
-            "YEAR": "year",
-            "QUARTER": "quarter",
-            "UNIQUE_CARRIER": "carrier",
-        },
-        inplace=True,
+        departures=("departures_performed", "sum"),
+        scheduled_departures=("departures_scheduled", "sum"),
+        seats=("seats", "sum"),
+        t100_passengers=("passengers", "sum"),
+        t100_distance=("distance", "mean"),
+        payload=("payload", "mean"),
     )
 
     return route_quarter_carrier

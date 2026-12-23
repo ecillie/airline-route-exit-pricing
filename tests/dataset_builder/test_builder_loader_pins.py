@@ -100,7 +100,7 @@ def test_load_t100_pins_rows(tmp_path):
         ],
     )
 
-    frame = flights_pipeline.load_t100(tmp_path)
+    frame = flights_pipeline.build_t100_route_quarters(tmp_path)
 
     dtypes = {
         "route": "object",
@@ -152,7 +152,7 @@ def test_load_t100_pins_nulls_that_raise(tmp_path, row, error, message):
     write_t100(tmp_path, [row])
 
     with pytest.raises(error, match=message):
-        flights_pipeline.load_t100(tmp_path)
+        flights_pipeline.build_t100_route_quarters(tmp_path)
 
 
 # ------------------------------------------------------------------------------------- DB1B

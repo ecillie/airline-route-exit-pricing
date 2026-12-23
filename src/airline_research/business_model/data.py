@@ -9,6 +9,7 @@ from typing import cast
 import numpy as np
 import pandas as pd
 
+from ..cleaning.t100 import load_t100
 from ..ingestion.b43 import read_b43
 from ..ingestion.common.bts import clean_code, normalize_column_name, normalize_columns
 from ..ingestion.common.manifest import read_manifest
@@ -19,24 +20,20 @@ from ..ingestion.on_time import ON_TIME_SCHEMA, read_on_time
 from ..ingestion.p6 import read_p6
 from ..ingestion.p10 import read_p10
 from ..ingestion.p12 import read_p12
-from ..ingestion.t100 import T100_SCHEMA, read_t100
 from .config import DEFAULT_CARRIER_NAMES, METRIC_SPECS
 
-T100_COLUMNS = frozenset(
-    {
-        "YEAR",
-        "MONTH",
-        "CLASS",
-        "UNIQUE_CARRIER",
-        "UNIQUE_CARRIER_NAME",
-        "ORIGIN",
-        "DEST",
-        "DEPARTURES_PERFORMED",
-        "SEATS",
-        "PASSENGERS",
-        "DISTANCE",
-        "AIR_TIME",
-    }
+T100_COLUMNS = (
+    "year",
+    "class",
+    "carrier",
+    "carrier_name",
+    "origin",
+    "dest",
+    "departures_performed",
+    "seats",
+    "passengers",
+    "distance",
+    "air_time",
 )
 DB1B_COLUMNS = frozenset(
     {
@@ -122,11 +119,17 @@ def _carrier(frame: pd.DataFrame) -> pd.Series:
     return clean_code(frame[column])
 
 
-def _carrier_name(frame: pd.DataFrame, carrier: pd.Series) -> pd.Series:
-    column = _first_column(
-        frame,
-        ("UNIQUE_CARRIER_NAME", "UNIQUECARRIERNAME", "CARRIER_NAME", "CARRIERNAME"),
-    )
+def _carrier_name(
+    frame: pd.DataFrame,
+    carrier: pd.Series,
+    aliases: Sequence[str] = (
+        "UNIQUE_CARRIER_NAME",
+        "UNIQUECARRIERNAME",
+        "CARRIER_NAME",
+        "CARRIERNAME",
+    ),
+) -> pd.Series:
+    column = _first_column(frame, aliases)
     if column is not None:
         names = frame[column].astype("string").str.strip()
         return names.where(names.notna() & names.ne(""), carrier.map(DEFAULT_CARRIER_NAMES))
@@ -138,10 +141,11 @@ def _year_filter(
     *,
     start_year: int | None,
     end_year: int | None,
+    column: str = "YEAR",
 ) -> tuple[pd.DataFrame, pd.Series]:
-    if "YEAR" not in frame:
-        raise ValueError("Input file is missing YEAR.")
-    year = pd.to_numeric(frame["YEAR"], errors="coerce").astype("Int64")
+    if column not in frame:
+        raise ValueError(f"Input file is missing {column}.")
+    year = pd.to_numeric(frame[column], errors="coerce").astype("Int64")
     keep = year.notna()
     if start_year is not None:
         keep &= year >= start_year
@@ -164,11 +168,7 @@ def _calendar_days_in_year(value: int) -> int:
     return 366 if calendar.isleap(int(value)) else 365
 
 
-def _t100_parquet_columns() -> list[str]:
-    return [name for name in T100_SCHEMA.names if normalize_column_name(name) in T100_COLUMNS]
-
-
-def load_t100(
+def summarize_t100_carrier_years(
     inputs: Sequence[str | Path],
     *,
     start_year: int | None,
@@ -183,33 +183,26 @@ def load_t100(
     rows_read = 0
     rows_kept = 0
     for folder, year_key in sources:
-        path = folder / f"{year_key}.parquet"
-        raw = read_t100(folder, [year_key], columns=_t100_parquet_columns())
-        rows_read += len(raw)
-        frame = normalize_columns(raw)
-        frame, year = _year_filter(frame, start_year=start_year, end_year=end_year)
+        frame = load_t100(folder, year_key, columns=T100_COLUMNS)
+        rows_read += len(frame)
+        frame, year = _year_filter(frame, start_year=start_year, end_year=end_year, column="year")
         if frame.empty:
             continue
-        if "CLASS" in frame:
-            frame = frame[clean_code(frame["CLASS"]).eq("F")].copy()
-            year = year.loc[frame.index]
-        carrier = _carrier(frame)
-        origin_col = _first_column(frame, ("ORIGIN",))
-        dest_col = _first_column(frame, ("DEST", "DESTINATION"))
-        if origin_col is None or dest_col is None:
-            raise ValueError(f"{path} is missing ORIGIN or DEST.")
+        frame = frame[clean_code(frame["class"]).eq("F")].copy()
+        year = year.loc[frame.index]
+        carrier = clean_code(frame["carrier"])
         clean = pd.DataFrame(
             {
                 "carrier": carrier,
-                "carrier_name": _carrier_name(frame, carrier),
+                "carrier_name": _carrier_name(frame, carrier, ("carrier_name",)),
                 "year": year,
-                "origin": clean_code(frame[origin_col]),
-                "destination": clean_code(frame[dest_col]),
-                "departures": _numeric(frame, ("DEPARTURES_PERFORMED",)),
-                "seats": _numeric(frame, ("SEATS",)),
-                "passengers": _numeric(frame, ("PASSENGERS",)),
-                "distance": _numeric(frame, ("DISTANCE",)),
-                "air_time_minutes": _numeric(frame, ("AIR_TIME",)),
+                "origin": clean_code(frame["origin"]),
+                "destination": clean_code(frame["dest"]),
+                "departures": _numeric(frame, ("departures_performed",)),
+                "seats": _numeric(frame, ("seats",)),
+                "passengers": _numeric(frame, ("passengers",)),
+                "distance": _numeric(frame, ("distance",)),
+                "air_time_minutes": _numeric(frame, ("air_time",)),
             }
         )
         clean = _carrier_filter(clean, carriers)
@@ -822,7 +815,7 @@ def build_raw_metrics(
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]:
     if carriers is not None:
         carriers = {carrier.strip().upper() for carrier in carriers}
-    t100, top_airports, t100_stats = load_t100(
+    t100, top_airports, t100_stats = summarize_t100_carrier_years(
         t100_inputs,
         start_year=start_year,
         end_year=end_year,

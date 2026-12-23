@@ -218,7 +218,7 @@ def test_business_model_loader_keeps_scheduled_passenger_rows_and_numeric_dtypes
     ]
     fetch(folder, {2021: rows, 2022: rows}, "2021", "2022")
 
-    totals, top, stats = business_data.load_t100(
+    totals, top, stats = business_data.summarize_t100_carrier_years(
         [folder], start_year=2021, end_year=2021, carriers={"AA"}, min_departures=1
     )
 
@@ -256,7 +256,7 @@ def test_business_model_loader_keeps_scheduled_passenger_rows_and_numeric_dtypes
 
 def test_business_model_loader_reports_a_folder_without_years(tmp_path):
     with pytest.raises(FileNotFoundError):
-        business_data.load_t100(
+        business_data.summarize_t100_carrier_years(
             [tmp_path / "absent"], start_year=None, end_year=None, carriers=None, min_departures=1
         )
 
@@ -270,7 +270,7 @@ def test_dataset_builder_reads_the_five_years_with_integer_keys(tmp_path):
     ]
     fetch(folder, {year: rows for year in range(2021, 2026)}, "2021", "2025")
 
-    result = flights_pipeline.load_t100(tmp_path)
+    result = flights_pipeline.build_t100_route_quarters(tmp_path)
 
     assert len(result) == 10
     assert result["year"].dtype == "int64"
@@ -290,7 +290,7 @@ def test_dataset_builder_names_a_year_missing_from_the_manifest(tmp_path):
     fetch(tmp_path / "t100", {}, "2021", "2021")
 
     with pytest.raises(ValueError, match="2022"):
-        flights_pipeline.load_t100(tmp_path)
+        flights_pipeline.build_t100_route_quarters(tmp_path)
 
 
 def test_route_exits_loader_builds_monthly_routes_from_the_manifest_years(folder):
