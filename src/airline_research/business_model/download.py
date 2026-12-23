@@ -6,117 +6,28 @@ import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from types import MappingProxyType
 
 import requests
 
 from ..ingestion import db1b as db1b_ingestion
 from ..ingestion import on_time as on_time_ingestion
 from ..ingestion import t100 as t100_ingestion
-from ..ingestion.common.bts import (
-    normalize_column_name,
-)
-from ..ingestion.common.form_catalog import form_specs
+from ..ingestion.b43 import download_b43
+from ..ingestion.p6 import download_p6
+from ..ingestion.p10 import download_p10
+from ..ingestion.p12 import download_p12
 from .downloading.domain import download_options_from_namespace
 from .downloading.use_cases import (
     DownloadDependencies,
     run_business_model_collection,
 )
-from .raw_download import BTS_FORM_URL as BTS_FORM_URL
-from .raw_download import (
-    archive_columns,
-    download_raw_form_archive,
-    form_payload,
-)
-from .raw_download import (
-    archive_has_required_columns as raw_archive_has_required_columns,
-)
 
-
-@dataclass(slots=True, frozen=True)
-class DownloadSpec:
-    key: "str"
-    form_code: "str"
-    table_parameter: "str"
-    subdirectory: "str"
-    filename: "str"
-    fields: "tuple[str, ...]"
-    required_aliases: "tuple[tuple[str, ...], ...]"
-    monthly: "bool" = False
-
-
-SPECS = MappingProxyType(
-    {
-        spec.key: DownloadSpec(
-            key=spec.key,
-            form_code=spec.form_code,
-            table_parameter=spec.table_parameter,
-            subdirectory=spec.subdirectory,
-            filename=spec.filename,
-            fields=spec.fields,
-            required_aliases=spec.required_aliases,
-            monthly=spec.monthly,
-        )
-        for spec in form_specs()
-    }
-)
-
-
-def _archive_columns(path: Path) -> set[str]:
-    return archive_columns(path)
-
-
-def archive_has_required_columns(path: Path, spec: DownloadSpec) -> bool:
-    return raw_archive_has_required_columns(path, spec)
-
-
-def _payload(spec: DownloadSpec, *, year: int, period: str) -> dict[str, str]:
-    return form_payload(spec, year=year, period=period)
-
-
-@dataclass(slots=True, frozen=True)
-class FormArchiveFetch:
-    session: requests.Session
-    spec: DownloadSpec
-    year: int
-    month: int | None
-
-    def __call__(self, destination: Path) -> None:
-        download_raw_form_archive(
-            self.session,
-            self.spec,
-            destination,
-            year=self.year,
-            month=self.month,
-            force=True,
-        )
-
-
-def download_form_archive(
-    session: requests.Session,
-    spec: DownloadSpec,
-    destination: Path,
-    *,
-    year: int,
-    month: int | None = None,
-    force: bool = False,
-) -> str:
-    from ..ingestion.common.gathering.cache import cached, columns, ensure, managed
-
-    if managed(destination):
-        reused = cached(destination) and not force
-        fetch = FormArchiveFetch(session=session, spec=spec, year=year, month=month)
-        ensure(destination, force=force, fetch=fetch)
-        available = {normalize_column_name(c) for c in columns(destination)}
-        if not all(
-            any(normalize_column_name(alias) in available for alias in aliases)
-            for aliases in spec.required_aliases
-        ):
-            raise RuntimeError(f"Parquet source lacks columns required for {spec.key}")
-        return "reused" if reused else "downloaded"
-    return download_raw_form_archive(
-        session, spec, destination, year=year, month=month, force=force
-    )
+FORM_DOWNLOADERS = {
+    "p12": download_p12,
+    "p6": download_p6,
+    "p10": download_p10,
+    "b43": download_b43,
+}
 
 
 def download_db1b_quarter(
@@ -150,6 +61,15 @@ def download_on_time_month(
     if force:
         (folder / f"{period}.parquet").unlink(missing_ok=True)
     fetched = on_time_ingestion.download_on_time(folder, start=period, end=period, session=session)
+    return "downloaded" if fetched else "reused"
+
+
+def download_form_year(
+    session: requests.Session, key: str, folder: Path, *, year: int, force: bool = False
+) -> str:
+    if force:
+        (folder / f"{year}.parquet").unlink(missing_ok=True)
+    fetched = FORM_DOWNLOADERS[key](folder, start=str(year), end=str(year), session=session)
     return "downloaded" if fetched else "reused"
 
 
@@ -199,20 +119,14 @@ class Db1bDownloadAction:
 @dataclass(slots=True, frozen=True)
 class FormDownloadAction:
     session: requests.Session
-    spec: DownloadSpec
-    destination: Path
+    key: str
+    folder: Path
     year: int
-    month: int | None
     force: bool
 
     def __call__(self) -> str:
-        return download_form_archive(
-            self.session,
-            self.spec,
-            self.destination,
-            year=self.year,
-            month=self.month,
-            force=self.force,
+        return download_form_year(
+            self.session, self.key, self.folder, year=self.year, force=self.force
         )
 
 
@@ -240,7 +154,7 @@ def collect(
     if end_year < start_year:
         raise ValueError("end year must not precede start year")
     requested = list(dict.fromkeys(datasets))
-    invalid = set(requested) - ({"db1b", "t100", "on_time"} | set(SPECS))
+    invalid = set(requested) - ({"db1b", "t100", "on_time"} | set(FORM_DOWNLOADERS))
     if invalid:
         raise ValueError(f"Unknown datasets: {sorted(invalid)}")
     session = requests.Session()
@@ -296,26 +210,17 @@ def collect(
                     print(f"{status.capitalize()} {description}: {directory}")
             continue
 
-        spec = SPECS[key]
-        directory = root / spec.subdirectory
+        directory = root / key
         for year in range(start_year, end_year + 1):
-            months: Sequence[int | None] = range(1, 13) if spec.monthly else (None,)
-            for month in months:
-                destination = directory / spec.filename.format(year=year, month=month)
-                description = f"{key} {year}" + (f"-{month:02d}" if month else "")
-                status = _attempt(
-                    FormDownloadAction(
-                        session=session,
-                        spec=spec,
-                        destination=destination,
-                        year=year,
-                        month=month,
-                        force=force,
-                    ),
-                    description,
-                )
-                counts[status] += 1
-                print(f"{status.capitalize()} {description}: {destination}")
+            description = f"{key} {year}"
+            status = _attempt(
+                FormDownloadAction(
+                    session=session, key=key, folder=directory, year=year, force=force
+                ),
+                description,
+            )
+            counts[status] += 1
+            print(f"{status.capitalize()} {description}: {directory}")
     return counts
 
 
