@@ -48,7 +48,7 @@ def run_business_model_analysis(
             p6_inputs=options.p6,
             p10_inputs=options.p10,
             b43_inputs=options.b43,
-            cbd_path=options.cbd_distances,
+            cbd_folder=options.cbd_folder,
             start_year=options.start_year,
             end_year=options.end_year,
             carriers=carriers,
