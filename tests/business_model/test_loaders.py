@@ -539,6 +539,34 @@ def test_cbd_distances_average_five_airports_and_blank_when_fewer_are_known(cbd_
     assert len(frame) == 3
 
 
+def test_cbd_distances_dtypes(cbd_folder):
+    frame = business_data.load_cbd_distances(cbd_folder, top_airports_frame())
+    assert dict(frame.dtypes.astype(str)) == {
+        "carrier": "object",
+        "year": "int64",
+        "average_top5_airport_cbd_distance_miles": "float64",
+    }
+
+
+def test_cbd_distances_ignore_a_row_with_a_blank_year_and_keep_year_integer(cbd_folder):
+    csv = cbd_folder / "airport_cbd_distances.csv"
+    csv.write_text(csv.read_text() + cbd_line("AA", "", "SEA", 99) + "\n")
+    ingest_custom(csv, cbd_folder)
+    frame = business_data.load_cbd_distances(cbd_folder, top_airports_frame())
+    assert str(frame["year"].dtype) == "int64"
+    assert frame["year"].tolist() == [2021, 2021, 2021]
+    assert str(frame["average_top5_airport_cbd_distance_miles"].dtype) == "float64"
+
+
+def test_cbd_distances_empty_frame_columns_are_object(tmp_path):
+    frame = business_data.load_cbd_distances(None, top_airports_frame())
+    assert dict(frame.dtypes.astype(str)) == {
+        "carrier": "object",
+        "year": "object",
+        "average_top5_airport_cbd_distance_miles": "object",
+    }
+
+
 def test_cbd_distances_return_the_empty_frame_without_a_recorded_table(tmp_path, cbd_folder):
     for folder in (None, tmp_path / "nothing", tmp_path / "p12_like"):
         frame = business_data.load_cbd_distances(folder, top_airports_frame())
