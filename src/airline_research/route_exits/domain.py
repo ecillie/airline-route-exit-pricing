@@ -8,6 +8,12 @@ from typing import cast
 
 import pandas as pd
 
+from ..cleaning.route_exits import (
+    DEFAULT_DIRECTIONAL,
+    DEFAULT_MIN_ACTIVE_DEPARTURES,
+    DEFAULT_SERVICE_CLASSES,
+)
+
 
 class CarrierLevel(StrEnum):
     MARKETING = auto()
@@ -23,13 +29,13 @@ class MonthlyExitOptions:
     output: Path = Path("output/airline_route_exits.txt")
     excel_output: Path = Path("output/route_exit_summary_tables.xlsx")
     min_absence_months: int = 12
-    min_active_departures: float = 1
+    min_active_departures: float = DEFAULT_MIN_ACTIVE_DEPARTURES
     min_active_months_before_exit: int = 12
     min_performed_flights_before_exit: float = 10
     require_competing_airline_at_exit: bool = False
-    service_classes: tuple[str, ...] = ("F",)
+    service_classes: tuple[str, ...] = DEFAULT_SERVICE_CLASSES
     all_service_classes: bool = False
-    directional: bool = False
+    directional: bool = DEFAULT_DIRECTIONAL
     start_month: str | None = None
     end_month: str | None = None
 
