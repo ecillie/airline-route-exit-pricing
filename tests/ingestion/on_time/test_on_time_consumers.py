@@ -253,7 +253,7 @@ def test_business_model_loader_computes_punctuality_from_the_manifest_months(fol
     fetch(folder, rows_by_month, "2021-01", "2021-03")
     fetch(folder, rows_by_month, "2022-01", "2022-01")
 
-    annual, rows = business_data.load_ontime(
+    annual, rows = business_data.summarize_ontime_carrier_years(
         [folder], start_year=2021, end_year=2021, carriers={"MQ"}, min_months=3
     )
 
@@ -268,7 +268,7 @@ def test_business_model_loader_computes_punctuality_from_the_manifest_months(fol
     assert annual["arrival_punctuality_pct"].dtype == "float64"
     assert annual["ontime_months"].dtype == "int64"
 
-    annual, _ = business_data.load_ontime(
+    annual, _ = business_data.summarize_ontime_carrier_years(
         [folder], start_year=2021, end_year=2021, carriers={"MQ"}, min_months=2
     )
 
@@ -288,7 +288,7 @@ def test_business_model_loader_uses_the_marketing_carrier_when_asked(folder):
         "2021-01",
     )
 
-    annual, _ = business_data.load_ontime(
+    annual, _ = business_data.summarize_ontime_carrier_years(
         [folder],
         start_year=None,
         end_year=None,
@@ -302,7 +302,7 @@ def test_business_model_loader_uses_the_marketing_carrier_when_asked(folder):
 
 
 def test_business_model_loader_returns_empty_for_a_folder_without_months(tmp_path):
-    annual, rows = business_data.load_ontime(
+    annual, rows = business_data.summarize_ontime_carrier_years(
         [tmp_path / "absent"], start_year=None, end_year=None, carriers=None, min_months=12
     )
 
@@ -337,7 +337,9 @@ def test_dataset_builder_reads_the_sixty_months_with_integer_keys(tmp_path):
     rows_by_month = {(year, month): rows for year in range(2021, 2026) for month in range(1, 13)}
     fetch(folder, rows_by_month, "2021-01", "2025-12")
 
-    marketing, crosswalk = flights_pipeline.load_ontime(tmp_path, return_crosswalk=True)
+    marketing, crosswalk = flights_pipeline.build_ontime_route_quarters(
+        tmp_path, return_crosswalk=True
+    )
 
     assert len(marketing) == 2 * 5 * 4
     q1 = marketing[(marketing["year"] == 2021) & (marketing["quarter"] == 1)]
@@ -367,7 +369,7 @@ def test_dataset_builder_names_a_month_missing_from_the_manifest(tmp_path):
     fetch(tmp_path / "on_time", {}, "2021-01", "2021-01")
 
     with pytest.raises(ValueError, match="2021-02"):
-        flights_pipeline.load_ontime(tmp_path)
+        flights_pipeline.build_ontime_route_quarters(tmp_path)
 
 
 def test_dataset_builder_exit_options_point_at_the_on_time_folder(tmp_path, monkeypatch):
