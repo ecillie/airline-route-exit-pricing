@@ -14,6 +14,7 @@ from airline_research.models.ulcc.matching import (
     run_ulcc_matching,
 )
 from airline_research.ulcc import robustness_cli
+from airline_research.util import paths
 from airline_research.util.parquet_tables import read_table
 
 QUARTERS = pd.period_range("2019Q1", "2021Q2", freq="Q")
@@ -87,19 +88,23 @@ def models(tmp_path, monkeypatch):
     run_ulcc_exit_model(cleaned_base_dir=tmp_path / "cleaned", base_dir=folder)
     run_ulcc_matching(settings=MatchSettings(balance_tolerance=None), base_dir=folder)
     monkeypatch.setattr(robustness_cli, "models_dir", lambda: folder)
+    monkeypatch.setattr(paths, "default_project_root", lambda: tmp_path)
     return folder
 
 
-def test_writes_every_result_under_the_models_folder(models, capsys):
+def test_writes_tables_under_models_and_figures_under_outputs(models, tmp_path, capsys):
     before = set((models / "ulcc").iterdir())
 
     assert robustness_cli.main(["--checks", "all", *OPTIONS]) == 0
 
     output = models / "ulcc" / "robustness_checks"
-    expected = {output / f"{name}.parquet" for name in TABLES}
-    expected |= {output / f"{name}.png" for name in PLOTS}
+    figures = tmp_path / "outputs" / "ulcc" / "robustness_checks"
+    tables = {output / f"{name}.parquet" for name in TABLES}
+    plots = {figures / f"{name}.png" for name in PLOTS}
+    expected = tables | plots
     written = {path for path in output.rglob("*") if path.is_file()}
-    assert written == expected | {output / "run_manifest.json"}
+    assert written == tables | {output / "run_manifest.json"}
+    assert {path for path in figures.rglob("*") if path.is_file()} == plots
     assert set((models / "ulcc").iterdir()) - before == {output}
     manifest = json.loads((output / "run_manifest.json").read_text())
     assert sorted(manifest["files"]) == sorted(map(str, expected))

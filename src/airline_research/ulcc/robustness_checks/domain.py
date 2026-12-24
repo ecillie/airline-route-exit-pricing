@@ -1,11 +1,12 @@
 """Typed options for selective robustness checks."""
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
 from ...models.ulcc.event_study import DEFAULT_OUTCOMES, EventStudySettings
+from ...util.paths import outputs_dir
 
 
 class RobustnessCheck(StrEnum):
@@ -31,6 +32,7 @@ class RobustnessOptions:
     min_event_time: int = -4
     max_event_time: int = 4
     reference_period: int = -1
+    figures_dir: Path = field(default_factory=lambda: outputs_dir() / "ulcc" / "robustness_checks")
 
     @property
     def output_dir(self) -> Path:
