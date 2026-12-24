@@ -4,8 +4,8 @@ Each column is the BTS name in snake_case (lowercased; a CamelCase name is split
 first, so ``OriginAirportID`` is ``origin_airport_id``), except where a source's cleaner renames it
 so that one name means the same thing everywhere:
 
-- T-100 ``UNIQUE_CARRIER`` -> ``carrier``
-- T-100 ``UNIQUE_CARRIER_NAME`` -> ``carrier_name``
+- T-100, P-12, P-6, P-10 and B-43 ``UNIQUE_CARRIER`` -> ``carrier``
+- T-100, P-12, P-6, P-10 and B-43 ``UNIQUE_CARRIER_NAME`` -> ``carrier_name``
 - T-100 ``CARRIER`` -> ``bts_carrier``
 - T-100 ``CARRIER_NAME`` -> ``bts_carrier_name``
 - DB1B ``TkCarrier`` -> ``carrier``
