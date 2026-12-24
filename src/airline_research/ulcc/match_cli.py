@@ -41,29 +41,43 @@ def build_parser() -> argparse.ArgumentParser:
         default=0.05,
         help=(
             "Maximum absolute standardized mean difference imposed during "
-            "global one-to-one matching (default: 0.05)."
+            "global one-to-one matching (default: 0.05). Applies only with "
+            "--no-prospective-controls."
         ),
     )
     parser.add_argument(
         "--disable-global-balance",
         action="store_true",
-        help="Use independent nearest matches without aggregate constraints.",
+        help=(
+            "Use independent nearest matches without aggregate constraints. "
+            "Applies only with --no-prospective-controls."
+        ),
     )
     parser.add_argument(
         "--max-control-reuse",
         type=int,
         default=1,
-        help="Maximum events assigned the same control market (default: 1).",
+        help=(
+            "Maximum events assigned the same control market (default: 1). "
+            "Applies only with --no-prospective-controls."
+        ),
     )
     parser.add_argument(
         "--allow-unlimited-control-reuse",
         action="store_true",
-        help="Do not constrain reuse of a control market across events.",
+        help=(
+            "Do not constrain reuse of a control market across events. "
+            "Applies only with --no-prospective-controls."
+        ),
     )
     parser.add_argument(
         "--prospective-controls",
-        action="store_true",
-        help="Select controls from pre-exit information without future-service filters.",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help=(
+            "Select controls from pre-exit information without future-service filters "
+            "(default: on). Prospective matching applies no global balance or reuse cap."
+        ),
     )
     parser.add_argument(
         "--require-full-sample-presence",

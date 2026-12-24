@@ -16,10 +16,7 @@ from .weighting import select_followup_controls
 _TOPIC = "ulcc"
 _OUTPUT_TOPIC = "ulcc/followup"
 _EXITS_COMMAND = "uv run python expand_ulcc_dataset.py"
-_MATCHING_COMMAND = (
-    "uv run python match_ulcc_controls.py --prospective-controls "
-    "--disable-global-balance --allow-unlimited-control-reuse"
-)
+_MATCHING_COMMAND = "uv run python match_ulcc_controls.py"
 # Each input table with the stage that writes it, earliest stage first.
 _INPUTS = (
     ("carrier_market_quarters", "Exits", "exits", _EXITS_COMMAND),

@@ -13,6 +13,8 @@ from airline_research.models.ulcc.matching import (
     ProspectiveMatchSettings,
     run_ulcc_matching,
 )
+from airline_research.models.ulcc.matching import run as matching_run
+from airline_research.ulcc import match_cli
 from airline_research.ulcc.control_followup import cli
 from airline_research.util.parquet_tables import read_table
 
@@ -32,10 +34,7 @@ TABLES = (
 )
 TREATED = ("ATL-ORD", "ATL-MIA", "ATL-DFW")
 CONTROLS = ("BOS-DEN", "LAX-SEA", "JFK-SFO", "PHX-LAS", "IAH-MSP", "DTW-CLT")
-PROSPECTIVE_COMMAND = (
-    "uv run python match_ulcc_controls.py --prospective-controls "
-    "--disable-global-balance --allow-unlimited-control-reuse"
-)
+MATCHING_COMMAND = "`uv run python match_ulcc_controls.py`"
 
 
 def write_exits(tmp_path):
@@ -133,12 +132,37 @@ def test_command_passes_its_settings_replaces_results_and_prints(tmp_path, monke
     assert capsys.readouterr().out == text
 
 
+def test_follows_a_match_run_with_no_options(tmp_path, monkeypatch):
+    models = write_exits(tmp_path)
+    monkeypatch.setattr(matching_run, "models_dir", lambda: models)
+    monkeypatch.setattr(run, "models_dir", lambda: models)
+
+    assert match_cli.main([]) == 0
+    assert cli.main([]) == 0
+
+    assert (models / "ulcc" / "followup" / "diagnostics.json").is_file()
+
+
+def test_refuses_a_match_run_without_prospective_controls(tmp_path, monkeypatch, capsys):
+    models = write_exits(tmp_path)
+    monkeypatch.setattr(matching_run, "models_dir", lambda: models)
+    monkeypatch.setattr(run, "models_dir", lambda: models)
+    # Global balance is infeasible on these few markets.
+    assert match_cli.main(["--no-prospective-controls", "--disable-global-balance"]) == 0
+    capsys.readouterr()
+
+    with pytest.raises(SystemExit):
+        cli.main([])
+
+    assert "did not use prospective controls" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     ("missing", "command"),
     [
         ("market_quarter_panel", "uv run python expand_ulcc_dataset.py"),
-        ("matching_features", PROSPECTIVE_COMMAND),
-        ("matched_control_pairs", PROSPECTIVE_COMMAND),
+        ("matching_features", MATCHING_COMMAND),
+        ("matched_control_pairs", MATCHING_COMMAND),
     ],
 )
 def test_command_before_an_earlier_stage_says_what_to_run(
@@ -174,7 +198,7 @@ def test_command_without_a_prospective_match_says_what_to_run(
 
     message = capsys.readouterr().err
     assert reason in message
-    assert PROSPECTIVE_COMMAND in message
+    assert MATCHING_COMMAND in message
     assert not (models / "ulcc" / "followup").exists()
 
 

@@ -17,7 +17,7 @@ class MatchingOptions:
     disable_global_balance: bool = False
     max_control_reuse: int = 1
     allow_unlimited_control_reuse: bool = False
-    prospective_controls: bool = False
+    prospective_controls: bool = True
     require_full_sample_presence: bool = False
     min_pre_quarters: int = 4
     min_post_quarters: int = 5

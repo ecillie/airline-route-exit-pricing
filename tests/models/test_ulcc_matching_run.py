@@ -74,7 +74,9 @@ def test_writes_the_tables_and_diagnostics_beside_the_exits_run(tmp_path, monkey
     stacked = read_table("ulcc", "stacked_event_study_panel", base_dir=models)
     assert len(stacked) == 18
     assert list(stacked["quarter"].iloc[:9]) == list(QUARTERS[:9])
-    assert json.loads(paths["diagnostics"].read_text())["matched_events"] == 1
+    summary = json.loads(paths["diagnostics"].read_text())
+    assert summary["matched_events"] == 1
+    assert summary["match_settings"]["prospective_controls"] is True
 
 
 def test_command_passes_its_settings_replaces_results_and_prints(tmp_path, monkeypatch, capsys):
@@ -93,6 +95,29 @@ def test_command_passes_its_settings_replaces_results_and_prints(tmp_path, monke
     assert summary["match_settings"]["controls_per_treated"] == 2
     assert summary["exit_rules"]["min_pre_departures"] == 1
     assert capsys.readouterr().out.startswith(text)
+
+
+@pytest.mark.parametrize(
+    ("options", "prospective", "balance_tolerance", "max_control_reuse"),
+    [
+        ([], True, None, None),
+        (["--prospective-controls"], True, None, None),
+        (["--no-prospective-controls"], False, 0.05, 1),
+    ],
+)
+def test_command_selects_the_matching_design(
+    tmp_path, monkeypatch, options, prospective, balance_tolerance, max_control_reuse
+):
+    models = write_exits(tmp_path, ["ATL-ORD", "BOS-DEN"])
+    monkeypatch.setattr(run, "models_dir", lambda: models)
+
+    assert match_cli.main(options) == 0
+
+    text = (models / "ulcc" / "matching_diagnostics.json").read_text()
+    settings = json.loads(text)["match_settings"]
+    assert settings.get("prospective_controls", False) is prospective
+    assert settings["balance_tolerance"] == balance_tolerance
+    assert settings["max_control_reuse"] == max_control_reuse
 
 
 @pytest.mark.parametrize(
