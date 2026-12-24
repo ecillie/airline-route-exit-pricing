@@ -1,6 +1,8 @@
 """A failed check keeps its earlier result files and does not stop the other checks."""
 
+import os
 from dataclasses import replace
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -114,6 +116,35 @@ def test_failed_check_keeps_its_files_while_others_publish(tmp_path, broken, fai
     assert {
         name: cause.split(":")[0] for name, cause in manifest["failed_checks"].items()
     } == failed
+
+
+def test_failed_publish_restores_the_checks_earlier_files(tmp_path, monkeypatch):
+    options = RobustnessOptions(
+        checks=(RobustnessCheck.ALL,), base_dir=tmp_path, figures_dir=tmp_path / "figures"
+    )
+    first = run_robustness_checks(options, dependencies(1))
+    published = [Path(file) for file in first["files"]]
+    own = [path for path in published if path.name.startswith("event_study")]
+    plot, table = own[0], own[-1]
+    plot.unlink()  # so that the failing run creates it anew before the table's rename fails
+    earlier = contents(tmp_path)
+    rename = os.replace
+
+    def fail_on_table(source, target):
+        if Path(target) == table:
+            raise PermissionError("rename failed")
+        rename(source, target)
+
+    monkeypatch.setattr(os, "replace", fail_on_table)
+
+    manifest = run_robustness_checks(options, dependencies(2))
+
+    later = contents(tmp_path)
+    others = set(published) - set(own)
+    assert later.keys() == earlier.keys()
+    assert {path for path in earlier if later[path] == earlier[path]} == set(own) - {plot}
+    assert sorted(manifest["files"]) == sorted(map(str, others))
+    assert manifest["failed_checks"] == {"event-study": "PermissionError: rename failed"}
 
 
 def test_failure_is_reported_on_one_line(tmp_path):

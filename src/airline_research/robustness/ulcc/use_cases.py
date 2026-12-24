@@ -1,6 +1,7 @@
 """Injected orchestration for selected ULCC robustness checks."""
 
 import os
+import shutil
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -37,12 +38,28 @@ def _write(frame: pd.DataFrame, folder: Path, table: str) -> str:
     return str(write_table(frame, folder.name, table, base_dir=folder.parent))
 
 
-def _publish(staged: Path, destinations: dict[Path, Path]) -> str:
-    staging = next(folder for folder in destinations if staged.is_relative_to(folder))
-    target = destinations[staging] / staged.relative_to(staging)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    os.replace(staged, target)
-    return str(target)
+def _publish(staged_files: list[Path], destinations: dict[Path, Path]) -> list[str]:
+    """Move one check's files into place; if any move raises, undo the ones already made."""
+    replaced: list[tuple[Path, Path | None]] = []
+    try:
+        for staged in staged_files:
+            staging = next(folder for folder in destinations if staged.is_relative_to(folder))
+            target = destinations[staging] / staged.relative_to(staging)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            previous = None
+            if target.exists():
+                previous = staged.with_name(f"{staged.name}.previous")
+                shutil.copy2(target, previous)
+            os.replace(staged, target)
+            replaced.append((target, previous))
+    except Exception:
+        for target, previous in replaced:
+            if previous is None:
+                target.unlink()
+            else:
+                os.replace(previous, target)
+        raise
+    return [str(target) for target, _ in replaced]
 
 
 def run_robustness_checks(
@@ -64,7 +81,7 @@ def run_robustness_checks(
             continue
         try:
             dependencies.require_inputs(inputs, options.base_dir)
-            _run_and_publish(run, options, dependencies, files)
+            files.extend(_run_and_publish(run, options, dependencies))
         except Exception as error:
             failed_checks[check.value] = f"{type(error).__name__}: {' '.join(str(error).split())}"
 
@@ -82,9 +99,8 @@ def _run_and_publish(
     run: _RunCheck,
     options: RobustnessOptions,
     dependencies: RobustnessDependencies,
-    files: list[str],
-) -> None:
-    """Run one check in staging folders, then move its files into place, adding to ``files``."""
+) -> list[str]:
+    """Run one check in staging folders, then move its files into place and return their paths."""
     # Each folder stages inside itself, so that publishing never crosses filesystems.
     with (
         TemporaryDirectory(prefix=".staging-", dir=options.output_dir) as temp,
@@ -94,8 +110,8 @@ def _run_and_publish(
         staging.mkdir()
         figure_staging = Path(figure_temp)
         destinations = {staging: options.output_dir, figure_staging: options.figures_dir}
-        for file in run(options, dependencies, staging, figure_staging):
-            files.append(_publish(Path(file), destinations))
+        staged_files = run(options, dependencies, staging, figure_staging)
+        return _publish([Path(file) for file in staged_files], destinations)
 
 
 def _run_parallel_trends(
