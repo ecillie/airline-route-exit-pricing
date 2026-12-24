@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..robustness import EventStudySettings
+from ...models.ulcc.event_study import EventStudySettings
 from .domain import RobustnessCheck, RobustnessOptions
 
 type PlotRobustnessResult = Callable[..., None]

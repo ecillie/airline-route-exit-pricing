@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..robustness import EventStudySettings, estimate_event_study
+from ...models.ulcc.event_study import EventStudySettings, estimate_event_study
 from .domain import ThesisAdaptationOptions
 from .services import (
     build_airport_demand_cells,

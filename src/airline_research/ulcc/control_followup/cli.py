@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..robustness import (
+from ...models.ulcc.event_study import (
     EventStudySettings,
     estimate_drop_event_period,
     estimate_event_study,

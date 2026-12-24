@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from ..robustness import DEFAULT_OUTCOMES, EventStudySettings
+from ...models.ulcc.event_study import DEFAULT_OUTCOMES, EventStudySettings
 
 
 class RobustnessCheck(StrEnum):

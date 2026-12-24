@@ -4,18 +4,19 @@ import argparse
 import json
 from pathlib import Path
 
-from .robustness import (
+from ..models.ulcc.event_study import (
     DEFAULT_OUTCOMES,
-    build_spillover_panel,
     estimate_drop_event_period,
     estimate_event_study,
+)
+from .robustness import (
+    build_spillover_panel,
     estimate_specification_stability,
     plot_event_study,
     plot_specification_stability,
     read_stacked_panel,
     summarize_specification_stability,
 )
-from .robustness import EventStudySettings as EventStudySettings
 from .robustness_checks.domain import robustness_options_from_namespace
 from .robustness_checks.use_cases import RobustnessDependencies, run_robustness_checks
 
