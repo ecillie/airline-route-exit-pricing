@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from airline_research.cleaning.output import write_table
+from airline_research.cli import main
 from airline_research.models.ulcc import run_ulcc_exit_model
 from airline_research.models.ulcc.followup import FollowupSettings, run, run_ulcc_followup
 from airline_research.models.ulcc.matching import (
@@ -14,7 +15,6 @@ from airline_research.models.ulcc.matching import (
     run_ulcc_matching,
 )
 from airline_research.models.ulcc.matching import run as matching_run
-from airline_research.ulcc import match_cli
 from airline_research.ulcc.control_followup import cli
 from airline_research.util.parquet_tables import read_table
 
@@ -137,7 +137,7 @@ def test_follows_a_match_run_with_no_options(tmp_path, monkeypatch):
     monkeypatch.setattr(matching_run, "models_dir", lambda: models)
     monkeypatch.setattr(run, "models_dir", lambda: models)
 
-    assert match_cli.main([]) == 0
+    main(["model", "--only", "ulcc_matching"])
     assert cli.main([]) == 0
 
     assert (models / "ulcc" / "followup" / "diagnostics.json").is_file()
@@ -148,7 +148,8 @@ def test_refuses_a_match_run_without_prospective_controls(tmp_path, monkeypatch,
     monkeypatch.setattr(matching_run, "models_dir", lambda: models)
     monkeypatch.setattr(run, "models_dir", lambda: models)
     # Global balance is infeasible on these few markets.
-    assert match_cli.main(["--no-prospective-controls", "--disable-global-balance"]) == 0
+    options = ["--no-prospective-controls", "--disable-global-balance"]
+    main(["model", "--only", "ulcc_matching", *options])
     capsys.readouterr()
 
     with pytest.raises(SystemExit):
