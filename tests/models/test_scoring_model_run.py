@@ -1,17 +1,15 @@
-"""The model run and the scoring command score carriers from the cleaned table."""
+"""The model run and the airline-research commands score carriers from the cleaned table."""
 
 import json
-import runpy
-import sys
-from pathlib import Path
+import shutil
 
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from airline_research.business_model import cli
 from airline_research.cleaning.business_model import METRIC_SPECS, run_business_model
+from airline_research.cli import main
 from airline_research.ingestion.b43 import B43_SCHEMA
 from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.custom import ingest_custom
@@ -23,16 +21,16 @@ from airline_research.ingestion.p10 import P10_SCHEMA
 from airline_research.ingestion.p12 import P12_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
 from airline_research.models.business_model import (
+    read_scoring_settings,
     run,
     run_scoring_model,
     score_business_models,
     scoring,
 )
+from airline_research.util import paths
 from airline_research.util.parquet_tables import read_table
-from airline_research.util.paths import outputs_dir
 from airline_research.visualizations import scoring as workbook
 
-SCRIPT = Path(__file__).resolve().parents[2] / "score_airline_business_models.py"
 TABLES = ("metric_scores", "carrier_year_index_scores", "carrier_spectrum_scores")
 SHEETS = [
     "carrier_year_raw_metrics",
@@ -416,52 +414,60 @@ def test_the_workbook_is_rebuilt_from_the_saved_tables(sample, tmp_path, monkeyp
     assert_workbook(path, sample, saved)
 
 
-def test_outputs_go_under_outputs_by_default():
-    assert cli.build_parser().parse_args([]).output_dir == outputs_dir() / "business_model_spectrum"
+MODEL = ["model", "--only", "business_model"]
+VISUALIZE = ["visualize", "--only", "scoring"]
+REPORTS = ["business_model_spectrum.xlsx", "diagnostics.json"]
 
 
 @pytest.fixture
-def command(tmp_path, monkeypatch):
-    """Run the command in an empty folder, with its data folders under ``tmp_path``."""
-    monkeypatch.setattr(cli, "cleaned_dir", lambda: tmp_path / "cleaned")
-    monkeypatch.setattr(run, "models_dir", lambda: tmp_path / "models")
-    monkeypatch.setattr(cli, "outputs_dir", lambda: tmp_path / "outputs")
+def project(sample, tmp_path, monkeypatch):
+    """A project holding the sample's cleaned table, with the command run inside it."""
+    shutil.copytree(sample / "cleaned", tmp_path / "data" / "cleaned")
+    monkeypatch.setattr(paths, "default_project_root", lambda: tmp_path)
     monkeypatch.chdir(tmp_path)
     return tmp_path
 
 
+def saved_scores(project):
+    models = project / "data" / "models"
+    return {name: read_table("business_model", name, base_dir=models) for name in TABLES}
+
+
 @pytest.mark.parametrize(
-    ("argv", "settings"),
+    ("options", "settings"),
     [
         ([], {}),
         (["--percentile-decimals", "1"], {"decimals": 1}),
         (["--strict"], {"strict": True}),
-        (["--output-dir", "elsewhere"], {}),
     ],
 )
-def test_the_command_writes_the_score_tables_and_reports(
-    sample, command, monkeypatch, argv, settings
+def test_model_command_writes_the_score_tables_and_no_report(sample, project, options, settings):
+    main([*MODEL, *options])
+
+    assert_same_scores(saved_scores(project), direct_scores(sample, **settings))
+    assert not (project / "outputs").exists()
+
+
+@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize(
+    ("options", "folder"),
+    [
+        ([], "outputs/business_model_spectrum"),
+        (["--output-dir", "elsewhere"], "elsewhere"),
+    ],
+)
+def test_visualize_command_writes_the_workbook_and_diagnostics(
+    sample, project, strict, options, folder
 ):
-    monkeypatch.setattr(cli, "cleaned_dir", lambda: sample / "cleaned")
+    main([*MODEL, *(["--strict"] if strict else [])])
 
-    assert cli.main(argv) == 0
+    main([*VISUALIZE, *options])
 
-    expected = direct_scores(sample, **settings)
-    written = {
-        name: read_table("business_model", name, base_dir=command / "models") for name in TABLES
-    }
-    assert_same_scores(written, expected)
-
-    output = command / "outputs" / "business_model_spectrum"
-    if "--output-dir" in argv:
-        output = command / "elsewhere"
-    assert sorted(path.name for path in output.iterdir()) == [
-        "business_model_spectrum.xlsx",
-        "diagnostics.json",
-    ]
-    assert list(command.rglob("*.csv")) == []
-    assert_workbook(output / "business_model_spectrum.xlsx", sample, expected)
-
+    output = project / folder
+    assert sorted(path.name for path in output.iterdir()) == REPORTS
+    assert_workbook(
+        output / "business_model_spectrum.xlsx", sample, direct_scores(sample, strict=strict)
+    )
     diagnostics = json.loads((output / "diagnostics.json").read_text())
     assert set(diagnostics) == {
         "method",
@@ -473,23 +479,60 @@ def test_the_command_writes_the_score_tables_and_reports(
         "carriers",
         "complete_carrier_scores",
     }
-    assert diagnostics["strict"] is settings.get("strict", False)
+    assert diagnostics["strict"] is strict
     assert (diagnostics["carrier_years"], diagnostics["carriers"]) == (10, 5)
     assert diagnostics["complete_carrier_scores"] == 4
 
 
-def test_missing_cleaned_table_stops_the_command_with_the_cleaning_command(
-    command, monkeypatch, capsys
-):
-    monkeypatch.setattr(sys, "argv", [str(SCRIPT)])
+def test_a_plain_visualize_writes_both_scoring_reports(project):
+    main([*MODEL, "--strict"])
+
+    # Only the scoring tables are saved, so the route-exit report fails after scoring is written.
+    with pytest.raises(SystemExit):
+        main(["visualize"])
+
+    output = project / "outputs" / "business_model_spectrum"
+    assert sorted(path.name for path in output.iterdir()) == REPORTS
+    assert json.loads((output / "diagnostics.json").read_text())["strict"] is True
+
+
+def test_scores_saved_without_settings_are_not_reported(project):
+    main(MODEL)
+    (project / "data/models/business_model/carrier_spectrum_scores.settings.json").unlink()
 
     with pytest.raises(SystemExit) as stopped:
-        runpy.run_path(str(SCRIPT), run_name="__main__")
+        main(VISUALIZE)
 
-    assert stopped.value.code == 2
-    message = capsys.readouterr().err
-    assert "uv run python -m airline_research.cleaning.run_all --only business_model" in message
-    assert list(command.iterdir()) == []
+    assert "uv run airline-research model --only business_model" in stopped.value.code
+    assert not (project / "outputs").exists()
+
+
+def test_a_failed_table_write_leaves_no_settings_of_an_earlier_run(sample, tmp_path, monkeypatch):
+    model_scores(sample, tmp_path, strict=True)
+
+    def fail(*args, **kwargs):
+        raise ValueError("write stopped")
+
+    monkeypatch.setattr(run, "write_table", fail)
+
+    with pytest.raises(ValueError, match="write stopped"):
+        model_scores(sample, tmp_path)
+
+    with pytest.raises(FileNotFoundError):
+        read_scoring_settings(tmp_path / "business_model" / "carrier_spectrum_scores.parquet")
+
+
+def test_missing_cleaned_table_stops_the_model_command(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "default_project_root", lambda: tmp_path)
+
+    with pytest.raises(SystemExit) as stopped:
+        main(MODEL)
+
+    assert (
+        "uv run python -m airline_research.cleaning.run_all --only business_model"
+        in stopped.value.code
+    )
+    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.parametrize(
@@ -515,6 +558,6 @@ def test_missing_cleaned_table_stops_the_command_with_the_cleaning_command(
 )
 def test_raw_data_and_cleaning_options_are_refused(option, capsys):
     with pytest.raises(SystemExit):
-        cli.build_parser().parse_args([option, "x"])
+        main([*MODEL, option, "x"])
 
     assert f"unrecognized arguments: {option}" in capsys.readouterr().err

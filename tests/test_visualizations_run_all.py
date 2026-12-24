@@ -14,6 +14,8 @@ from airline_research.visualizations.run_all import ReportError, main, run_all
 
 ROUTE_EXIT_FILES = ("airline_route_exits.txt", "route_exit_summary_tables.xlsx")
 WORKBOOK = "business_model_spectrum/business_model_spectrum.xlsx"
+DIAGNOSTICS = "business_model_spectrum/diagnostics.json"
+SCORING_FILES = (WORKBOOK, DIAGNOSTICS)
 FIGURES = (
     "ulcc/robustness_checks/event_study_log_average_fare.png",
     "ulcc/robustness_checks/spillover_event_study_log1p_spillover_seats.png",
@@ -119,10 +121,10 @@ def written_under(folder):
 def test_the_command_writes_every_report_from_the_saved_tables(project, capsys):
     main([])
 
-    assert written_under(project / "outputs") == {*ROUTE_EXIT_FILES, WORKBOOK, *FIGURES}
+    assert written_under(project / "outputs") == {*ROUTE_EXIT_FILES, *SCORING_FILES, *FIGURES}
     assert capsys.readouterr().out == (
         "route_exits: 2 files written\n"
-        "scoring: 1 files written\n"
+        "scoring: 2 files written\n"
         "robustness_figures: 3 files written\n"
     )
 
@@ -130,7 +132,7 @@ def test_the_command_writes_every_report_from_the_saved_tables(project, capsys):
 @pytest.mark.parametrize(
     ("missing", "report", "others"),
     [
-        ("route_exits", "route_exits", {WORKBOOK, *FIGURES}),
+        ("route_exits", "route_exits", {*SCORING_FILES, *FIGURES}),
         ("business_model", "scoring", {*ROUTE_EXIT_FILES, *FIGURES}),
     ],
 )
@@ -171,7 +173,7 @@ def test_missing_figure_tables_are_listed_and_the_command_succeeds(project, caps
     ):
         assert f"robustness_figures: skipped {table}: not saved\n" in out
     assert "robustness_figures: 0 files written\n" in out
-    assert written_under(project / "outputs") == {*ROUTE_EXIT_FILES, WORKBOOK}
+    assert written_under(project / "outputs") == {*ROUTE_EXIT_FILES, *SCORING_FILES}
 
 
 def test_only_builds_the_named_report_under_the_given_folders(project, tmp_path):
@@ -182,8 +184,8 @@ def test_only_builds_the_named_report_under_the_given_folders(project, tmp_path)
         output_dir=tmp_path / "elsewhere",
     )
 
-    assert result == {"scoring": (tmp_path / "elsewhere" / WORKBOOK,)}
-    assert written_under(tmp_path / "elsewhere") == {WORKBOOK}
+    assert result == {"scoring": tuple(tmp_path / "elsewhere" / name for name in SCORING_FILES)}
+    assert written_under(tmp_path / "elsewhere") == set(SCORING_FILES)
     assert not (project / "outputs").exists()
 
 

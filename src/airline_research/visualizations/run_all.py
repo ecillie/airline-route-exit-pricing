@@ -7,7 +7,7 @@ from pathlib import Path
 from ..util.paths import outputs_dir
 from .robustness_figures import redraw_robustness_figures
 from .route_exits.rebuild import rebuild_route_exit_reports
-from .scoring import OUTPUT_FOLDER, WORKBOOK_NAME, write_scoring_workbook
+from .scoring import OUTPUT_FOLDER, write_scoring_reports
 
 
 def _route_exits(cleaned: Path | None, models: Path | None, output: Path) -> tuple[Path, ...]:
@@ -15,9 +15,9 @@ def _route_exits(cleaned: Path | None, models: Path | None, output: Path) -> tup
 
 
 def _scoring(cleaned: Path | None, models: Path | None, output: Path) -> tuple[Path, ...]:
-    path = output / OUTPUT_FOLDER / WORKBOOK_NAME
-    write_scoring_workbook(path, cleaned_base_dir=cleaned, models_base_dir=models)
-    return (path,)
+    return write_scoring_reports(
+        output / OUTPUT_FOLDER, cleaned_base_dir=cleaned, models_base_dir=models
+    )
 
 
 def _robustness_figures(
