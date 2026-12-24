@@ -1,19 +1,10 @@
-"""Select quarterly input files without reading excluded sources."""
+"""Select the ingested periods a quarter range needs, and keep the rows inside it."""
 
-import re
 from pathlib import Path
 
 import pandas as pd
 
-from ..ingestion.common.manifest import read_manifest
-
-
-def quarter_from_filename(path: Path) -> pd.Period | None:
-    match = re.search(r"(20\d{2})[^0-9]?[Qq]([1-4])", path.name)
-    if match:
-        period = pd.Period(f"{match.group(1)}Q{match.group(2)}", freq="Q")
-        return period if isinstance(period, pd.Period) else None
-    return None
+from ...ingestion.common.manifest import read_manifest
 
 
 def db1b_periods_in_range(folder: Path, start: str | None, end: str | None) -> list[str]:
@@ -34,3 +25,22 @@ def t100_years_in_range(folder: Path, start: str | None, end: str | None) -> lis
     if not selected:
         raise FileNotFoundError(f"No t100 years in {folder} overlap the requested period.")
     return selected
+
+
+def quarters(frame: pd.DataFrame) -> pd.Series:
+    """Return each row's calendar quarter from its ``year`` and ``quarter`` columns."""
+    year = pd.to_numeric(frame["year"], errors="coerce").astype("Int64")
+    quarter = pd.to_numeric(frame["quarter"], errors="coerce").astype("Int64")
+    return pd.Series(
+        pd.PeriodIndex(year.astype(str) + "Q" + quarter.astype(str), freq="Q"),
+        index=frame.index,
+    )
+
+
+def filter_quarters(frame: pd.DataFrame, start: str | None, end: str | None) -> pd.DataFrame:
+    keep = pd.Series(True, index=frame.index)
+    if start:
+        keep &= frame["quarter"] >= pd.Period(start, freq="Q")
+    if end:
+        keep &= frame["quarter"] <= pd.Period(end, freq="Q")
+    return frame.loc[keep].copy()

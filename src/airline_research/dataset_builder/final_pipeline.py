@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from ..cleaning.flights import MERGE_KEYS, flight_pipeline
 from ..util.paths import default_project_root, resolve_legacy_default_path
 from .assign_carrier_category import add_carrier_type
 from .commands.domain import (
@@ -20,7 +21,6 @@ from .commands.use_cases import (
     FinalBuildDependencies,
     run_final_build,
 )
-from .flights_pipeline import MERGE_KEYS, flight_pipeline
 from .identify_exits import (
     exits_pipeline_with_raw,
     match_flights_exit,

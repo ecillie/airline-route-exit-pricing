@@ -2,6 +2,7 @@ import io
 import zipfile
 
 import pandas as pd
+import pyarrow.parquet as pq
 import pytest
 
 from airline_research.business_model import cli as business_cli
@@ -207,6 +208,36 @@ def test_route_exits_loader_ignores_stray_zip_files_and_reports_no_months(folder
         route_data.load_marketing_monthly_routes_with_options(
             MonthlyExitOptions(marketing_data=folder)
         )
+
+
+@pytest.mark.parametrize("found", [None, "cancelled", "CANCELED"])
+def test_route_exits_loader_names_a_required_column_missing_under_its_exact_name(folder, found):
+    fetch(folder, {}, "2021-01", "2021-01")
+    path = folder / "2021-01.parquet"
+    table = pq.read_table(path)
+    if found is None:
+        table = table.drop_columns(["CANCELLED"])
+    else:
+        names = [found if name == "CANCELLED" else name for name in table.column_names]
+        table = table.rename_columns(names)
+    pq.write_table(table, path)
+
+    with pytest.raises(ValueError, match="CANCELLED"):
+        route_data.load_marketing_monthly_routes_with_options(
+            MonthlyExitOptions(marketing_data=folder)
+        )
+
+
+def test_route_exits_loader_skips_a_month_missing_from_the_range(folder):
+    fetch(folder, {}, "2021-01", "2021-01")
+    fetch(folder, {}, "2021-03", "2021-03")
+
+    monthly, _, rows = route_data.load_marketing_monthly_routes_with_options(
+        MonthlyExitOptions(marketing_data=folder, start_month="2021-01", end_month="2021-03")
+    )
+
+    assert monthly["month"].astype(str).tolist() == ["2021-01", "2021-03"]
+    assert rows == 2
 
 
 def test_manifest_records_one_parquet_per_month(folder):

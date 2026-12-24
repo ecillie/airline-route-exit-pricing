@@ -3,6 +3,11 @@
 import argparse
 from pathlib import Path
 
+from ..cleaning.route_exits import (
+    DEFAULT_DIRECTIONAL,
+    DEFAULT_MIN_ACTIVE_DEPARTURES,
+    DEFAULT_SERVICE_CLASSES,
+)
 from .domain import options_from_namespace
 from .reporting import write_excel_tables, write_text_report_with_options
 from .use_cases import run_monthly_exit_analysis
@@ -59,7 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--min-active-departures",
         type=float,
-        default=1,
+        default=DEFAULT_MIN_ACTIVE_DEPARTURES,
         help="Performed departures required for an active route-month.",
     )
     parser.add_argument(
@@ -83,7 +88,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--service-classes",
         nargs="+",
-        default=["F"],
+        default=list(DEFAULT_SERVICE_CLASSES),
         help="T-100 service classes to include (default: F).",
     )
     parser.add_argument(
@@ -94,6 +99,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--directional",
         action="store_true",
+        default=DEFAULT_DIRECTIONAL,
         help="Treat A-to-B and B-to-A as different routes.",
     )
     parser.add_argument("--start-month", help="Optional first month in YYYY-MM format.")

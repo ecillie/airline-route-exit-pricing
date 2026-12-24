@@ -8,6 +8,12 @@ from pathlib import Path
 
 import pandas as pd
 
+from ..cleaning.business_model import (
+    DEFAULT_MIN_DB1B_QUARTERS,
+    DEFAULT_MIN_DEPARTURES,
+    DEFAULT_MIN_ONTIME_MONTHS,
+    DEFAULT_ON_TIME_CARRIER_BASIS,
+)
 from ..ingestion.common.manifest import read_manifest
 from .config import INDEX_NAMES, METRIC_SPECS
 from .data import build_raw_metrics
@@ -166,13 +172,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--start-year", type=int)
     parser.add_argument("--end-year", type=int)
     parser.add_argument("--carriers", nargs="+", help="Optional two-character carrier codes.")
-    parser.add_argument("--min-departures", type=float, default=1_000)
-    parser.add_argument("--min-db1b-quarters", type=int, default=4)
-    parser.add_argument("--min-ontime-months", type=int, default=12)
+    parser.add_argument("--min-departures", type=float, default=DEFAULT_MIN_DEPARTURES)
+    parser.add_argument("--min-db1b-quarters", type=int, default=DEFAULT_MIN_DB1B_QUARTERS)
+    parser.add_argument("--min-ontime-months", type=int, default=DEFAULT_MIN_ONTIME_MONTHS)
     parser.add_argument(
         "--on-time-carrier-basis",
         choices=("operating", "marketing"),
-        default="operating",
+        default=DEFAULT_ON_TIME_CARRIER_BASIS,
         help=(
             "Attribute punctuality to the operating carrier (default) or marketing "
             "carrier. Operating is consistent with the T-100 carrier basis."

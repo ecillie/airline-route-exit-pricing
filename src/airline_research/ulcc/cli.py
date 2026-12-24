@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+from ..cleaning.ulcc import DEFAULT_FARE_MAX, DEFAULT_FARE_MIN
 from .analysis import aggregate_market_operations, build_analysis_panel, identify_exits
 from .config import ULCC_DEFAULT
 from .config import ExitRules as ExitRules
@@ -71,8 +72,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=5,
         help="Post-exit quarters in which another carrier must serve the market.",
     )
-    parser.add_argument("--fare-min", type=float, default=20)
-    parser.add_argument("--fare-max", type=float, default=5000)
+    parser.add_argument("--fare-min", type=float, default=DEFAULT_FARE_MIN)
+    parser.add_argument("--fare-max", type=float, default=DEFAULT_FARE_MAX)
     return parser
 
 

@@ -4,6 +4,7 @@ import zipfile
 
 import pandas as pd
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from airline_research.business_model import data as business_data
@@ -344,6 +345,21 @@ def test_route_exits_loader_reports_no_years(folder):
     (folder / "T100_Domestic_Segment_2021.zip").write_bytes(make_zip(2021, [{}]))
 
     with pytest.raises(FileNotFoundError):
+        route_data.load_monthly_routes_with_options(MonthlyExitOptions(t100=(folder,)))
+
+
+@pytest.mark.parametrize("found", [None, "seats", "TOTAL_SEATS"])
+def test_route_exits_loader_names_a_required_column_missing_under_its_exact_name(folder, found):
+    fetch(folder, {}, "2021", "2021")
+    path = folder / "2021.parquet"
+    table = pq.read_table(path)
+    if found is None:
+        table = table.drop_columns(["SEATS"])
+    else:
+        table = table.rename_columns([found if n == "SEATS" else n for n in table.column_names])
+    pq.write_table(table, path)
+
+    with pytest.raises(ValueError, match="SEATS"):
         route_data.load_monthly_routes_with_options(MonthlyExitOptions(t100=(folder,)))
 
 
