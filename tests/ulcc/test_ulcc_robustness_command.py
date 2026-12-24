@@ -8,7 +8,11 @@ import pytest
 
 from airline_research.cleaning.output import write_table
 from airline_research.models.ulcc import run_ulcc_exit_model
-from airline_research.models.ulcc.matching import MatchSettings, run_ulcc_matching
+from airline_research.models.ulcc.matching import (
+    MatchSettings,
+    ProspectiveMatchSettings,
+    run_ulcc_matching,
+)
 from airline_research.ulcc import robustness_cli
 from airline_research.util.parquet_tables import read_table
 
@@ -108,6 +112,19 @@ def test_writes_every_result_under_the_models_folder(models, capsys):
         "robustness_checks", "spillover_event_study_panel", base_dir=output.parent
     )
     assert set(spillover["quarter"]) <= set(QUARTERS)
+    assert manifest["prospective_controls"] is False
+
+
+def test_manifest_records_a_prospective_match(models):
+    run_ulcc_matching(
+        settings=ProspectiveMatchSettings(balance_tolerance=None, max_control_reuse=None),
+        base_dir=models,
+    )
+
+    assert robustness_cli.main(["--checks", "drop-event", *OPTIONS]) == 0
+
+    path = models / "ulcc" / "robustness_checks" / "run_manifest.json"
+    assert json.loads(path.read_text())["prospective_controls"] is True
 
 
 @pytest.mark.parametrize(

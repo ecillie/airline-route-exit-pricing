@@ -8,6 +8,7 @@ from ..models.ulcc.event_study import (
     estimate_drop_event_period,
     estimate_event_study,
 )
+from ..models.ulcc.followup.run import used_prospective_controls
 from ..util.paths import models_dir
 from .robustness import (
     build_spillover_panel,
@@ -77,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
         build_spillover=build_spillover_panel,
     )
     manifest = run_robustness_checks(options, dependencies)
+    manifest["prospective_controls"] = used_prospective_controls(options.base_dir)
     manifest_path = options.output_dir / "run_manifest.json"
     manifest_path.write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"

@@ -8,7 +8,11 @@ import pytest
 from airline_research.cleaning.output import write_table
 from airline_research.models.ulcc import run_ulcc_exit_model
 from airline_research.models.ulcc.followup import FollowupSettings, run, run_ulcc_followup
-from airline_research.models.ulcc.matching import MatchSettings, run_ulcc_matching
+from airline_research.models.ulcc.matching import (
+    MatchSettings,
+    ProspectiveMatchSettings,
+    run_ulcc_matching,
+)
 from airline_research.ulcc.control_followup import cli
 from airline_research.util.parquet_tables import read_table
 
@@ -28,6 +32,10 @@ TABLES = (
 )
 TREATED = ("ATL-ORD", "ATL-MIA", "ATL-DFW")
 CONTROLS = ("BOS-DEN", "LAX-SEA", "JFK-SFO", "PHX-LAS", "IAH-MSP", "DTW-CLT")
+PROSPECTIVE_COMMAND = (
+    "uv run python match_ulcc_controls.py --prospective-controls "
+    "--disable-global-balance --allow-unlimited-control-reuse"
+)
 
 
 def write_exits(tmp_path):
@@ -66,12 +74,10 @@ def write_exits(tmp_path):
     return models
 
 
-def write_matching(tmp_path):
+def write_matching(tmp_path, design=ProspectiveMatchSettings):
     models = write_exits(tmp_path)
     run_ulcc_matching(
-        settings=MatchSettings(
-            controls_per_treated=2, balance_tolerance=None, max_control_reuse=None
-        ),
+        settings=design(controls_per_treated=2, balance_tolerance=None, max_control_reuse=None),
         base_dir=models,
     )
     return models
@@ -131,8 +137,8 @@ def test_command_passes_its_settings_replaces_results_and_prints(tmp_path, monke
     ("missing", "command"),
     [
         ("market_quarter_panel", "uv run python expand_ulcc_dataset.py"),
-        ("matching_features", "uv run python match_ulcc_controls.py"),
-        ("matched_control_pairs", "uv run python match_ulcc_controls.py"),
+        ("matching_features", PROSPECTIVE_COMMAND),
+        ("matched_control_pairs", PROSPECTIVE_COMMAND),
     ],
 )
 def test_command_before_an_earlier_stage_says_what_to_run(
@@ -148,6 +154,27 @@ def test_command_before_an_earlier_stage_says_what_to_run(
     message = capsys.readouterr().err
     assert str(models / "ulcc" / f"{missing}.parquet") in message
     assert command in message
+    assert not (models / "ulcc" / "followup").exists()
+
+
+@pytest.mark.parametrize(
+    ("diagnostics_removed", "reason"),
+    [(False, "did not use prospective controls"), (True, "are missing")],
+)
+def test_command_without_a_prospective_match_says_what_to_run(
+    tmp_path, monkeypatch, capsys, diagnostics_removed, reason
+):
+    models = write_matching(tmp_path, design=MatchSettings)
+    if diagnostics_removed:
+        (models / "ulcc" / "matching_diagnostics.json").unlink()
+    monkeypatch.setattr(run, "models_dir", lambda: models)
+
+    with pytest.raises(SystemExit):
+        cli.main([])
+
+    message = capsys.readouterr().err
+    assert reason in message
+    assert PROSPECTIVE_COMMAND in message
     assert not (models / "ulcc" / "followup").exists()
 
 

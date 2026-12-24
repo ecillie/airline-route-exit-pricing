@@ -16,7 +16,10 @@ from .weighting import select_followup_controls
 _TOPIC = "ulcc"
 _OUTPUT_TOPIC = "ulcc/followup"
 _EXITS_COMMAND = "uv run python expand_ulcc_dataset.py"
-_MATCHING_COMMAND = "uv run python match_ulcc_controls.py"
+_MATCHING_COMMAND = (
+    "uv run python match_ulcc_controls.py --prospective-controls "
+    "--disable-global-balance --allow-unlimited-control-reuse"
+)
 # Each input table with the stage that writes it, earliest stage first.
 _INPUTS = (
     ("carrier_market_quarters", "Exits", "exits", _EXITS_COMMAND),
@@ -43,8 +46,9 @@ def run_ulcc_followup(
 
     Return their paths by name. The exits and matching runs' tables are read under
     ``base_dir``, which defaults to ``models_dir()``, and the results replace any earlier
-    ones there. A missing input table raises ``FileNotFoundError``, and settings out of
-    range raise ``ValueError``; neither writes anything.
+    ones there. A missing input table or matching diagnostics file raises
+    ``FileNotFoundError``. Settings out of range, or a last match without prospective
+    controls, raise ``ValueError``. None of these writes anything.
     """
     _check_settings(settings)
     source = models_dir() if base_dir is None else base_dir
@@ -54,6 +58,17 @@ def run_ulcc_followup(
             raise FileNotFoundError(
                 f"{label} table {path} is missing; run the {stage} stage first with `{command}`."
             )
+    prospective = used_prospective_controls(source)
+    if prospective is None:
+        raise FileNotFoundError(
+            f"Matching diagnostics in {source / _TOPIC} are missing; "
+            f"run the matching stage first with `{_MATCHING_COMMAND}`."
+        )
+    if not prospective:
+        raise ValueError(
+            f"The last match in {source / _TOPIC} did not use prospective controls; "
+            f"run the matching stage again with `{_MATCHING_COMMAND}`."
+        )
     carrier_market, market_panel, features, pairs = (
         read_table(_TOPIC, name, base_dir=source) for name, *_ in _INPUTS
     )
@@ -97,6 +112,19 @@ def run_ulcc_followup(
     paths["diagnostics"] = source / _OUTPUT_TOPIC / "diagnostics.json"
     paths["diagnostics"].write_text(summary + "\n", encoding="utf-8")
     return paths
+
+
+def used_prospective_controls(base_dir: Path) -> bool | None:
+    """Return whether the last match under ``base_dir`` used prospective controls.
+
+    Return ``None`` when the matching run's diagnostics file is absent.
+    """
+    path = base_dir / _TOPIC / "matching_diagnostics.json"
+    if not path.is_file():
+        return None
+    settings = json.loads(path.read_text(encoding="utf-8"))["match_settings"]
+    # Only a prospective match records the setting.
+    return settings.get("prospective_controls", False)
 
 
 def _check_settings(settings: FollowupSettings) -> None:
