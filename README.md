@@ -19,7 +19,7 @@ uv run ty check
 
 Source records and generated results are local: `data/`, `planning/`, and
 `output/` are ignored by Git. The hand-maintained airport-to-city distances
-used by spectrum scoring belong in `data/manual/airport_cbd_distances.csv`.
+used by spectrum scoring belong in `data/raw/custom/airport_cbd_distances.csv`.
 They are not downloaded automatically. Keep a separate copy of local data and
 research outputs before moving machines.
 
@@ -27,22 +27,35 @@ research outputs before moving machines.
 
 | Task | Command | Main output |
 | --- | --- | --- |
-| Gather registered BTS sources | `uv run python gather_data.py` | Validated Parquet under `data/parquet/` |
+| Gather registered BTS sources | `uv run python -c "from airline_research.ingestion.run_all import run_all; run_all()"` | Validated Parquet under `data/raw/` |
+| Clean the raw data | `uv run python -m airline_research.cleaning.run_all` | Tables under `data/cleaned/` |
+| Run all models | `uv run python -m airline_research.models.run_all` | Tables under `data/models/` |
 | Quarterly ULCC exits | `uv run python expand_ulcc_dataset.py` | Market-quarter panel under `data/models/ulcc/` |
 | Match ULCC controls | `uv run python match_ulcc_controls.py` | Matched pairs and stacked panel under `data/models/ulcc/` |
 | ULCC robustness checks | `uv run python run_ulcc_robustness_checks.py --checks event-study parallel-trends --outcomes log_average_fare` | Event coefficients and joint leads under `data/models/ulcc/robustness_checks/` |
-| Monthly carrier route exits | `uv run python identify_airline_route_exits.py` | Text and Excel reports under `output/` |
+| Monthly carrier route exits | `uv run python identify_airline_route_exits.py` | Text and Excel reports under `output/`; events under `data/models/route_exits/` |
 | Business-model inputs | `uv run python collect_airline_business_model_data.py --start-year 2021 --end-year 2025 --datasets on_time p12 p6 p10 b43` | Local BTS inputs |
-| Business-model scores | `uv run python score_airline_business_models.py --start-year 2021 --end-year 2025 --carriers AA AS B6 DL F9 G4 HA NK OO UA WN` | Scores under `output/business_model_spectrum/` |
+| Business-model scores | `uv run python score_airline_business_models.py` | Scores under `output/business_model_spectrum/` |
 | Combined flight panel | `uv run python -m airline_research.dataset_builder.final_pipeline` | `output/initial_flights.xlsx` and diagnostics |
 | Airport locations | `uv run python build_airport_locations.py` | `output/airport_locations.csv` |
 
-Use `--help` on any command for input paths, dates, thresholds, and other
-options. Commands use local validated Parquet when present and can gather
-missing official BTS files when their download options are enabled.
-`gather_data.py --storage-report --verify` audits retained sources;
-`gather_data.py --maintain` previews cache maintenance without changing source
-generations. See [GATHERING_STORAGE_INVARIANTS.md](docs/GATHERING_STORAGE_INVARIANTS.md)
+Run cleaning first: the model, monthly exit, scoring, and ULCC commands read the
+cleaned tables under `data/cleaned/` and do not download data. To run every
+model, or one of them:
+
+```bash
+uv run python -m airline_research.cleaning.run_all
+uv run python -m airline_research.models.run_all
+uv run python -m airline_research.models.run_all --only route_exits
+```
+
+`--only NAME` takes `route_exits`, `business_model`, `ulcc_exits`,
+`ulcc_matching`, `ulcc_followup`, or `ulcc_thesis_adaptation`; a single run uses
+what earlier runs left on disk. In a full run, a failed model skips the ones that
+read its output.
+
+Use `--help` on any of these commands for paths, thresholds, and other options.
+See [GATHERING_STORAGE_INVARIANTS.md](docs/GATHERING_STORAGE_INVARIANTS.md)
 for storage and recovery rules.
 
 ## Quarterly ULCC study
@@ -66,12 +79,12 @@ uv run python expand_ulcc_dataset.py \
 Matching, robustness checks, follow-up, and thesis adaptation each read the
 tables written by earlier stages. All results are Parquet tables (with JSON
 diagnostics and PNG plots) in fixed folders under `data/models/ulcc/`. A rerun
-replaces the files it writes, so copy results aside to keep them. The historical
-default control
-match requires the control ULCC to remain active after the treated exit, so its
-future-service eligibility is a limitation. The prospective control design
-uses only pre-exit information for selection and censors a control when its
-matched ULCC later becomes inactive. **Neither the primary benchmark nor a
+replaces the files it writes, so copy results aside to keep them. Matching uses
+the prospective control design by default: it selects with only pre-exit
+information, and the follow-up censors a control when its matched ULCC later
+becomes inactive. The historical match (`--no-prospective-controls`) requires the
+control ULCC to remain active after the treated exit, so its future-service
+eligibility is a limitation. **Neither the primary benchmark nor a
 non-rejected lead test establishes causal identification.**
 
 The full-period 87-exit comparison, event-time coverage, thesis adaptation,
@@ -85,8 +98,7 @@ and the follow-up controls after the panel, then run the adaptation. The last
 command does not run matching; it reads what the earlier stages last wrote:
 
 ```bash
-uv run python match_ulcc_controls.py --prospective-controls \
-  --disable-global-balance --allow-unlimited-control-reuse
+uv run python match_ulcc_controls.py --prospective-controls
 uv run python -m airline_research.ulcc.control_followup.cli
 uv run python -m airline_research.ulcc.thesis_adaptation.cli
 ```
@@ -97,21 +109,33 @@ thesis checks fix. Results go to `data/models/ulcc/thesis_adaptation/`.
 ## Other research pipelines
 
 The monthly exit command identifies nonstop airport-pair service gaps for a
-marketing carrier by default. It can gather missing On-Time records or switch
-to physical operators:
+marketing carrier by default. It reads the cleaned route_exits tables and can
+switch to physical operators:
 
 ```bash
-uv run python identify_airline_route_exits.py --download-marketing-data
+uv run python -m airline_research.cleaning.run_all --only route_exits
+uv run python identify_airline_route_exits.py
 uv run python identify_airline_route_exits.py --carrier-level operator
 ```
 
 The business-model scorer uses six indices from 20 product and organizational
-measures. It needs the local airport-to-city distances noted above; the first
-run writes a template under `output/business_model_spectrum/` if they are
-missing. Use `--strict` to require complete coverage for each score.
+measures. It reads the cleaned carrier-year measures, which need the local
+airport-to-city distances noted above. Cleaning writes the list of airports to
+fill in to
+`data/cleaned/business_model/airport_cbd_distance_template.parquet`. After
+editing the distances, convert the CSV and clean again before scoring:
+
+```bash
+uv run python -c "from airline_research.ingestion.run_all import run_all; run_all('custom')"
+uv run python -m airline_research.cleaning.run_all --only business_model
+uv run python score_airline_business_models.py
+```
+
+Use `--strict` to require complete coverage for each score.
 
 The combined flight panel links On-Time, T-100, DB1B, monthly exits, and
-business-model categories. Its input attribution and fare rules are in
+business-model categories. Its monthly exits come from the cleaned route_exits
+tables, so clean first. Its input attribution and fare rules are in
 [DATASET_BUILDER_METHODOLOGY.md](docs/DATASET_BUILDER_METHODOLOGY.md).
 
 The top-level scripts are stable entry points; implementation lives under

@@ -5,10 +5,9 @@ import pandas as pd
 import pyarrow.parquet as pq
 import pytest
 
-from airline_research.business_model import cli as business_cli
 from airline_research.business_model import data as business_data
 from airline_research.business_model import download as business_download
-from airline_research.dataset_builder import flights_pipeline, identify_exits
+from airline_research.dataset_builder import flights_pipeline
 from airline_research.ingestion.common.manifest import read_manifest
 from airline_research.ingestion.on_time import ON_TIME_SCHEMA, download_on_time
 from airline_research.route_exits import data as route_data
@@ -348,15 +347,6 @@ def test_business_model_loader_returns_empty_for_a_folder_without_months(tmp_pat
     ]
 
 
-def test_business_model_default_input_is_the_on_time_folder(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    assert business_cli._default_ontime_inputs() == []
-
-    (tmp_path / "data/raw/on_time").mkdir(parents=True)
-
-    assert business_cli._default_ontime_inputs() == ["data/raw/on_time"]
-
-
 def test_dataset_builder_reads_the_sixty_months_with_integer_keys(tmp_path):
     folder = tmp_path / "on_time"
     rows = [
@@ -401,17 +391,3 @@ def test_dataset_builder_names_a_month_missing_from_the_manifest(tmp_path):
 
     with pytest.raises(ValueError, match="2021-02"):
         flights_pipeline.build_ontime_route_quarters(tmp_path)
-
-
-def test_dataset_builder_exit_options_point_at_the_on_time_folder(tmp_path, monkeypatch):
-    seen = []
-    monkeypatch.setattr(
-        identify_exits,
-        "run_monthly_exit_analysis",
-        lambda options: seen.append(options) or (pd.DataFrame(), 0),
-    )
-
-    identify_exits.exits_pipeline_with_raw(tmp_path)
-
-    assert seen[0].marketing_data == tmp_path / "on_time"
-    assert seen[0].t100 == (str(tmp_path / "t100"),)

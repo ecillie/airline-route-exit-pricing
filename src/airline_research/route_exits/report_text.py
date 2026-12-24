@@ -9,11 +9,7 @@ import pandas as pd
 
 @dataclass(slots=True, frozen=True)
 class TextReportOptions:
-    directional: bool
     carrier_level: str
-    all_service_classes: bool
-    service_classes: tuple[str, ...]
-    min_active_departures: float
     min_absence_months: int
     min_active_months_before_exit: int
     min_performed_flights_before_exit: float
@@ -58,34 +54,21 @@ def build_text_report(
     events: pd.DataFrame,
     *,
     options: TextReportOptions,
-    rows_read: int,
 ) -> str:
-    route_definition = (
-        "directional airport pair" if options.directional else "undirected airport pair"
-    )
-    if options.carrier_level == "marketing":
-        service_definition = (
-            "BTS Marketing Carrier On-Time scheduled domestic flights; "
+    service_lines = (
+        [
+            "Service included: BTS Marketing Carrier On-Time scheduled domestic flights; "
             "cancelled flights do not establish active service"
-        )
-    else:
-        service_definition = (
-            "all T-100 service classes"
-            if options.all_service_classes
-            else "T-100 service class(es) " + ", ".join(options.service_classes)
-        )
+        ]
+        if options.carrier_level == "marketing"
+        else []
+    )
     lines = [
         "AIRLINE NONSTOP ROUTE EXIT EVENTS",
         "",
         f"Carrier level: {options.carrier_level}",
-        f"Route definition: {route_definition}",
         "Connecting options: ignored; only nonstop flight records are examined",
-        f"Service included: {service_definition}",
-        (
-            "Active route-month: at least "
-            f"{options.min_active_departures:g} performed departure(s)"
-            + ("" if options.carrier_level == "marketing" else " and positive seats")
-        ),
+        *service_lines,
         f"Exit requirement: at least {options.min_absence_months} consecutive inactive months",
         f"Minimum active months in prior 12: {options.min_active_months_before_exit}",
         (f"Minimum performed flights in prior 12: {options.min_performed_flights_before_exit:g}"),
@@ -104,7 +87,6 @@ def build_text_report(
             "nonstop flight on the exact airport pair; ends at the first month "
             "with no other airline"
         ),
-        f"Raw source rows read: {rows_read:,}",
         f"Qualifying exit episodes: {len(events):,}",
         "",
     ]

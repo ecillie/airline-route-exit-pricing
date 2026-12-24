@@ -38,32 +38,44 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--balance-tolerance",
         type=float,
-        default=0.05,
         help=(
             "Maximum absolute standardized mean difference imposed during "
-            "global one-to-one matching (default: 0.05)."
+            "global one-to-one matching (default: 0.05). Applies only with "
+            "--no-prospective-controls."
         ),
     )
     parser.add_argument(
         "--disable-global-balance",
         action="store_true",
-        help="Use independent nearest matches without aggregate constraints.",
+        help=(
+            "Use independent nearest matches without aggregate constraints. "
+            "Applies only with --no-prospective-controls."
+        ),
     )
     parser.add_argument(
         "--max-control-reuse",
         type=int,
-        default=1,
-        help="Maximum events assigned the same control market (default: 1).",
+        help=(
+            "Maximum events assigned the same control market (default: 1). "
+            "Applies only with --no-prospective-controls."
+        ),
     )
     parser.add_argument(
         "--allow-unlimited-control-reuse",
         action="store_true",
-        help="Do not constrain reuse of a control market across events.",
+        help=(
+            "Do not constrain reuse of a control market across events. "
+            "Applies only with --no-prospective-controls."
+        ),
     )
     parser.add_argument(
         "--prospective-controls",
-        action="store_true",
-        help="Select controls from pre-exit information without future-service filters.",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help=(
+            "Select controls from pre-exit information without future-service filters "
+            "(default: on). Prospective matching applies no global balance or reuse cap."
+        ),
     )
     parser.add_argument(
         "--require-full-sample-presence",
@@ -80,7 +92,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    options = matching_options_from_namespace(build_parser().parse_args(argv))
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.prospective_controls:
+        for flag, value in (
+            ("--balance-tolerance", args.balance_tolerance),
+            ("--max-control-reuse", args.max_control_reuse),
+        ):
+            if value is not None:
+                parser.error(f"{flag} applies only with --no-prospective-controls")
+    options = matching_options_from_namespace(args)
     paths = run_ulcc_matching(rules=options.exit_rules, settings=options.match_settings)
     print(paths["diagnostics"].read_text(encoding="utf-8"), end="")
     print(f"\nWrote control-matching outputs to {paths['diagnostics'].parent.resolve()}")

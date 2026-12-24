@@ -9,6 +9,7 @@ from ..domain import ExitRules
 from ..run import DEFAULT_EXIT_RULES
 from .control_matching import (
     MatchSettings,
+    ProspectiveMatchSettings,
     balance_diagnostics,
     build_stacked_panel,
     matching_summary,
@@ -22,7 +23,9 @@ _EXITS_COMMAND = "uv run python expand_ulcc_dataset.py"
 def run_ulcc_matching(
     *,
     rules: ExitRules = DEFAULT_EXIT_RULES,
-    settings: MatchSettings = MatchSettings(),  # noqa: B008 -- frozen, safe to share
+    settings: MatchSettings = ProspectiveMatchSettings(  # noqa: B008 -- frozen, safe to share
+        balance_tolerance=None, max_control_reuse=None
+    ),
     base_dir: Path | None = None,
 ) -> dict[str, Path]:
     """Write the pair, audit, feature, balance and stacked-panel tables and the diagnostics.

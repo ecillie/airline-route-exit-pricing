@@ -1,4 +1,9 @@
-"""Cleaning then the model run scores carriers as the business_model command scores raw data."""
+"""The model run and the scoring command score carriers from the cleaned table."""
+
+import json
+import runpy
+import sys
+from pathlib import Path
 
 import pandas as pd
 import pyarrow as pa
@@ -6,11 +11,6 @@ import pyarrow.parquet as pq
 import pytest
 
 from airline_research.business_model import cli
-from airline_research.business_model.domain import business_model_options_from_namespace
-from airline_research.business_model.use_cases import (
-    BusinessModelDependencies,
-    run_business_model_analysis,
-)
 from airline_research.cleaning.business_model import run_business_model
 from airline_research.ingestion.b43 import B43_SCHEMA
 from airline_research.ingestion.common.manifest import record_period
@@ -22,9 +22,15 @@ from airline_research.ingestion.p6 import P6_SCHEMA
 from airline_research.ingestion.p10 import P10_SCHEMA
 from airline_research.ingestion.p12 import P12_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
-from airline_research.models.business_model import run, run_scoring_model, scoring
+from airline_research.models.business_model import (
+    run,
+    run_scoring_model,
+    score_business_models,
+    scoring,
+)
 from airline_research.util.parquet_tables import read_table
 
+SCRIPT = Path(__file__).resolve().parents[2] / "score_airline_business_models.py"
 TABLES = ("metric_scores", "carrier_year_index_scores", "carrier_spectrum_scores")
 YEARS = (2019, 2024)
 AIRPORTS = ("ATL", "BOS", "CLT", "DEN", "EWR")
@@ -217,25 +223,20 @@ def write_sources(raw):
 
 @pytest.fixture(scope="module")
 def sample(tmp_path_factory):
-    """A folder holding the raw data the command reads by default, and its cleaned table."""
+    """A folder holding the raw data and the cleaned table prepared from it."""
     root = tmp_path_factory.mktemp("sample")
     write_sources(root / "data" / "raw")
     run_business_model(raw_folder=root / "data" / "raw", base_dir=root / "cleaned")
     return root
 
 
-def command_scores(sample, monkeypatch, *argv):
-    """The score tables as the business_model command computes them from the raw data."""
-    monkeypatch.chdir(sample)
-    options = business_model_options_from_namespace(cli.build_parser().parse_args(list(argv)))
-    dependencies = BusinessModelDependencies(
-        read_prepared=pd.read_csv,
-        default_ontime=cli._default_ontime_inputs,
-        build_raw=cli.build_raw_metrics,
-        publish_cbd_template=lambda top_airports, output_dir: None,
-        score=cli.score_business_models,
-    )
-    results = run_business_model_analysis(options, dependencies)[3]
+def cleaned_metrics(sample):
+    return read_table("business_model", "carrier_year_raw_metrics", base_dir=sample / "cleaned")
+
+
+def direct_scores(sample, **settings):
+    """The score tables as the scoring function computes them from the cleaned table."""
+    results = score_business_models(cleaned_metrics(sample), **settings)
     return dict(
         zip(
             TABLES,
@@ -261,7 +262,7 @@ def assert_same_scores(actual, expected):
         pd.testing.assert_frame_equal(actual[name].map(type), expected[name].map(type))
 
 
-def test_default_scores_match_the_command_and_read_back(sample, tmp_path, monkeypatch):
+def test_default_scores_match_the_scoring_function_and_read_back(sample, tmp_path, monkeypatch):
     written = {}
     write_table = run.write_table
 
@@ -273,7 +274,7 @@ def test_default_scores_match_the_command_and_read_back(sample, tmp_path, monkey
 
     scores = model_scores(sample, tmp_path)
 
-    assert_same_scores(scores, command_scores(sample, monkeypatch))
+    assert_same_scores(scores, direct_scores(sample))
     assert_same_scores(scores, written)
     carriers = scores["carrier_spectrum_scores"].set_index("carrier")
     assert carriers["score_complete"].to_dict() == dict.fromkeys(CARRIERS[:-1], True) | {
@@ -283,17 +284,17 @@ def test_default_scores_match_the_command_and_read_back(sample, tmp_path, monkey
 
 
 @pytest.mark.parametrize(
-    ("settings", "argv"),
+    ("settings", "arguments"),
     [
-        ({"percentile_decimals": 1}, ["--percentile-decimals", "1"]),
-        ({"strict": True}, ["--strict"]),
+        ({"percentile_decimals": 1}, {"decimals": 1}),
+        ({"strict": True}, {"strict": True}),
     ],
 )
-def test_changed_settings_match_the_command(sample, tmp_path, monkeypatch, settings, argv):
+def test_changed_settings_reach_the_scoring(sample, tmp_path, settings, arguments):
     scores = model_scores(sample, tmp_path, **settings)
 
-    assert_same_scores(scores, command_scores(sample, monkeypatch, *argv))
-    default = command_scores(sample, monkeypatch)["carrier_spectrum_scores"]
+    assert_same_scores(scores, direct_scores(sample, **arguments))
+    default = direct_scores(sample)["carrier_spectrum_scores"]
     assert not scores["carrier_spectrum_scores"]["spectrum_score"].equals(default["spectrum_score"])
 
 
@@ -311,7 +312,7 @@ def test_defaults_are_the_data_folders(sample, tmp_path, monkeypatch):
     run_scoring_model()
 
     scores = {name: read_table("business_model", name, base_dir=tmp_path) for name in TABLES}
-    assert_same_scores(scores, command_scores(sample, monkeypatch))
+    assert_same_scores(scores, direct_scores(sample))
 
 
 def test_missing_cleaned_table_names_the_file_and_command(tmp_path):
@@ -339,3 +340,113 @@ def test_a_failure_part_way_through_scoring_keeps_earlier_files(sample, tmp_path
 
     after = {path.name: path.read_bytes() for path in (tmp_path / "business_model").iterdir()}
     assert after == before
+
+
+@pytest.fixture
+def command(tmp_path, monkeypatch):
+    """Run the command in an empty folder, with its data folders under ``tmp_path``."""
+    monkeypatch.setattr(cli, "cleaned_dir", lambda: tmp_path / "cleaned")
+    monkeypatch.setattr(run, "models_dir", lambda: tmp_path / "models")
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    ("argv", "settings"),
+    [
+        ([], {}),
+        (["--percentile-decimals", "1"], {"decimals": 1}),
+        (["--strict"], {"strict": True}),
+    ],
+)
+def test_the_command_writes_the_score_tables_and_reports(
+    sample, command, monkeypatch, argv, settings
+):
+    monkeypatch.setattr(cli, "cleaned_dir", lambda: sample / "cleaned")
+
+    assert cli.main(argv) == 0
+
+    expected = direct_scores(sample, **settings)
+    written = {
+        name: read_table("business_model", name, base_dir=command / "models") for name in TABLES
+    }
+    assert_same_scores(written, expected)
+
+    output = command / "output" / "business_model_spectrum"
+    assert sorted(path.name for path in output.iterdir()) == [
+        "carrier_spectrum_scores.csv",
+        "carrier_year_index_scores.csv",
+        "carrier_year_metric_scores.csv",
+        "carrier_year_raw_metrics.csv",
+        "diagnostics.json",
+        "metric_coverage.csv",
+        "metric_definitions.csv",
+        "spectrum_summary.csv",
+    ]
+    reports = {
+        "carrier_year_raw_metrics": cleaned_metrics(sample),
+        "carrier_year_metric_scores": expected["metric_scores"],
+        "carrier_year_index_scores": expected["carrier_year_index_scores"],
+        "carrier_spectrum_scores": expected["carrier_spectrum_scores"],
+    }
+    for name, frame in reports.items():
+        assert (output / f"{name}.csv").read_text() == frame.to_csv(index=False), name
+    summary = pd.read_csv(output / "spectrum_summary.csv")
+    assert summary["carrier"].tolist() == expected["carrier_spectrum_scores"]["carrier"].tolist()
+
+    diagnostics = json.loads((output / "diagnostics.json").read_text())
+    assert set(diagnostics) == {
+        "method",
+        "normalization",
+        "spectrum",
+        "scope",
+        "strict",
+        "carrier_years",
+        "carriers",
+        "complete_carrier_scores",
+    }
+    assert diagnostics["strict"] is settings.get("strict", False)
+    assert (diagnostics["carrier_years"], diagnostics["carriers"]) == (10, 5)
+    assert diagnostics["complete_carrier_scores"] == 4
+
+
+def test_missing_cleaned_table_stops_the_command_with_the_cleaning_command(
+    command, monkeypatch, capsys
+):
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT)])
+
+    with pytest.raises(SystemExit) as stopped:
+        runpy.run_path(str(SCRIPT), run_name="__main__")
+
+    assert stopped.value.code == 2
+    message = capsys.readouterr().err
+    assert "uv run python -m airline_research.cleaning.run_all --only business_model" in message
+    assert list(command.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        "--t100",
+        "--db1b",
+        "--on-time",
+        "--p12",
+        "--p6",
+        "--p10",
+        "--b43",
+        "--cbd-folder",
+        "--metrics-csv",
+        "--start-year",
+        "--end-year",
+        "--carriers",
+        "--min-departures",
+        "--min-db1b-quarters",
+        "--min-ontime-months",
+        "--on-time-carrier-basis",
+    ],
+)
+def test_raw_data_and_cleaning_options_are_refused(option, capsys):
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args([option, "x"])
+
+    assert f"unrecognized arguments: {option}" in capsys.readouterr().err

@@ -1,4 +1,4 @@
-"""Write the business_model final prep table from the ingested sources."""
+"""Write the business_model final prep tables from the ingested sources."""
 
 from pathlib import Path
 
@@ -18,16 +18,20 @@ def run_business_model(
     raw_folder: str | Path | None = None,
     base_dir: Path | None = None,
 ) -> dict[str, Path]:
-    """Write the carrier-year raw metrics of every recorded period and return the table's path.
+    """Write the metrics and CBD distance template of every period and return the tables' paths.
+
+    ``carrier_year_raw_metrics`` has one row for each carrier-year.
+    ``airport_cbd_distance_template`` lists each carrier-year's top airports, with the distance
+    left to fill in.
 
     The sources are read from ``t100``, ``db1b``, ``on_time``, ``p12``, ``p6``, ``p10``,
     ``b43`` and ``custom`` under ``raw_folder``, which defaults to ``raw_dir()``, and
     ``base_dir`` defaults to ``cleaned_dir()``. Nothing is downloaded. Only T-100 is required:
-    the measures of another absent folder are left missing. The table is written after all the
-    preparation succeeds, so a failure leaves the earlier file as it was.
+    the measures of another absent folder are left missing. The tables are written after all the
+    preparation succeeds, so a failure while preparing leaves the earlier files as they were.
     """
     raw = raw_dir() if raw_folder is None else Path(raw_folder)
-    metrics, _, _ = build_raw_metrics(
+    metrics, template, _ = build_raw_metrics(
         t100_inputs=(raw / "t100",),
         db1b_inputs=(raw / "db1b",),
         ontime_inputs=(raw / "on_time",),
@@ -41,5 +45,12 @@ def run_business_model(
         min_ontime_months=DEFAULT_MIN_ONTIME_MONTHS,
         ontime_carrier_basis=DEFAULT_ON_TIME_CARRIER_BASIS,
     )
-    table = "carrier_year_raw_metrics"
-    return {table: write_table(metrics, "business_model", table, base_dir=base_dir)}
+    tables = {
+        "carrier_year_raw_metrics": metrics,
+        # The template keeps the row labels of the activity it was filtered from.
+        "airport_cbd_distance_template": template.reset_index(drop=True),
+    }
+    return {
+        table: write_table(frame, "business_model", table, base_dir=base_dir)
+        for table, frame in tables.items()
+    }

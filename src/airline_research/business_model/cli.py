@@ -8,23 +8,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..cleaning.business_model import (
-    DEFAULT_MIN_DB1B_QUARTERS,
-    DEFAULT_MIN_DEPARTURES,
-    DEFAULT_MIN_ONTIME_MONTHS,
-    DEFAULT_ON_TIME_CARRIER_BASIS,
-)
-from ..ingestion.common.manifest import read_manifest
-from ..models.business_model import INDEX_NAMES, score_business_models
+from ..models.business_model import INDEX_NAMES, run_scoring_model
+from ..util.parquet_tables import read_table
+from ..util.paths import cleaned_dir
 from .config import METRIC_SPECS
-from .data import build_raw_metrics
-from .domain import BusinessModelOptions, business_model_options_from_namespace
-from .use_cases import BusinessModelDependencies, run_business_model_analysis
-
-
-def _default_ontime_inputs() -> list[str]:
-    folder = Path("data/raw/on_time")
-    return [str(folder)] if folder.exists() else []
 
 
 def _metric_definitions() -> pd.DataFrame:
@@ -60,40 +47,34 @@ def _coverage(raw_metrics: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def _file_count(paths: Sequence[str] | None) -> int:
-    return sum(len(read_manifest(Path(value).expanduser())) for value in paths or ())
-
-
-def publish_cbd_template(top_airports: pd.DataFrame, output_dir: Path) -> None:
-    top_airports.to_csv(output_dir / "airport_cbd_distance_template.csv", index=False)
-
-
 def run(args: argparse.Namespace) -> dict[str, object]:
-    return run_business_model_options(business_model_options_from_namespace(args))
-
-
-def run_business_model_options(options: BusinessModelOptions) -> dict[str, object]:
-    output = options.output_dir.expanduser()
-    output.mkdir(parents=True, exist_ok=True)
-    dependencies = BusinessModelDependencies(
-        read_prepared=pd.read_csv,
-        default_ontime=_default_ontime_inputs,
-        build_raw=build_raw_metrics,
-        publish_cbd_template=publish_cbd_template,
-        score=score_business_models,
+    source = cleaned_dir()
+    paths = run_scoring_model(
+        percentile_decimals=args.percentile_decimals,
+        strict=args.strict,
+        cleaned_base_dir=source,
     )
-    raw_metrics, _, build_diagnostics, results = run_business_model_analysis(options, dependencies)
+    raw_metrics = read_table("business_model", "carrier_year_raw_metrics", base_dir=source)
+    scores = {
+        name: read_table(path.parent.name, path.stem, base_dir=path.parent.parent)
+        for name, path in paths.items()
+    }
+    carrier_scores = scores["carrier_spectrum_scores"]
+    output = args.output_dir.expanduser()
+    output.mkdir(parents=True, exist_ok=True)
     coverage = _coverage(raw_metrics)
     definitions = _metric_definitions()
 
     raw_metrics.to_csv(output / "carrier_year_raw_metrics.csv", index=False)
-    results.metric_scores.to_csv(output / "carrier_year_metric_scores.csv", index=False)
-    results.carrier_year_indices.to_csv(output / "carrier_year_index_scores.csv", index=False)
-    results.carrier_scores.to_csv(output / "carrier_spectrum_scores.csv", index=False)
+    scores["metric_scores"].to_csv(output / "carrier_year_metric_scores.csv", index=False)
+    scores["carrier_year_index_scores"].to_csv(
+        output / "carrier_year_index_scores.csv", index=False
+    )
+    carrier_scores.to_csv(output / "carrier_spectrum_scores.csv", index=False)
     coverage.to_csv(output / "metric_coverage.csv", index=False)
     definitions.to_csv(output / "metric_definitions.csv", index=False)
 
-    score_summary = results.carrier_scores[
+    score_summary = carrier_scores[
         [
             "carrier",
             "carrier_name",
@@ -116,22 +97,10 @@ def run_business_model_options(options: BusinessModelOptions) -> dict[str, objec
         ),
         "spectrum": {"lcc": 0, "fsnc": 1},
         "scope": "Scheduled domestic passenger service (T-100 class F)",
-        "start_year": options.start_year,
-        "end_year": options.end_year,
-        "requested_carriers": (
-            list(options.carriers)
-            if options.carriers is not None and len(options.carriers) > 0
-            else "all carriers meeting the departure threshold"
-        ),
-        "min_departures": options.min_departures,
-        "min_db1b_quarters": options.min_db1b_quarters,
-        "min_ontime_months": options.min_ontime_months,
-        "on_time_carrier_basis": options.on_time_carrier_basis.value,
-        "strict": options.strict,
+        "strict": args.strict,
         "carrier_years": len(raw_metrics),
         "carriers": int(raw_metrics["carrier"].nunique()),
-        "complete_carrier_scores": int(results.carrier_scores["score_complete"].sum()),
-        "build": build_diagnostics,
+        "complete_carrier_scores": int(carrier_scores["score_complete"].sum()),
     }
     with (output / "diagnostics.json").open("w", encoding="utf-8") as stream:
         json.dump(diagnostics, stream, indent=2)
@@ -142,47 +111,9 @@ def run_business_model_options(options: BusinessModelOptions) -> dict[str, objec
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Build the 20 measures in Lohmann and Koo's airline business-model "
-            "spectrum and score carriers from LCC-like (0) to FSNC-like (1)."
+            "Score carriers on Lohmann and Koo's airline business-model spectrum, from "
+            "LCC-like (0) to FSNC-like (1), using the cleaned carrier-year measures."
         )
-    )
-    parser.add_argument("--t100", nargs="+", default=["data/raw/t100"])
-    parser.add_argument("--db1b", nargs="+", default=["data/raw/db1b"])
-    parser.add_argument(
-        "--on-time",
-        nargs="+",
-        default=None,
-        help="On-time monthly Parquet folder(s). Defaults to data/raw/on_time when present.",
-    )
-    parser.add_argument("--p12", nargs="+", default=["data/raw/p12"])
-    parser.add_argument("--p6", nargs="+", default=["data/raw/p6"])
-    parser.add_argument("--p10", nargs="+", default=["data/raw/p10"])
-    parser.add_argument("--b43", nargs="+", default=["data/raw/b43"])
-    parser.add_argument(
-        "--cbd-folder",
-        type=Path,
-        default=Path("data/raw/custom"),
-        help="Folder holding the ingested airport_cbd_distances table.",
-    )
-    parser.add_argument(
-        "--metrics-csv",
-        type=Path,
-        help="Score a prepared carrier-year metrics CSV instead of rebuilding measures.",
-    )
-    parser.add_argument("--start-year", type=int)
-    parser.add_argument("--end-year", type=int)
-    parser.add_argument("--carriers", nargs="+", help="Optional two-character carrier codes.")
-    parser.add_argument("--min-departures", type=float, default=DEFAULT_MIN_DEPARTURES)
-    parser.add_argument("--min-db1b-quarters", type=int, default=DEFAULT_MIN_DB1B_QUARTERS)
-    parser.add_argument("--min-ontime-months", type=int, default=DEFAULT_MIN_ONTIME_MONTHS)
-    parser.add_argument(
-        "--on-time-carrier-basis",
-        choices=("operating", "marketing"),
-        default=DEFAULT_ON_TIME_CARRIER_BASIS,
-        help=(
-            "Attribute punctuality to the operating carrier (default) or marketing "
-            "carrier. Operating is consistent with the T-100 carrier basis."
-        ),
     )
     parser.add_argument("--percentile-decimals", type=int, default=3)
     parser.add_argument(
@@ -199,14 +130,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    options = business_model_options_from_namespace(build_parser().parse_args(argv))
-    if options.start_year and options.end_year and options.end_year < options.start_year:
-        raise ValueError("--end-year must not precede --start-year")
-    diagnostics = run_business_model_options(options)
+    args = build_parser().parse_args(argv)
+    diagnostics = run(args)
     print(
         "Scoring complete: "
         f"{diagnostics['carrier_years']} carrier-years and {diagnostics['carriers']} carriers. "
-        f"Outputs: {options.output_dir.expanduser()}"
+        f"Outputs: {args.output_dir.expanduser()}"
     )
     return 0
 
