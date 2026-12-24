@@ -23,7 +23,7 @@ from .checks import (
     require_input_tables,
     summarize_specification_stability,
 )
-from .domain import robustness_options_from_namespace
+from .domain import RobustnessOptions, robustness_options_from_namespace
 from .use_cases import RobustnessDependencies, run_robustness_checks
 
 CHECKS = (
@@ -61,9 +61,11 @@ def resolve_checks(requested: list[str]) -> set[str]:
     return set(requested)
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    options = robustness_options_from_namespace(args, models_dir())
+def run_and_record(options: RobustnessOptions) -> tuple[dict[str, object], str | None]:
+    """Run the checks in ``options``, then write and print the manifest of the run.
+
+    Returns the manifest, and a message naming the failed checks or None when all succeeded.
+    """
     dependencies = RobustnessDependencies(
         read_stacked=read_stacked_panel,
         estimate_event=estimate_event_study,
@@ -83,8 +85,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     print(json.dumps(manifest, indent=2, sort_keys=True))
     failed_checks = cast(dict[str, str], manifest["failed_checks"])
-    if failed_checks:
-        causes = "; ".join(f"{name} ({cause})" for name, cause in failed_checks.items())
-        print(f"error: Checks failed for {causes}", file=sys.stderr)
+    if not failed_checks:
+        return manifest, None
+    causes = "; ".join(f"{name} ({cause})" for name, cause in failed_checks.items())
+    return manifest, f"Checks failed for {causes}"
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    options = robustness_options_from_namespace(args, models_dir())
+    _, failure = run_and_record(options)
+    if failure:
+        print(f"error: {failure}", file=sys.stderr)
         return 2
     return 0

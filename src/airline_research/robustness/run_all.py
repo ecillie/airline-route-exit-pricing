@@ -1,0 +1,50 @@
+"""Run every robustness check, or one named check, over the model tables."""
+
+import argparse
+
+from ..util.paths import models_dir
+from .ulcc.cli import run_and_record
+from .ulcc.domain import RobustnessCheck, RobustnessOptions
+
+_CHECK_NAMES = [check.value for check in RobustnessCheck if check != RobustnessCheck.ALL]
+
+
+class RobustnessError(RuntimeError):
+    """One or more checks failed; the message names each one and its cause."""
+
+
+def run_all(only: str | None = None) -> dict[str, object]:
+    """Run check ``only``, or every check when it is None; return the manifest of the run.
+
+    The checks run with the default outcomes and event window, over the tables under
+    ``models_dir()``. The manifest is also printed and written beside the result tables,
+    and describes this run alone. An unknown ``only`` raises ``ValueError``.
+
+    A failed check does not stop the others; ``RobustnessError`` is raised once the rest
+    have run.
+    """
+    if only is not None and only not in _CHECK_NAMES:
+        raise ValueError(f"Unknown check {only!r}; expected one of {_CHECK_NAMES}")
+    check = RobustnessCheck.ALL if only is None else RobustnessCheck(only)
+    manifest, failure = run_and_record(RobustnessOptions(checks=(check,), base_dir=models_dir()))
+    if failure:
+        raise RobustnessError(failure)
+    return manifest
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Run every check, or the one named by ``--only``, from the command line.
+
+    A failed check exits non-zero with ``RobustnessError``'s message and no traceback.
+    """
+    parser = argparse.ArgumentParser(description="Run the robustness checks over the model tables")
+    parser.add_argument("--only", choices=_CHECK_NAMES, help="run only this check")
+    args = parser.parse_args(argv)
+    try:
+        run_all(args.only)
+    except RobustnessError as error:
+        raise SystemExit(str(error)) from None
+
+
+if __name__ == "__main__":
+    main()
