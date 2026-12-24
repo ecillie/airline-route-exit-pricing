@@ -5,8 +5,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from airline_research.ulcc.robustness_checks.domain import RobustnessCheck, RobustnessOptions
-from airline_research.ulcc.robustness_checks.use_cases import (
+from airline_research.robustness.ulcc.domain import RobustnessCheck, RobustnessOptions
+from airline_research.robustness.ulcc.use_cases import (
     RobustnessDependencies,
     run_robustness_checks,
 )

@@ -13,7 +13,7 @@ from airline_research.models.ulcc.matching import (
     ProspectiveMatchSettings,
     run_ulcc_matching,
 )
-from airline_research.ulcc import robustness_cli
+from airline_research.robustness.ulcc import cli as robustness_cli
 from airline_research.util import paths
 from airline_research.util.parquet_tables import read_table
 

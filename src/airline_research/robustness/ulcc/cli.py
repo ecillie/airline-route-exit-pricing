@@ -3,26 +3,26 @@
 import argparse
 import json
 
-from ..models.ulcc.event_study import (
+from ...models.ulcc.event_study import (
     DEFAULT_OUTCOMES,
     estimate_drop_event_period,
     estimate_event_study,
 )
-from ..models.ulcc.followup.run import used_prospective_controls
-from ..util.paths import models_dir
-from ..visualizations.robustness_figures import (
+from ...models.ulcc.followup.run import used_prospective_controls
+from ...util.paths import models_dir
+from ...visualizations.robustness_figures import (
     plot_event_study,
     plot_specification_stability,
 )
-from .robustness import (
+from .checks import (
     build_spillover_panel,
     estimate_specification_stability,
     read_stacked_panel,
     require_input_tables,
     summarize_specification_stability,
 )
-from .robustness_checks.domain import RobustnessCheck, robustness_options_from_namespace
-from .robustness_checks.use_cases import RobustnessDependencies, run_robustness_checks
+from .domain import RobustnessCheck, robustness_options_from_namespace
+from .use_cases import RobustnessDependencies, run_robustness_checks
 
 CHECKS = (
     "parallel-trends",
