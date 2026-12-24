@@ -1,38 +1,9 @@
-"""Aggregate monthly T-100 and marketing-carrier source chunks."""
+"""Aggregate monthly marketing-carrier source chunks."""
 
 from collections.abc import Mapping, Sequence
 
 import numpy as np
 import pandas as pd
-
-
-def aggregate_t100_chunk(clean: pd.DataFrame) -> pd.DataFrame:
-    keys = ["route", "airport_1", "airport_2", "carrier", "month"]
-    return clean.groupby(keys, observed=True, as_index=False).agg(
-        city_1=("city_1", "first"),
-        city_2=("city_2", "first"),
-        carrier_name=("carrier_name", "first"),
-        departures=("departures", "sum"),
-        seats=("seats", "sum"),
-        passengers=("passengers", "sum"),
-    )
-
-
-def combine_t100_pieces(
-    pieces: Sequence[pd.DataFrame], min_active_departures: float
-) -> pd.DataFrame:
-    keys = ["route", "airport_1", "airport_2", "carrier", "month"]
-    combined = pd.concat(pieces, ignore_index=True)
-    monthly = combined.groupby(keys, observed=True, as_index=False).agg(
-        city_1=("city_1", "first"),
-        city_2=("city_2", "first"),
-        carrier_name=("carrier_name", "first"),
-        departures=("departures", "sum"),
-        seats=("seats", "sum"),
-        passengers=("passengers", "sum"),
-    )
-    monthly["active"] = (monthly["departures"] >= min_active_departures) & (monthly["seats"] > 0)
-    return monthly.sort_values(keys)
 
 
 def aggregate_marketing_chunk(clean: pd.DataFrame) -> pd.DataFrame:

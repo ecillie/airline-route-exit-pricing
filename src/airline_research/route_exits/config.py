@@ -2,26 +2,6 @@
 
 from types import MappingProxyType
 
-REQUIRED_COLUMNS = frozenset(
-    {
-        "YEAR",
-        "MONTH",
-        "ORIGIN",
-        "DEST",
-        "UNIQUE_CARRIER",
-        "DEPARTURES_PERFORMED",
-        "SEATS",
-        "PASSENGERS",
-    }
-)
-OPTIONAL_COLUMNS = frozenset(
-    {
-        "UNIQUE_CARRIER_NAME",
-        "ORIGIN_CITY_NAME",
-        "DEST_CITY_NAME",
-        "CLASS",
-    }
-)
 MARKETING_COLUMNS = frozenset(
     {
         "YEAR",
