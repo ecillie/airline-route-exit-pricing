@@ -2,19 +2,16 @@
 
 import argparse
 from collections.abc import Sequence
-from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
 
-from ..route_exits.domain import MonthlyExitOptions
-from ..route_exits.use_cases import run_monthly_exit_analysis
-from ..util.paths import default_project_root
+from ..models.route_exits import run_exit_model
+from ..util.parquet_tables import read_table
 from .commands.domain import (
     ExitMatchOptions,
     default_combined_output_path,
     default_exit_output_path,
-    default_raw_data_dir,
 )
 from .commands.use_cases import (
     ExitMatchDependencies,
@@ -116,25 +113,14 @@ def year_month_to_year_quarter(
     return result
 
 
-def exits_pipeline(*, download: bool = False) -> pd.DataFrame:
-    return exits_pipeline_with_raw(
-        default_project_root().joinpath("data", "raw"), download=download
-    )
-
-
-def exits_pipeline_with_raw(raw_data_dir: Path, *, download: bool = False) -> pd.DataFrame:
-    options = MonthlyExitOptions(
-        t100=(str(raw_data_dir / "t100"),),
-        marketing_data=raw_data_dir / "on_time",
-        download_marketing_data=download,
-    )
-    events, _ = run_monthly_exit_analysis(options)
-    return events
+def exits_pipeline() -> pd.DataFrame:
+    """Run the exit model on the cleaned tables and read back the events it wrote."""
+    (path,) = run_exit_model().values()
+    return read_table(path.parent.name, path.stem, base_dir=path.parent.parent)
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Match flight rows to route exits")
-    parser.add_argument("--raw-data-dir", type=Path, default=default_raw_data_dir())
     parser.add_argument(
         "--input-path",
         type=Path,
@@ -152,31 +138,17 @@ def read_flights_workbook(path: Path) -> pd.DataFrame:
     return pd.read_excel(path)
 
 
-@dataclass(slots=True, frozen=True)
-class ExitMatcher:
-    raw_data_dir: Path
-
-    def __call__(self, flights: pd.DataFrame) -> pd.DataFrame:
-        return label_affected_routes(flights, exits_pipeline_with_raw(self.raw_data_dir))
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     options = ExitMatchOptions(
-        raw_data_dir=args.raw_data_dir,
         input_path=args.input_path,
         output_path=args.output_path,
-    )
-    match = (
-        match_flights_exit
-        if options.raw_data_dir == PROJECT_ROOT / "data" / "raw"
-        else ExitMatcher(raw_data_dir=options.raw_data_dir)
     )
     run_exit_match(
         options,
         ExitMatchDependencies(
             read_workbook=read_flights_workbook,
-            match=match,
+            match=match_flights_exit,
         ),
     )
     return 0

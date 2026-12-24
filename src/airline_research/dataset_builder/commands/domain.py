@@ -50,6 +50,5 @@ class FinalBuildOptions:
 
 @dataclass(slots=True, frozen=True)
 class ExitMatchOptions:
-    raw_data_dir: Path = field(default_factory=default_raw_data_dir)
     input_path: Path = field(default_factory=default_combined_output_path)
     output_path: Path = field(default_factory=default_exit_output_path)

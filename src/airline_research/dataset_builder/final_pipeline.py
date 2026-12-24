@@ -21,10 +21,7 @@ from .commands.use_cases import (
     FinalBuildDependencies,
     run_final_build,
 )
-from .identify_exits import (
-    exits_pipeline_with_raw,
-    match_flights_exit,
-)
+from .identify_exits import match_flights_exit
 
 PROJECT_ROOT = Path(__file__).absolute().parents[3]
 DEFAULT_OUTPUT_PATH = PROJECT_ROOT / "output" / "initial_flights.xlsx"
@@ -186,7 +183,7 @@ def final_pipeline_with_options(options: FinalBuildOptions) -> pd.DataFrame:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     flights = flight_pipeline(options.raw_data_dir)
-    flights = match_flights_exit(flights, exits_pipeline_with_raw(options.raw_data_dir))
+    flights = match_flights_exit(flights)
     flights = add_carrier_type(flights, score_path=options.score_path)
     write_diagnostics(flights, options.diagnostics_dir)
 
