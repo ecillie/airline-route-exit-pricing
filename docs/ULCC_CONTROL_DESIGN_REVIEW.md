@@ -161,8 +161,7 @@ do not hold the 87 exits and 741 fare cells fixed above.
 ```bash
 uv run python -m airline_research.cleaning.run_all --only ulcc
 uv run python expand_ulcc_dataset.py --start-quarter 2021Q1 --end-quarter 2025Q4
-uv run python match_ulcc_controls.py --prospective-controls \
-  --disable-global-balance --allow-unlimited-control-reuse
+uv run python match_ulcc_controls.py --prospective-controls
 uv run python -m airline_research.ulcc.control_followup.cli
 uv run python -m airline_research.ulcc.thesis_adaptation.cli
 uv run ruff check
@@ -336,8 +335,7 @@ place for the thesis adaptation.
 
 ```bash
 DEST=output/ulcc_followup_reproduction
-uv run python match_ulcc_controls.py --prospective-controls \
-  --disable-global-balance --allow-unlimited-control-reuse
+uv run python match_ulcc_controls.py --prospective-controls
 
 run_followup() {
   name=$1
@@ -357,8 +355,7 @@ Each run writes `preselected_controls`, `covariate_balance`, `control_censoring`
 `cell_audit`, `event_time_counts`, `event_study_coefficients`,
 `parallel_trends_joint_tests`, `drop_event_period_comparison`, and per-outcome
 `complete_cells_<outcome>` Parquet tables, plus `diagnostics.json`. None of these
-commands changes the archived Phase 6 files or the historical primary default
-settings.
+commands changes the archived Phase 6 files.
 
 Historical record, 20 October 2026. This review used the retained 2021Q1–2025Q4 Phase 6 default
 panel and matching exports under `planning/phase6/validation`, not the older
@@ -381,8 +378,8 @@ avoids control reuse, and has the strongest observed pretreatment balance. The
 1.5-distance caliper drops two exits for little balance gain; reuse capped at
 two modestly reduces distance but worsens balance. Neither clearly improves
 the primary. Equal-weight three- and five-control matches have serious scale
-and fare-path imbalance. A new, explicit `--prospective-controls` sensitivity
-removes future-service eligibility, but its pretrend and balance diagnostics do
+and fare-path imbalance. A new `--prospective-controls` sensitivity (now the
+matching default) removes future-service eligibility, but its pretrend and balance diagnostics do
 not support replacing the primary. A stronger causal specification still needs
 pre-exit selection together with a principled way to handle controls that later
 lose ULCC service.
@@ -498,14 +495,14 @@ run_design() {
     cp data/models/ulcc/*.parquet data/models/ulcc/matching_diagnostics.json "$DEST/$name/" &&
     cp -R data/models/ulcc/robustness_checks "$DEST/$name/robustness"
 }
-run_design primary
-run_design independent --disable-global-balance
-run_design reuse2 --max-control-reuse 2 --balance-tolerance 0.1
-run_design caliper --max-distance 1.5
-run_design three --controls-per-treated 3
-run_design five --controls-per-treated 5
-run_design prospective_1 --prospective-controls --disable-global-balance --allow-unlimited-control-reuse
-run_design prospective_3 --prospective-controls --controls-per-treated 3 --allow-unlimited-control-reuse
+run_design primary --no-prospective-controls
+run_design independent --no-prospective-controls --disable-global-balance
+run_design reuse2 --no-prospective-controls --max-control-reuse 2 --balance-tolerance 0.1
+run_design caliper --no-prospective-controls --max-distance 1.5
+run_design three --no-prospective-controls --controls-per-treated 3
+run_design five --no-prospective-controls --controls-per-treated 5
+run_design prospective_1 --prospective-controls
+run_design prospective_3 --prospective-controls --controls-per-treated 3
 uv run ruff check
 uv run ruff format --check
 uv run ty check
