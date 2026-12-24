@@ -33,7 +33,7 @@ EXIT_SOURCE_NOTE = (
 
 
 def default_score_path(root: Path) -> Path:
-    return root / "output" / "business_model_spectrum" / "spectrum_summary.csv"
+    return root / "data" / "models" / "business_model" / "carrier_spectrum_scores.parquet"
 
 
 def _coverage_table(flights: pd.DataFrame, group_columns: list[str]) -> pd.DataFrame:

@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ...util.paths import default_project_root
+from ...util.paths import default_project_root, models_dir
 
 PROJECT_ROOT = Path(__file__).absolute().parents[4]
 
@@ -17,9 +17,7 @@ def default_combined_output_path() -> Path:
 
 
 def default_score_path() -> Path:
-    return default_project_root().joinpath(
-        "output", "business_model_spectrum", "spectrum_summary.csv"
-    )
+    return models_dir() / "business_model" / "carrier_spectrum_scores.parquet"
 
 
 def default_final_output_path() -> Path:
