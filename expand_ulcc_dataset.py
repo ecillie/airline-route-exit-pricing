@@ -3,8 +3,6 @@
 
 import sys
 
-import requests
-
 from airline_research.ingestion.common.bts import (
     SUPPORTED_SUFFIXES as SUPPORTED_SUFFIXES,
 )
@@ -15,7 +13,6 @@ from airline_research.ulcc.cli import main
 from airline_research.ulcc.cli import parse_args as parse_args
 from airline_research.ulcc.data import *  # noqa: F401,F403
 from airline_research.ulcc.download import *  # noqa: F401,F403
-from airline_research.ulcc.reporting import *  # noqa: F401,F403
 
 
 def hidden_fields(page: str) -> dict[str, str]:
@@ -25,12 +22,6 @@ def hidden_fields(page: str) -> dict[str, str]:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (
-        FileNotFoundError,
-        ValueError,
-        KeyError,
-        RuntimeError,
-        requests.RequestException,
-    ) as exc:
+    except (FileNotFoundError, ValueError, KeyError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(2) from exc
