@@ -35,6 +35,7 @@ research outputs before moving machines.
 | Quarterly ULCC exits | `uv run python expand_ulcc_dataset.py` | Market-quarter panel under `data/models/ulcc/` |
 | Match ULCC controls | `uv run python match_ulcc_controls.py` | Matched pairs and stacked panel under `data/models/ulcc/` |
 | ULCC robustness checks | `uv run python run_ulcc_robustness_checks.py --checks event-study parallel-trends --outcomes log_average_fare` | Event coefficients and joint leads under `data/models/ulcc/robustness_checks/`; figures under `outputs/ulcc/robustness_checks/` |
+| Run all robustness checks | `uv run python -m airline_research.robustness.run_all` | Tables and `run_manifest.json` under `data/models/ulcc/robustness_checks/`; figures under `outputs/ulcc/robustness_checks/` |
 | Monthly carrier route exits | `uv run python identify_airline_route_exits.py` | Text and Excel reports under `outputs/`; events under `data/models/route_exits/` |
 | Business-model inputs | `uv run python collect_airline_business_model_data.py --start-year 2021 --end-year 2025 --datasets on_time p12 p6 p10 b43` | Local BTS inputs |
 | Business-model scores | `uv run python score_airline_business_models.py` | `business_model_spectrum.xlsx` and `diagnostics.json` under `outputs/business_model_spectrum/` |
@@ -55,6 +56,19 @@ uv run python -m airline_research.models.run_all --only route_exits
 `ulcc_matching`, `ulcc_followup`, or `ulcc_thesis_adaptation`; a single run uses
 what earlier runs left on disk. In a full run, a failed model skips the ones that
 read its output.
+
+To run every robustness check, or one of them, after the models have run:
+
+```bash
+uv run python -m airline_research.robustness.run_all
+uv run python -m airline_research.robustness.run_all --only event-study
+```
+
+`--only NAME` takes `parallel-trends`, `event-study`, `spillover`, `drop-event`,
+or `specification-stability`. A failed check does not stop the others; the
+command then exits non-zero. A failed check keeps its earlier files, and
+`run_manifest.json` describes only the latest run and names the failed checks.
+`run_ulcc_robustness_checks.py` behaves the same way.
 
 Use `--help` on any of these commands for paths, thresholds, and other options.
 See [GATHERING_STORAGE_INVARIANTS.md](docs/GATHERING_STORAGE_INVARIANTS.md)

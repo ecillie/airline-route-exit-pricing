@@ -2,27 +2,29 @@
 
 import argparse
 import json
+import sys
+from typing import cast
 
-from ..models.ulcc.event_study import (
+from ...models.ulcc.event_study import (
     DEFAULT_OUTCOMES,
     estimate_drop_event_period,
     estimate_event_study,
 )
-from ..models.ulcc.followup.run import used_prospective_controls
-from ..util.paths import models_dir
-from ..visualizations.robustness_figures import (
+from ...models.ulcc.followup.run import used_prospective_controls
+from ...util.paths import models_dir
+from ...visualizations.robustness_figures import (
     plot_event_study,
     plot_specification_stability,
 )
-from .robustness import (
+from .checks import (
     build_spillover_panel,
     estimate_specification_stability,
     read_stacked_panel,
     require_input_tables,
     summarize_specification_stability,
 )
-from .robustness_checks.domain import RobustnessCheck, robustness_options_from_namespace
-from .robustness_checks.use_cases import RobustnessDependencies, run_robustness_checks
+from .domain import RobustnessOptions, robustness_options_from_namespace
+from .use_cases import RobustnessDependencies, run_robustness_checks
 
 CHECKS = (
     "parallel-trends",
@@ -59,16 +61,15 @@ def resolve_checks(requested: list[str]) -> set[str]:
     return set(requested)
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    options = robustness_options_from_namespace(args, models_dir())
-    inputs: set[str] = set()
-    for check in options.planned_checks:
-        if check == RobustnessCheck.SPILLOVER:
-            inputs.update(("market_quarter_panel", "matched_control_pairs"))
-        else:
-            inputs.add("stacked_event_study_panel")
-    require_input_tables(inputs, options.base_dir)
+def run_and_record(
+    options: RobustnessOptions,
+) -> tuple[dict[str, object], str | None, list[Exception]]:
+    """Run the checks in ``options``, then write and print the manifest of the run.
+
+    Returns the manifest, a message naming the failed checks or None when all succeeded, and
+    the failed checks' exceptions. An earlier run's manifest is removed before the checks
+    start, so that a run stopped midway leaves none behind.
+    """
     dependencies = RobustnessDependencies(
         read_stacked=read_stacked_panel,
         estimate_event=estimate_event_study,
@@ -78,12 +79,29 @@ def main(argv: list[str] | None = None) -> int:
         summarize_stability=summarize_specification_stability,
         plot_stability=plot_specification_stability,
         build_spillover=build_spillover_panel,
+        require_inputs=require_input_tables,
     )
-    manifest = run_robustness_checks(options, dependencies)
-    manifest["prospective_controls"] = used_prospective_controls(options.base_dir)
     manifest_path = options.output_dir / "run_manifest.json"
+    manifest_path.unlink(missing_ok=True)
+    errors: list[Exception] = []
+    manifest = run_robustness_checks(options, dependencies, errors)
+    manifest["prospective_controls"] = used_prospective_controls(options.base_dir)
     manifest_path.write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     print(json.dumps(manifest, indent=2, sort_keys=True))
+    failed_checks = cast(dict[str, str], manifest["failed_checks"])
+    if not failed_checks:
+        return manifest, None, errors
+    causes = "; ".join(f"{name} ({cause})" for name, cause in failed_checks.items())
+    return manifest, f"Checks failed for {causes}", errors
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    options = robustness_options_from_namespace(args, models_dir())
+    _, failure, _ = run_and_record(options)
+    if failure:
+        print(f"error: {failure}", file=sys.stderr)
+        return 2
     return 0

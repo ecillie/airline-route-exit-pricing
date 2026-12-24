@@ -13,14 +13,14 @@ import numpy as np
 import pandas as pd
 import statsmodels.formula.api as smf
 
-from ..models.ulcc.event_study import (
+from ...models.ulcc.event_study import (
     EventStudySettings,
     _collapse_to_matched_differences,
     _fit_difference_model,
     _prepare_model_data,
     add_outcome_transforms,
 )
-from ..util.parquet_tables import read_table
+from ...util.parquet_tables import read_table
 
 _TOPIC = "ulcc"
 _EXITS_COMMAND = "uv run python expand_ulcc_dataset.py"

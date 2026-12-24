@@ -3,7 +3,7 @@
 
 import sys
 
-from airline_research.ulcc.robustness_cli import main
+from airline_research.robustness.ulcc.cli import main
 
 if __name__ == "__main__":
     try:
