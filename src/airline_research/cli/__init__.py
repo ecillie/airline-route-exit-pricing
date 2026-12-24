@@ -1,4 +1,4 @@
-"""The ``airline-research`` command: one subcommand per pipeline stage."""
+"""The ``airline-research`` command: one subcommand per pipeline stage, and ``all``."""
 
 import argparse
 import importlib
@@ -47,12 +47,26 @@ _STAGES = {
 }
 
 
+# The stages ``all`` runs, in order. None of them downloads.
+_ALL_STAGES = ("clean", "model", "robustness", "visualize")
+
+
 def _find_module(name: str) -> ModuleType | None:
     """The module ``name`` under ``topics``, or None when there is none."""
     full_name = f"{topics.__name__}.{name.replace('-', '_')}"
     if importlib.util.find_spec(full_name) is None:
         return None
     return importlib.import_module(full_name)
+
+
+def _add_stage_debug(parser: argparse.ArgumentParser) -> None:
+    # SUPPRESS keeps this from overwriting a --debug given before the stage.
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="show the traceback of a failure",
+    )
 
 
 def _build_parser(
@@ -81,14 +95,15 @@ def _build_parser(
             allow_abbrev=False,
         )
         stage_parser.add_argument("--only", choices=stage.topics, help="run only this topic")
-        # SUPPRESS keeps this from overwriting a --debug given before the stage.
-        stage_parser.add_argument(
-            "--debug",
-            action="store_true",
-            default=argparse.SUPPRESS,
-            help="show the traceback of a failure",
-        )
+        _add_stage_debug(stage_parser)
         stage_parsers[name] = stage_parser
+    summary = f"run {', '.join(_ALL_STAGES)} in order, stopping at the first failure"
+    all_parser = subparsers.add_parser(
+        "all", help=summary, description=summary, add_help=add_help, allow_abbrev=False
+    )
+    all_parser.set_defaults(only=None)
+    _add_stage_debug(all_parser)
+    stage_parsers["all"] = all_parser
     return parser, stage_parsers
 
 
@@ -103,13 +118,14 @@ def _takes_flag(module_name: str, flag: str) -> bool:
 
 def _reject(parser: argparse.ArgumentParser, stage_name: str, unknown: list[str]) -> NoReturn:
     """Exit on unknown arguments, naming the ``--only`` a topic's option needs."""
+    stage = _STAGES.get(stage_name)
     for token in unknown:
         if not token.startswith("-"):
             continue
         flag = token.split("=", 1)[0]
         needed = [
             topic
-            for topic in _STAGES[stage_name].topics
+            for topic in (stage.topics if stage else ())
             if _takes_flag(f"{stage_name}_{topic}", flag)
         ]
         if needed:
@@ -118,7 +134,7 @@ def _reject(parser: argparse.ArgumentParser, stage_name: str, unknown: list[str]
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Run one stage, or one topic of it, from the command line.
+    """Run one stage, one topic of it, or ``all`` the stages, from the command line.
 
     A failure exits non-zero with a one-line message, or propagates with ``--debug``.
     """
@@ -136,6 +152,11 @@ def main(argv: list[str] | None = None) -> None:
     args, unknown = parser.parse_known_args(argv)
     if unknown:
         _reject(stage_parsers[args.stage], args.stage, unknown)
+
+    if args.stage == "all":
+        for stage_name in _ALL_STAGES:
+            main([stage_name, "--debug"] if args.debug else [stage_name])
+        return
 
     module = topic or shared
     try:
