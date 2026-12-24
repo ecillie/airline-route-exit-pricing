@@ -12,7 +12,7 @@ from .detection import identify_exit_episodes
 from .domain import CarrierLevel
 
 _TOPIC = "route_exits"
-_CLEANING_COMMAND = "uv run python -m airline_research.cleaning.run_all --only route_exits"
+_CLEANING_COMMAND = "uv run airline-research clean --only route_exits"
 
 
 class ExitRunSettings(TypedDict):

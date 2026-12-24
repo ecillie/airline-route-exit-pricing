@@ -119,5 +119,5 @@ def test_command_has_no_raw_data_or_download_option(option):
 def test_missing_cleaned_table_names_the_cleaning_command(tmp_path, monkeypatch):
     monkeypatch.setattr(run, "cleaned_dir", lambda: tmp_path)
 
-    with pytest.raises(FileNotFoundError, match="cleaning.run_all --only route_exits"):
+    with pytest.raises(FileNotFoundError, match="uv run airline-research clean --only route_exits"):
         identify_exits.match_flights_exit(flight_rows())

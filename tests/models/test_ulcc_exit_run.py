@@ -113,7 +113,7 @@ def test_command_missing_cleaned_table_names_it_and_writes_nothing(
     message = str(error.value)
     assert message.startswith("FileNotFoundError: ")
     assert str(cleaned / "ulcc" / f"{missing}.parquet") in message
-    assert "python -m airline_research.cleaning.run_all --only ulcc" in message
+    assert "uv run airline-research clean --only ulcc" in message
     assert not (tmp_path / "out").exists()
 
 

@@ -21,12 +21,12 @@ _FOLLOWUP_TOPIC = "ulcc/followup"
 _OUTPUT_TOPIC = "ulcc/thesis_adaptation"
 _SELECTED_EXITS = 87
 _FARE_CELLS = 741
-_EXITS = ("Exits", "exits", "uv run python expand_ulcc_dataset.py")
-_MATCHING = ("Matching", "matching", "uv run python match_ulcc_controls.py")
+_EXITS = ("Exits", "exits", "uv run airline-research model --only ulcc_exits")
+_MATCHING = ("Matching", "matching", "uv run airline-research model --only ulcc_matching")
 _FOLLOWUP = (
     "Follow-up",
     "follow-up",
-    "uv run python -m airline_research.ulcc.control_followup.cli",
+    "uv run airline-research model --only ulcc_followup",
 )
 # Each input table with the stage that writes it, earliest stage first.
 _INPUTS = (

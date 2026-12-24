@@ -31,7 +31,7 @@ def rebuild_route_exit_reports(
         missing = " and ".join(str(path) for path in tables.values())
         raise FileNotFoundError(
             f"No saved route-exit events table: {missing} are missing; create one with "
-            "`uv run python identify_airline_route_exits.py`."
+            "`uv run airline-research model --only route_exits`."
         )
     # Every level is read before the first write, so a missing file leaves no partial report.
     loaded = [

@@ -23,8 +23,8 @@ from ...models.ulcc.event_study import (
 from ...util.parquet_tables import read_table
 
 _TOPIC = "ulcc"
-_EXITS_COMMAND = "uv run python expand_ulcc_dataset.py"
-_MATCHING_COMMAND = "uv run python match_ulcc_controls.py"
+_EXITS_COMMAND = "uv run airline-research model --only ulcc_exits"
+_MATCHING_COMMAND = "uv run airline-research model --only ulcc_matching"
 # Exits tables come first, so that a fresh folder is told to run the exits stage first.
 _INPUT_STAGES = {
     "market_quarter_panel": ("Exits", "exits", _EXITS_COMMAND),

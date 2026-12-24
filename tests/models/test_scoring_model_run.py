@@ -345,7 +345,7 @@ def test_missing_cleaned_table_names_the_file_and_command(tmp_path):
 
     missing = tmp_path / "cleaned" / "business_model" / "carrier_year_raw_metrics.parquet"
     assert str(missing) in str(error.value)
-    assert "python -m airline_research.cleaning.run_all --only business_model" in str(error.value)
+    assert "uv run airline-research clean --only business_model" in str(error.value)
     assert not (tmp_path / "out").exists()
 
 
@@ -528,10 +528,7 @@ def test_missing_cleaned_table_stops_the_model_command(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as stopped:
         main(MODEL)
 
-    assert (
-        "uv run python -m airline_research.cleaning.run_all --only business_model"
-        in stopped.value.code
-    )
+    assert "uv run airline-research clean --only business_model" in stopped.value.code
     assert list(tmp_path.iterdir()) == []
 
 

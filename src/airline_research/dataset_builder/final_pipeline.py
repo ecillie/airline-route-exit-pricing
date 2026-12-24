@@ -28,7 +28,7 @@ DEFAULT_OUTPUT_PATH = PROJECT_ROOT / "outputs" / "initial_flights.xlsx"
 DEFAULT_DIAGNOSTICS_DIR = PROJECT_ROOT / "outputs" / "dataset_builder"
 EXIT_SOURCE_NOTE = (
     "Exits come from data/cleaned/route_exits, not from --raw-data-dir "
-    "(refresh it with uv run python -m airline_research.cleaning.run_all --only route_exits)."
+    "(refresh it with uv run airline-research clean --only route_exits)."
 )
 # Excel's sheet limit, header row included.
 EXCEL_MAX_ROWS = 1_048_576

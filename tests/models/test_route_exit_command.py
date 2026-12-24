@@ -151,7 +151,7 @@ def test_missing_cleaned_table_stops_with_the_cleaning_command(folders):
 
     message = stopped.value.code
     assert isinstance(message, str)
-    assert "uv run python -m airline_research.cleaning.run_all --only route_exits" in message
+    assert "uv run airline-research clean --only route_exits" in message
     assert not (folders / "outputs").exists()
     assert not (folders / "models").exists()
 

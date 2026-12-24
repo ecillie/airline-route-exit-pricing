@@ -17,7 +17,7 @@ from .control_matching import (
 )
 
 _TOPIC = "ulcc"
-_EXITS_COMMAND = "uv run python expand_ulcc_dataset.py"
+_EXITS_COMMAND = "uv run airline-research model --only ulcc_exits"
 
 
 def run_ulcc_matching(

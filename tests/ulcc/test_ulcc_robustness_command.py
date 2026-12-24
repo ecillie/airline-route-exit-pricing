@@ -218,22 +218,22 @@ STACKED_CHECKS = {"parallel-trends", "event-study", "drop-event", "specification
 
 
 @pytest.mark.parametrize(
-    ("only", "table", "command", "failed", "spillover_written"),
+    ("only", "table", "topic", "failed", "spillover_written"),
     [
         (
             "event-study",
             "stacked_event_study_panel",
-            "match_ulcc_controls.py",
+            "ulcc_matching",
             {"event-study"},
             set(),
         ),
-        (None, "stacked_event_study_panel", "match_ulcc_controls.py", STACKED_CHECKS, {True}),
-        (None, "matched_control_pairs", "match_ulcc_controls.py", {"spillover"}, {False}),
-        (None, "market_quarter_panel", "expand_ulcc_dataset.py", {"spillover"}, {False}),
+        (None, "stacked_event_study_panel", "ulcc_matching", STACKED_CHECKS, {True}),
+        (None, "matched_control_pairs", "ulcc_matching", {"spillover"}, {False}),
+        (None, "market_quarter_panel", "ulcc_exits", {"spillover"}, {False}),
     ],
 )
 def test_missing_table_fails_only_the_checks_that_need_it(
-    models, tmp_path, capsys, only, table, command, failed, spillover_written
+    models, tmp_path, capsys, only, table, topic, failed, spillover_written
 ):
     missing = models / "ulcc" / f"{table}.parquet"
     missing.unlink()
@@ -252,14 +252,14 @@ def test_missing_table_fails_only_the_checks_that_need_it(
     for cause in manifest["failed_checks"].values():
         assert cause.startswith("FileNotFoundError: ")
         assert str(missing) in cause
-        assert f"uv run python {command}" in cause
+        assert f"uv run airline-research model --only {topic}" in cause
     written = files_under(output, figures)
     assert sorted(manifest["files"]) == sorted(map(str, written))
     # Whether each written file belongs to spillover: the checks left standing wrote files.
     assert {path.name.startswith("spillover") for path in written} == spillover_written
     for name in failed:
         assert name in message
-    assert f"uv run python {command}" in message
+    assert f"uv run airline-research model --only {topic}" in message
     captured = capsys.readouterr()
     assert json.loads(captured.out) == manifest
     # The message is the only report of the failure.

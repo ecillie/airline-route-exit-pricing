@@ -149,7 +149,7 @@ def test_command_before_the_exits_run_says_what_to_run(tmp_path, monkeypatch, mi
     message = str(error.value.code)
     assert message.startswith("FileNotFoundError: ")
     assert str(models / "ulcc" / f"{missing}.parquet") in message
-    assert "uv run python expand_ulcc_dataset.py" in message
+    assert "uv run airline-research model --only ulcc_exits" in message
     assert set((models / "ulcc").iterdir()) == before
 
 

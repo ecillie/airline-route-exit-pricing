@@ -33,7 +33,7 @@ TABLES = (
 )
 TREATED = ("ATL-ORD", "ATL-MIA", "ATL-DFW")
 CONTROLS = ("BOS-DEN", "LAX-SEA", "JFK-SFO", "PHX-LAS", "IAH-MSP", "DTW-CLT")
-MATCHING_COMMAND = "`uv run python match_ulcc_controls.py`"
+MATCHING_COMMAND = "`uv run airline-research model --only ulcc_matching`"
 COMMAND = ["model", "--only", "ulcc_followup"]
 
 
@@ -167,7 +167,7 @@ def test_refuses_a_match_run_without_prospective_controls(tmp_path, monkeypatch,
 @pytest.mark.parametrize(
     ("missing", "command"),
     [
-        ("market_quarter_panel", "uv run python expand_ulcc_dataset.py"),
+        ("market_quarter_panel", "uv run airline-research model --only ulcc_exits"),
         ("matching_features", MATCHING_COMMAND),
         ("matched_control_pairs", MATCHING_COMMAND),
     ],

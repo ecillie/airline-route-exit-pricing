@@ -78,11 +78,11 @@ def test_command_replaces_results_and_prints_the_sample(tmp_path, monkeypatch, c
 @pytest.mark.parametrize(
     ("missing", "command"),
     [
-        ("market_quarter_panel", "uv run python expand_ulcc_dataset.py"),
-        ("matched_control_pairs", "uv run python match_ulcc_controls.py"),
+        ("market_quarter_panel", "uv run airline-research model --only ulcc_exits"),
+        ("matched_control_pairs", "uv run airline-research model --only ulcc_matching"),
         (
             "followup/cell_audit",
-            "uv run python -m airline_research.ulcc.control_followup.cli",
+            "uv run airline-research model --only ulcc_followup",
         ),
     ],
 )

@@ -24,7 +24,7 @@ DEFAULT_EXIT_RULES = ExitRules(
 )
 
 _TOPIC = "ulcc"
-_CLEANING_COMMAND = "uv run python -m airline_research.cleaning.run_all --only ulcc"
+_CLEANING_COMMAND = "uv run airline-research clean --only ulcc"
 
 
 def run_ulcc_exit_model(

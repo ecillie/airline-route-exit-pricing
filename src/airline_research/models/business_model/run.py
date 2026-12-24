@@ -10,7 +10,7 @@ from .scoring import score_business_models
 
 _TOPIC = "business_model"
 _TABLE = "carrier_year_raw_metrics"
-_CLEANING_COMMAND = "uv run python -m airline_research.cleaning.run_all --only business_model"
+_CLEANING_COMMAND = "uv run airline-research clean --only business_model"
 _MODEL_COMMAND = "uv run airline-research model --only business_model"
 
 
