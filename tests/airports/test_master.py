@@ -1,4 +1,3 @@
-import importlib.util
 import json
 from pathlib import Path
 
@@ -6,18 +5,19 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+import requests
 
-from airline_research.airports import cli, source_service
+from airline_research.airports import source_service
 from airline_research.airports.domain import AirportLocationOptions
 from airline_research.airports.source_service import AirportSource
 from airline_research.airports.use_cases import AirportDependencies, run_airport_location_analysis
+from airline_research.cli import main
 from airline_research.ingestion.airports import read_master
 from airline_research.ingestion.airports.schema import MASTER_SCHEMA
 from airline_research.ingestion.common.manifest import read_manifest, record_period
 from airline_research.ingestion.db1b.schema import DB1B_SCHEMA
 from airline_research.ingestion.t100.schema import T100_SCHEMA
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 DOWNLOADED_AT = "2026-03-04T05:06:07+00:00"
 
 INT64_COLUMNS = [
@@ -29,6 +29,14 @@ INT64_COLUMNS = [
     "AIRPORT_IS_CLOSED",
     "AIRPORT_IS_LATEST",
 ]
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError("a test tried to reach the network")
+
+    monkeypatch.setattr(requests.Session, "request", refuse)
 
 
 def write_table(folder: Path, period: str, schema: pa.Schema, rows: list[dict]) -> None:
@@ -184,28 +192,12 @@ def test_retrieved_at_without_a_recorded_master_raises(tmp_path):
         source_service.master_retrieved_at(tmp_path)
 
 
-def test_parser_takes_master_folder_and_refuses_the_old_cache_option(tmp_path, capsys):
-    parser = cli.build_parser()
-
-    assert parser.parse_args([]).master_folder == Path("data/raw/airports")
-    assert parser.parse_args(["--master-folder", str(tmp_path)]).master_folder == tmp_path
-    assert parser.parse_args(["--refresh-master"]).refresh_master is True
-    with pytest.raises(SystemExit):
-        parser.parse_args(["--master-cache", str(tmp_path / "master.zip")])
-    assert "--master-cache" in capsys.readouterr().err
-    assert AirportLocationOptions().master_folder == Path("data/raw/airports")
-
-
-def test_use_case_downloads_into_the_folder_then_loads_and_stamps_from_it(tmp_path):
+def test_use_case_loads_and_stamps_from_the_master_folder_without_downloading(tmp_path):
     folder = tmp_path / "airports"
     sources = [AirportSource("t100", tmp_path / "t100", ("2021",))]
     master = pd.DataFrame({"AIRPORT_ID": [1]})
     observed = pd.DataFrame({"x": [1]})
     events = []
-
-    def download_master(path, *, refresh):
-        events.append(("download", path, refresh))
-        return "downloaded"
 
     def build_dimension(seen_observed, seen_master, *, retrieved_at):
         events.append(("build", retrieved_at))
@@ -215,72 +207,27 @@ def test_use_case_downloads_into_the_folder_then_loads_and_stamps_from_it(tmp_pa
 
     dependencies = AirportDependencies(
         discover=lambda inputs: sources,
-        download_master=download_master,
         collect=lambda found, *, chunksize: (observed, 7),
         load_master=lambda path: events.append(("load", path)) or master,
         retrieved_at=lambda path: events.append(("stamp", path)) or "STAMP",
         build_dimension=build_dimension,
         report_discovery=lambda count: events.append(("discovery", count)),
-        report_master=lambda action, path: events.append(("report", action, path)),
     )
-    options = AirportLocationOptions(master_folder=folder, refresh_master=True)
+    options = AirportLocationOptions(master_folder=folder)
 
-    airports, periods, rows, action = run_airport_location_analysis(options, dependencies)
+    airports, periods, rows = run_airport_location_analysis(options, dependencies)
 
     assert list(airports["airport_key"]) == ["id:1"]
-    assert (periods, rows, action) == (1, 7, "downloaded")
+    assert (periods, rows) == (1, 7)
     assert events == [
         ("discovery", 1),
-        ("download", folder, True),
-        ("report", "downloaded", folder),
         ("load", folder),
         ("stamp", folder),
         ("build", "STAMP"),
     ]
 
 
-def load_root_script():
-    spec = importlib.util.spec_from_file_location(
-        "root_script_build_airport_locations", REPO_ROOT / "build_airport_locations.py"
-    )
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def test_root_script_exposes_the_wrappers_and_none_of_the_deleted_names():
-    script = load_root_script()
-
-    for name in (
-        "main",
-        "build_parser",
-        "discover_files",
-        "collect_observed_airports",
-        "load_master_coordinate",
-        "download_master_coordinate",
-        "build_airport_dimension",
-    ):
-        assert callable(getattr(script, name)), name
-    for name in (
-        "BTS_FORM_URL",
-        "MASTER_FIELDS",
-        "MasterDownloadDependencies",
-        "default_form_params",
-        "download_raw_master_coordinate",
-        "hidden_fields",
-        "valid_master_archive",
-        "MasterArchiveFetch",
-        "master_download_dependencies",
-        "BTS_FORM_PARAMS",
-        "_hidden_fields",
-        "_valid_master_archive",
-    ):
-        assert not hasattr(script, name), name
-
-
-def test_root_script_runs_end_to_end_on_synthetic_folders(master_folder, tmp_path, capsys):
+def test_the_command_builds_the_report_from_synthetic_folders(master_folder, tmp_path, capsys):
     t100 = tmp_path / "t100"
     db1b = tmp_path / "db1b"
     write_table(
@@ -330,8 +277,11 @@ def test_root_script_runs_end_to_end_on_synthetic_folders(master_folder, tmp_pat
     output = tmp_path / "out" / "airports.xlsx"
     diagnostics_path = tmp_path / "out" / "diagnostics.json"
 
-    status = load_root_script().main(
+    main(
         [
+            "visualize",
+            "--only",
+            "airports",
             "--input",
             str(t100),
             str(db1b),
@@ -344,7 +294,6 @@ def test_root_script_runs_end_to_end_on_synthetic_folders(master_folder, tmp_pat
         ]
     )
 
-    assert status == 0
     airports = pd.read_excel(output)
     assert sorted(airports["bts_airport_id"]) == [11298, 12892]
     dfw = airports[airports["bts_airport_id"].eq(11298)].iloc[0]
@@ -356,8 +305,7 @@ def test_root_script_runs_end_to_end_on_synthetic_folders(master_folder, tmp_pat
     lax = airports[airports["bts_airport_id"].eq(12892)].iloc[0]
     assert lax["location_status"] == "matched_missing_coordinates"
     diagnostics = json.loads(diagnostics_path.read_text(encoding="utf-8"))
-    assert diagnostics["master_coordinate_action"] == "reused"
     assert diagnostics["master_coordinate_folder"] == str(master_folder.resolve())
     assert "master_coordinate_cache" not in diagnostics
     assert diagnostics["airport_rows"] == 2
-    assert "BTS Master Coordinate: reused" in capsys.readouterr().out
+    assert f"Wrote {output.resolve()}" in capsys.readouterr().out
