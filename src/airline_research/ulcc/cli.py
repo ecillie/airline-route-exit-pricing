@@ -5,9 +5,13 @@ import json
 from pathlib import Path
 
 from ..cleaning.ulcc import DEFAULT_FARE_MAX, DEFAULT_FARE_MIN
-from .analysis import aggregate_market_operations, build_analysis_panel, identify_exits
-from .config import ULCC_DEFAULT
-from .config import ExitRules as ExitRules
+from ..models.ulcc import (
+    ULCC_DEFAULT,
+    aggregate_market_operations,
+    build_analysis_panel,
+    identify_exits,
+)
+from ..models.ulcc import ExitRules as ExitRules
 from .data import load_db1b_aggregated, load_t100_aggregated
 from .domain import quarterly_options_from_namespace
 from .download import download_inputs as download_inputs

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .config import ExitRules
+from ..models.ulcc import ExitRules
 
 
 def diagnostics(

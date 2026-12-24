@@ -4,7 +4,7 @@ import argparse
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..config import ExitRules
+from ...models.ulcc import ExitRules
 from ..control_matching import MatchSettings, ProspectiveMatchSettings
 
 

@@ -4,7 +4,7 @@ import argparse
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import ULCC_DEFAULT, ExitRules
+from ..models.ulcc import ULCC_DEFAULT, ExitRules
 
 
 @dataclass(slots=True, frozen=True)

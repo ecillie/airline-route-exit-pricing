@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from .config import ExitRules
+from ..models.ulcc import ExitRules
 from .domain import QuarterlyExitOptions
 from .policy import QuarterlyExitPolicy
 

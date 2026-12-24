@@ -6,8 +6,7 @@ from typing import cast
 import numpy as np
 import pandas as pd
 
-from .config import ExitRules
-from .policy import ExitEligibilityPolicy
+from .domain import ExitEligibilityPolicy, ExitRules
 
 
 def complete_ulcc_grid(carrier_market: pd.DataFrame, ulcc_codes: set[str]) -> pd.DataFrame:

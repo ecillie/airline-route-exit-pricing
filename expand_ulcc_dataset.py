@@ -9,11 +9,10 @@ from airline_research.ingestion.common.bts import (
     SUPPORTED_SUFFIXES as SUPPORTED_SUFFIXES,
 )
 from airline_research.ingestion.common.bts import webform_state
-from airline_research.ulcc.analysis import *  # noqa: F401,F403
+from airline_research.models.ulcc import *  # noqa: F401,F403
 from airline_research.ulcc.cli import build_parser as build_parser
 from airline_research.ulcc.cli import main
 from airline_research.ulcc.cli import parse_args as parse_args
-from airline_research.ulcc.config import *  # noqa: F401,F403
 from airline_research.ulcc.data import *  # noqa: F401,F403
 from airline_research.ulcc.download import *  # noqa: F401,F403
 from airline_research.ulcc.reporting import *  # noqa: F401,F403

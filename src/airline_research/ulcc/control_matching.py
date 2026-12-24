@@ -6,7 +6,7 @@ from typing import Protocol, cast, runtime_checkable
 
 import pandas as pd
 
-from .config import ExitRules
+from ..models.ulcc import ExitRules
 from .matching.eligibility import _eligible_control_markets
 from .matching.event_windows import scan_event_window_lengths
 from .matching.features import (
