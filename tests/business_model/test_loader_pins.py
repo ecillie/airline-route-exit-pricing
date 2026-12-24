@@ -283,7 +283,7 @@ def test_load_p12_pins_rows(tmp_path, carriers, expected):
     periods = money_periods(p12_money)
     folder = write_periods(tmp_path / "p12", P12_SCHEMA, periods)
 
-    frame, rows_read = business_data.load_p12(
+    frame, rows_read = business_data.summarize_p12_carrier_years(
         [folder], start_year=2021, end_year=2022, carriers=carriers
     )
 
@@ -308,7 +308,7 @@ def test_load_p6_pins_rows(tmp_path, carriers, expected):
     periods = money_periods(lambda amount: {"SALARIES_BENEFITS": amount})
     folder = write_periods(tmp_path / "p6", P6_SCHEMA, periods)
 
-    frame, rows_read = business_data.load_p6(
+    frame, rows_read = business_data.summarize_p6_carrier_years(
         [folder], start_year=2021, end_year=2022, carriers=carriers
     )
 
@@ -380,7 +380,7 @@ def test_load_p10_pins_rows(tmp_path, carriers, expected):
         {"2020": outside, "2021": P10_2021, "2022": international, "2023": outside},
     )
 
-    frame, rows_read = business_data.load_p10(
+    frame, rows_read = business_data.summarize_p10_carrier_years(
         [folder], start_year=2021, end_year=2022, carriers=carriers
     )
 
@@ -468,7 +468,7 @@ def test_load_b43_pins_rows(tmp_path, carriers, expected):
         {"2020": outside, "2021": B43_2021, "2022": B43_2022, "2023": outside},
     )
 
-    frame, rows_read = business_data.load_b43(
+    frame, rows_read = business_data.summarize_b43_carrier_years(
         [folder], start_year=2021, end_year=2022, carriers=carriers
     )
 
@@ -684,7 +684,7 @@ def test_load_cbd_distances_pins_rows(tmp_path):
         [(carrier, 2021, code) for carrier, codes in airports.items() for code in codes],
     )
 
-    frame = business_data.load_cbd_distances(folder, top)
+    frame = business_data.match_cbd_distances(folder, top)
 
     assert_pinned(
         frame,
@@ -698,7 +698,7 @@ def test_load_cbd_distances_pins_rows(tmp_path):
         ),
     )
     assert_pinned(
-        business_data.load_cbd_distances(None, top),
+        business_data.match_cbd_distances(None, top),
         pd.DataFrame(columns=pd.Index(list(frame.columns))),
     )
 
@@ -709,10 +709,22 @@ def test_load_cbd_distances_pins_rows(tmp_path):
 @pytest.mark.parametrize(
     ("loader", "extra", "columns"),
     [
-        ("load_p12", {}, ["carrier", "carrier_name", "year", *list(P12_DTYPES)[3:-1]]),
-        ("load_p6", {}, ["carrier", "carrier_name", "year", "personnel_cost_usd"]),
-        ("load_p10", {}, ["carrier", "carrier_name", "year", *list(P10_DTYPES)[3:-1]]),
-        ("load_b43", {}, list(B43_DTYPES)),
+        (
+            "summarize_p12_carrier_years",
+            {},
+            ["carrier", "carrier_name", "year", *list(P12_DTYPES)[3:-1]],
+        ),
+        (
+            "summarize_p6_carrier_years",
+            {},
+            ["carrier", "carrier_name", "year", "personnel_cost_usd"],
+        ),
+        (
+            "summarize_p10_carrier_years",
+            {},
+            ["carrier", "carrier_name", "year", *list(P10_DTYPES)[3:-1]],
+        ),
+        ("summarize_b43_carrier_years", {}, list(B43_DTYPES)),
         ("summarize_db1b_carrier_years", {"min_quarters": 1}, list(DB1B_DTYPES)),
         ("summarize_ontime_carrier_years", {"min_months": 1}, list(ONTIME_DTYPES)),
     ],

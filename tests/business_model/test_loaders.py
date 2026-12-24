@@ -119,7 +119,7 @@ def by_carrier(frame):
 
 
 def test_p12_scales_domestic_complete_years_and_keeps_incomplete_quarters_nan(p12_folder):
-    frame, rows_read = business_data.load_p12(
+    frame, rows_read = business_data.summarize_p12_carrier_years(
         [p12_folder], start_year=2021, end_year=2021, carriers=None
     )
 
@@ -149,7 +149,7 @@ def test_p12_scales_domestic_complete_years_and_keeps_incomplete_quarters_nan(p1
 
 
 def test_p12_year_range_picks_manifest_years_and_domestic_fallback(p12_folder):
-    everything, rows_read = business_data.load_p12(
+    everything, rows_read = business_data.summarize_p12_carrier_years(
         [p12_folder], start_year=None, end_year=None, carriers=None
     )
     assert rows_read == sum(len(p12_rows(year)) for year in (2020, 2021, 2022))
@@ -165,17 +165,19 @@ def test_p12_year_range_picks_manifest_years_and_domestic_fallback(p12_folder):
     # 2022 has no domestic row, so its international rows are kept as they are.
     assert metrics.loc[("WN", 2022), "operating_expense_usd"] == pytest.approx(12_000.0)
 
-    later, rows_later = business_data.load_p12(
+    later, rows_later = business_data.summarize_p12_carrier_years(
         [p12_folder], start_year=2021, end_year=None, carriers=None
     )
     assert sorted(set(later["year"])) == [2021, 2022]
     assert rows_later == len(p12_rows(2021)) + len(p12_rows(2022))
-    earlier, _ = business_data.load_p12([p12_folder], start_year=None, end_year=2020, carriers=None)
+    earlier, _ = business_data.summarize_p12_carrier_years(
+        [p12_folder], start_year=None, end_year=2020, carriers=None
+    )
     assert list(earlier["year"]) == [2020]
 
 
 def test_p12_carrier_filter_keeps_only_requested_carriers(p12_folder):
-    frame, _ = business_data.load_p12(
+    frame, _ = business_data.summarize_p12_carrier_years(
         [p12_folder], start_year=2021, end_year=2021, carriers={"UA", "DL"}
     )
     assert list(frame["carrier"]) == ["DL", "UA"]
@@ -184,7 +186,7 @@ def test_p12_carrier_filter_keeps_only_requested_carriers(p12_folder):
 def test_p12_reads_every_given_folder(tmp_path, p12_folder):
     second = tmp_path / "p12_other"
     write_year(second, P12_SCHEMA, 2019, [money_row("B6", "JetBlue", "D", 1, 2019)])
-    frame, _ = business_data.load_p12(
+    frame, _ = business_data.summarize_p12_carrier_years(
         [p12_folder, second], start_year=None, end_year=2021, carriers={"B6", "AA"}
     )
     assert sorted(zip(frame["carrier"], frame["year"], strict=True)) == [
@@ -195,7 +197,9 @@ def test_p12_reads_every_given_folder(tmp_path, p12_folder):
 
 
 def test_p12_dtypes(p12_folder):
-    frame, _ = business_data.load_p12([p12_folder], start_year=2021, end_year=2021, carriers=None)
+    frame, _ = business_data.summarize_p12_carrier_years(
+        [p12_folder], start_year=2021, end_year=2021, carriers=None
+    )
     assert dict(frame.dtypes.astype(str)) == {
         "carrier": "string",
         "carrier_name": "string",
@@ -210,7 +214,7 @@ def test_p12_dtypes(p12_folder):
 
 
 def test_p6_scales_domestic_complete_years_and_blanks_incomplete_quarters(p6_folder):
-    frame, rows_read = business_data.load_p6(
+    frame, rows_read = business_data.summarize_p6_carrier_years(
         [p6_folder], start_year=2021, end_year=2021, carriers=None
     )
     assert rows_read == len(p6_rows(2021))
@@ -223,13 +227,17 @@ def test_p6_scales_domestic_complete_years_and_blanks_incomplete_quarters(p6_fol
     assert pd.isna(metrics.loc[("UA", 2021), "personnel_cost_usd"])
     assert metrics.loc[("UA", 2021), "p6_quarters"] == 4
 
-    both, _ = business_data.load_p6([p6_folder], start_year=None, end_year=None, carriers={"AA"})
+    both, _ = business_data.summarize_p6_carrier_years(
+        [p6_folder], start_year=None, end_year=None, carriers={"AA"}
+    )
     assert list(both["year"]) == [2020, 2021]
     assert list(both["personnel_cost_usd"]) == [2_000.0, 40_000.0]
 
 
 def test_p6_dtypes(p6_folder):
-    frame, _ = business_data.load_p6([p6_folder], start_year=2021, end_year=2021, carriers=None)
+    frame, _ = business_data.summarize_p6_carrier_years(
+        [p6_folder], start_year=2021, end_year=2021, carriers=None
+    )
     assert dict(frame.dtypes.astype(str)) == {
         "carrier": "string",
         "carrier_name": "string",
@@ -239,7 +247,7 @@ def test_p6_dtypes(p6_folder):
     }
 
 
-@pytest.mark.parametrize("loader", ["load_p12", "load_p6"])
+@pytest.mark.parametrize("loader", ["summarize_p12_carrier_years", "summarize_p6_carrier_years"])
 def test_money_loaders_return_the_same_empty_frame_without_a_manifest(loader, tmp_path):
     empty = tmp_path / "nothing"
     frame, rows_read = getattr(business_data, loader)(
@@ -259,7 +267,7 @@ def test_money_loaders_return_the_same_empty_frame_without_a_manifest(loader, tm
             "baggage_fees_usd",
             "reservation_cancellation_fees_usd",
         ]
-        if loader == "load_p12"
+        if loader == "summarize_p12_carrier_years"
         else ["personnel_cost_usd"]
     )
     assert list(frame.columns) == list(none_frame.columns) == names + fields
@@ -301,7 +309,7 @@ def p10_folder(tmp_path):
 
 
 def test_p10_sums_domestic_counts_and_derives_flight_crew(p10_folder):
-    frame, rows_read = business_data.load_p10(
+    frame, rows_read = business_data.summarize_p10_carrier_years(
         [p10_folder], start_year=2021, end_year=2021, carriers=None
     )
     assert rows_read == len(p10_rows(2021))
@@ -325,19 +333,25 @@ def test_p10_sums_domestic_counts_and_derives_flight_crew(p10_folder):
 
 
 def test_p10_year_range_and_carrier_filter(p10_folder):
-    both, _ = business_data.load_p10([p10_folder], start_year=None, end_year=None, carriers=None)
+    both, _ = business_data.summarize_p10_carrier_years(
+        [p10_folder], start_year=None, end_year=None, carriers=None
+    )
     assert sorted(zip(both["carrier"], both["year"], strict=True)) == [
         ("AA", 2020),
         ("AA", 2021),
         ("DL", 2021),
         ("UA", 2021),
     ]
-    only, _ = business_data.load_p10([p10_folder], start_year=None, end_year=None, carriers={"DL"})
+    only, _ = business_data.summarize_p10_carrier_years(
+        [p10_folder], start_year=None, end_year=None, carriers={"DL"}
+    )
     assert list(only["carrier"]) == ["DL"]
 
 
 def test_p10_dtypes_follow_whether_a_count_has_a_null(p10_folder, tmp_path):
-    frame, _ = business_data.load_p10([p10_folder], start_year=2021, end_year=2021, carriers=None)
+    frame, _ = business_data.summarize_p10_carrier_years(
+        [p10_folder], start_year=2021, end_year=2021, carriers=None
+    )
     assert dict(frame.dtypes.astype(str)) == {
         "carrier": "string",
         "carrier_name": "string",
@@ -349,7 +363,9 @@ def test_p10_dtypes_follow_whether_a_count_has_a_null(p10_folder, tmp_path):
     }
     complete = tmp_path / "p10_complete"
     write_year(complete, P10_SCHEMA, 2021, [p10_row(2021, "AA", AA, "D", 10, 5, 100)])
-    frame, _ = business_data.load_p10([complete], start_year=None, end_year=None, carriers=None)
+    frame, _ = business_data.summarize_p10_carrier_years(
+        [complete], start_year=None, end_year=None, carriers=None
+    )
     assert frame[["total_employees", "pilots_copilots", "other_flight_personnel"]].dtypes.astype(
         str
     ).tolist() == ["int64", "int64", "int64"]
@@ -357,7 +373,7 @@ def test_p10_dtypes_follow_whether_a_count_has_a_null(p10_folder, tmp_path):
 
 
 def test_p10_without_a_manifest_returns_the_empty_frame(tmp_path):
-    frame, rows_read = business_data.load_p10(
+    frame, rows_read = business_data.summarize_p10_carrier_years(
         [tmp_path / "nothing"], start_year=None, end_year=None, carriers=None
     )
     assert rows_read == 0
@@ -421,7 +437,7 @@ def b43_folder(tmp_path):
 
 
 def test_b43_counts_operating_unique_tails_and_fleet_uniformity(b43_folder):
-    frame, rows_read = business_data.load_b43(
+    frame, rows_read = business_data.summarize_b43_carrier_years(
         [b43_folder], start_year=2021, end_year=2021, carriers=None
     )
     assert rows_read == len(b43_rows(2021))
@@ -439,17 +455,23 @@ def test_b43_counts_operating_unique_tails_and_fleet_uniformity(b43_folder):
 
 
 def test_b43_year_range_status_fallback_and_carrier_filter(b43_folder):
-    frame, _ = business_data.load_b43([b43_folder], start_year=None, end_year=None, carriers={"AA"})
+    frame, _ = business_data.summarize_b43_carrier_years(
+        [b43_folder], start_year=None, end_year=None, carriers={"AA"}
+    )
     assert list(frame["year"]) == [2020, 2021, 2022]
     counts = by_carrier(frame)["aircraft_count"]
     # 2022 has no recognised operating status, so both tails count; stored status is removed.
     assert counts.to_dict() == {("AA", 2020): 1, ("AA", 2021): 3, ("AA", 2022): 1}
-    later, _ = business_data.load_b43([b43_folder], start_year=2022, end_year=None, carriers=None)
+    later, _ = business_data.summarize_b43_carrier_years(
+        [b43_folder], start_year=2022, end_year=None, carriers=None
+    )
     assert list(later["year"]) == [2022]
 
 
 def test_b43_dtypes(b43_folder):
-    frame, _ = business_data.load_b43([b43_folder], start_year=2021, end_year=2021, carriers=None)
+    frame, _ = business_data.summarize_b43_carrier_years(
+        [b43_folder], start_year=2021, end_year=2021, carriers=None
+    )
     assert dict(frame.dtypes.astype(str)) == {
         "carrier": "string",
         "carrier_name": "string",
@@ -460,7 +482,7 @@ def test_b43_dtypes(b43_folder):
 
 
 def test_b43_without_a_manifest_returns_the_empty_frame(tmp_path):
-    frame, rows_read = business_data.load_b43(
+    frame, rows_read = business_data.summarize_b43_carrier_years(
         [tmp_path / "nothing"], start_year=None, end_year=None, carriers=None
     )
     assert rows_read == 0
@@ -529,7 +551,7 @@ def top_airports_frame():
 
 
 def test_cbd_distances_average_five_airports_and_blank_when_fewer_are_known(cbd_folder):
-    frame = business_data.load_cbd_distances(cbd_folder, top_airports_frame())
+    frame = business_data.match_cbd_distances(cbd_folder, top_airports_frame())
     assert list(frame.columns) == ["carrier", "year", "average_top5_airport_cbd_distance_miles"]
     values = by_carrier(frame)["average_top5_airport_cbd_distance_miles"]
     # AA matches " clt " after cleaning and ignores its 2022 row; DL lacks LAX; UA's SFO is blank.
@@ -540,7 +562,7 @@ def test_cbd_distances_average_five_airports_and_blank_when_fewer_are_known(cbd_
 
 
 def test_cbd_distances_dtypes(cbd_folder):
-    frame = business_data.load_cbd_distances(cbd_folder, top_airports_frame())
+    frame = business_data.match_cbd_distances(cbd_folder, top_airports_frame())
     assert dict(frame.dtypes.astype(str)) == {
         "carrier": "object",
         "year": "int64",
@@ -552,14 +574,14 @@ def test_cbd_distances_ignore_a_row_with_a_blank_year_and_keep_year_integer(cbd_
     csv = cbd_folder / "airport_cbd_distances.csv"
     csv.write_text(csv.read_text() + cbd_line("AA", "", "SEA", 99) + "\n")
     ingest_custom(csv, cbd_folder)
-    frame = business_data.load_cbd_distances(cbd_folder, top_airports_frame())
+    frame = business_data.match_cbd_distances(cbd_folder, top_airports_frame())
     assert str(frame["year"].dtype) == "int64"
     assert frame["year"].tolist() == [2021, 2021, 2021]
     assert str(frame["average_top5_airport_cbd_distance_miles"].dtype) == "float64"
 
 
 def test_cbd_distances_empty_frame_columns_are_object(tmp_path):
-    frame = business_data.load_cbd_distances(None, top_airports_frame())
+    frame = business_data.match_cbd_distances(None, top_airports_frame())
     assert dict(frame.dtypes.astype(str)) == {
         "carrier": "object",
         "year": "object",
@@ -569,22 +591,22 @@ def test_cbd_distances_empty_frame_columns_are_object(tmp_path):
 
 def test_cbd_distances_return_the_empty_frame_without_a_recorded_table(tmp_path, cbd_folder):
     for folder in (None, tmp_path / "nothing", tmp_path / "p12_like"):
-        frame = business_data.load_cbd_distances(folder, top_airports_frame())
+        frame = business_data.match_cbd_distances(folder, top_airports_frame())
         assert len(frame) == 0
         assert list(frame.columns) == ["carrier", "year", "average_top5_airport_cbd_distance_miles"]
     other = tmp_path / "other"
     write_year(other, P12_SCHEMA, 2021, [money_row("AA", AA, "D", 1, 2021)])
-    assert len(business_data.load_cbd_distances(other, top_airports_frame())) == 0
+    assert len(business_data.match_cbd_distances(other, top_airports_frame())) == 0
 
 
 def test_cbd_distances_let_a_stale_or_missing_csv_error_through(cbd_folder):
     csv = cbd_folder / "airport_cbd_distances.csv"
     csv.write_text(csv.read_text() + cbd_line("AA", 2021, "SEA", 99) + "\n")
     with pytest.raises(ValueError, match="changed since it was ingested; run airline_research"):
-        business_data.load_cbd_distances(cbd_folder, top_airports_frame())
+        business_data.match_cbd_distances(cbd_folder, top_airports_frame())
     csv.unlink()
     with pytest.raises(ValueError, match="airport_cbd_distances.csv is missing; restore it"):
-        business_data.load_cbd_distances(cbd_folder, top_airports_frame())
+        business_data.match_cbd_distances(cbd_folder, top_airports_frame())
 
 
 # ------------------------------------------------------------------- options and the command line

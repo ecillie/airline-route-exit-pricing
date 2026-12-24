@@ -9,17 +9,17 @@ from typing import cast
 import numpy as np
 import pandas as pd
 
+from ..cleaning.b43 import load_b43
+from ..cleaning.custom import load_cbd_distances
 from ..cleaning.db1b import load_db1b
 from ..cleaning.on_time import load_ontime
+from ..cleaning.p6 import load_p6
+from ..cleaning.p10 import load_p10
+from ..cleaning.p12 import load_p12
 from ..cleaning.t100 import load_t100
-from ..ingestion.b43 import read_b43
 from ..ingestion.common.bts import clean_code
 from ..ingestion.common.manifest import read_manifest
-from ..ingestion.custom import read_custom
 from ..ingestion.custom.schema import PERIOD as CBD_PERIOD
-from ..ingestion.p6 import read_p6
-from ..ingestion.p10 import read_p10
-from ..ingestion.p12 import read_p12
 from .config import DEFAULT_CARRIER_NAMES, METRIC_SPECS
 
 T100_COLUMNS = (
@@ -89,37 +89,9 @@ def _numeric(frame: pd.DataFrame, aliases: Sequence[str], default: float = np.na
     return pd.to_numeric(frame[column], errors="coerce")
 
 
-def _carrier(frame: pd.DataFrame) -> pd.Series:
-    column = _first_column(
-        frame,
-        (
-            "UNIQUE_CARRIER",
-            "UNIQUECARRIER",
-            "MKT_UNIQUE_CARRIER",
-            "MARKETING_AIRLINE_NETWORK",
-            "CARRIER",
-        ),
-    )
-    if column is None:
-        raise ValueError(f"No carrier column found; available columns: {list(frame.columns[:30])}")
-    return clean_code(frame[column])
-
-
-def _carrier_name(
-    frame: pd.DataFrame,
-    carrier: pd.Series,
-    aliases: Sequence[str] = (
-        "UNIQUE_CARRIER_NAME",
-        "UNIQUECARRIERNAME",
-        "CARRIER_NAME",
-        "CARRIERNAME",
-    ),
-) -> pd.Series:
-    column = _first_column(frame, aliases)
-    if column is not None:
-        names = frame[column].astype("string").str.strip()
-        return names.where(names.notna() & names.ne(""), carrier.map(DEFAULT_CARRIER_NAMES))
-    return carrier.map(DEFAULT_CARRIER_NAMES).fillna(carrier)
+def _carrier_name(frame: pd.DataFrame, carrier: pd.Series) -> pd.Series:
+    names = frame["carrier_name"].astype("string").str.strip()
+    return names.where(names.notna() & names.ne(""), carrier.map(DEFAULT_CARRIER_NAMES))
 
 
 def _year_filter(
@@ -127,11 +99,10 @@ def _year_filter(
     *,
     start_year: int | None,
     end_year: int | None,
-    column: str = "YEAR",
 ) -> tuple[pd.DataFrame, pd.Series]:
-    if column not in frame:
-        raise ValueError(f"Input file is missing {column}.")
-    year = pd.to_numeric(frame[column], errors="coerce").astype("Int64")
+    if "year" not in frame:
+        raise ValueError("Input file is missing year.")
+    year = pd.to_numeric(frame["year"], errors="coerce").astype("Int64")
     keep = year.notna()
     if start_year is not None:
         keep &= year >= start_year
@@ -171,7 +142,7 @@ def summarize_t100_carrier_years(
     for folder, year_key in sources:
         frame = load_t100(folder, year_key, columns=T100_COLUMNS)
         rows_read += len(frame)
-        frame, year = _year_filter(frame, start_year=start_year, end_year=end_year, column="year")
+        frame, year = _year_filter(frame, start_year=start_year, end_year=end_year)
         if frame.empty:
             continue
         frame = frame[clean_code(frame["class"]).eq("F")].copy()
@@ -180,7 +151,7 @@ def summarize_t100_carrier_years(
         clean = pd.DataFrame(
             {
                 "carrier": carrier,
-                "carrier_name": _carrier_name(frame, carrier, ("carrier_name",)),
+                "carrier_name": _carrier_name(frame, carrier),
                 "year": year,
                 "origin": clean_code(frame["origin"]),
                 "destination": clean_code(frame["dest"]),
@@ -271,7 +242,7 @@ def summarize_t100_carrier_years(
 
 
 def _domestic_rows(frame: pd.DataFrame) -> pd.DataFrame:
-    region_col = _first_column(frame, ("CARRIER_REGION", "CARRIERREGION", "REGION", "ENTITY"))
+    region_col = _first_column(frame, ("region", "entity"))
     if region_col is None:
         return frame
     values = clean_code(frame[region_col])
@@ -279,7 +250,7 @@ def _domestic_rows(frame: pd.DataFrame) -> pd.DataFrame:
     return frame.loc[domestic].copy() if domestic.any() else frame
 
 
-_FORM41_ID_COLUMNS = ("YEAR", "UNIQUE_CARRIER", "UNIQUE_CARRIER_NAME")
+_FORM41_ID_COLUMNS = ("year", "carrier", "carrier_name")
 
 
 def _blank_as_missing(values: pd.Series) -> pd.Series:
@@ -290,7 +261,7 @@ def _blank_as_missing(values: pd.Series) -> pd.Series:
 def _load_form41_numeric(
     inputs: Sequence[str | Path] | None,
     *,
-    read: Callable[..., pd.DataFrame],
+    load: Callable[..., pd.DataFrame],
     id_columns: Sequence[str],
     fields: dict[str, str],
     start_year: int | None,
@@ -302,20 +273,20 @@ def _load_form41_numeric(
     rows_read = 0
     columns = [*id_columns, *fields.values()]
     for folder, year_key in _manifest_sources(inputs, start_year, end_year):
-        frame = read(folder, [year_key], columns=columns)
+        frame = load(folder, year_key, columns=columns)
         rows_read += len(frame)
         frame, year = _year_filter(frame, start_year=start_year, end_year=end_year)
         frame = _domestic_rows(frame)
         year = year.loc[frame.index]
         if frame.empty:
             continue
-        carrier = _blank_as_missing(_carrier(frame))
+        carrier = _blank_as_missing(clean_code(frame["carrier"]))
         clean = pd.DataFrame(
             {
                 "carrier": carrier,
                 "carrier_name": _carrier_name(frame, carrier),
                 "year": year,
-                "_quarter": _numeric(frame, ("QUARTER",)),
+                "_quarter": _numeric(frame, ("quarter",)),
                 **{name: _numeric(frame, (column,)) for name, column in fields.items()},
             }
         )
@@ -341,7 +312,7 @@ def _load_form41_numeric(
     return result, rows_read
 
 
-def load_p12(
+def summarize_p12_carrier_years(
     inputs: Sequence[str | Path] | None,
     *,
     start_year: int | None,
@@ -350,14 +321,14 @@ def load_p12(
 ) -> tuple[pd.DataFrame, int]:
     frame, rows = _load_form41_numeric(
         inputs,
-        read=read_p12,
-        id_columns=_FORM41_ID_COLUMNS + ("QUARTER", "REGION"),
+        load=load_p12,
+        id_columns=_FORM41_ID_COLUMNS + ("quarter", "region"),
         fields={
-            "operating_expense_usd": "OP_EXPENSES",
-            "passenger_revenue_usd": "TRANS_REV_PAX",
-            "operating_revenue_usd": "OP_REVENUES",
-            "baggage_fees_usd": "PROP_BAG",
-            "reservation_cancellation_fees_usd": "RES_CANCEL_FEES",
+            "operating_expense_usd": "op_expenses",
+            "passenger_revenue_usd": "trans_rev_pax",
+            "operating_revenue_usd": "op_revenues",
+            "baggage_fees_usd": "prop_bag",
+            "reservation_cancellation_fees_usd": "res_cancel_fees",
         },
         start_year=start_year,
         end_year=end_year,
@@ -369,7 +340,7 @@ def load_p12(
     return frame, rows
 
 
-def load_p6(
+def summarize_p6_carrier_years(
     inputs: Sequence[str | Path] | None,
     *,
     start_year: int | None,
@@ -378,9 +349,9 @@ def load_p6(
 ) -> tuple[pd.DataFrame, int]:
     frame, rows = _load_form41_numeric(
         inputs,
-        read=read_p6,
-        id_columns=_FORM41_ID_COLUMNS + ("QUARTER", "REGION"),
-        fields={"personnel_cost_usd": "SALARIES_BENEFITS"},
+        load=load_p6,
+        id_columns=_FORM41_ID_COLUMNS + ("quarter", "region"),
+        fields={"personnel_cost_usd": "salaries_benefits"},
         start_year=start_year,
         end_year=end_year,
         carriers=carriers,
@@ -391,7 +362,7 @@ def load_p6(
     return frame, rows
 
 
-def load_p10(
+def summarize_p10_carrier_years(
     inputs: Sequence[str | Path] | None,
     *,
     start_year: int | None,
@@ -400,12 +371,12 @@ def load_p10(
 ) -> tuple[pd.DataFrame, int]:
     frame, rows = _load_form41_numeric(
         inputs,
-        read=read_p10,
-        id_columns=_FORM41_ID_COLUMNS + ("ENTITY",),
+        load=load_p10,
+        id_columns=_FORM41_ID_COLUMNS + ("entity",),
         fields={
-            "total_employees": "TOTAL",
-            "pilots_copilots": "PILOTS_COPILOTS",
-            "other_flight_personnel": "OTHER_FLT_PERS",
+            "total_employees": "total",
+            "pilots_copilots": "pilots_copilots",
+            "other_flight_personnel": "other_flt_pers",
         },
         start_year=start_year,
         end_year=end_year,
@@ -456,7 +427,7 @@ def _fleet_family(value: object) -> str:
     return "EJET" if family in {"E170", "E175", "E190", "E195"} else family
 
 
-def load_b43(
+def summarize_b43_carrier_years(
     inputs: Sequence[str | Path] | None,
     *,
     start_year: int | None,
@@ -467,33 +438,33 @@ def load_b43(
     rows_read = 0
     columns = [
         *_FORM41_ID_COLUMNS,
-        "TAIL_NUMBER",
-        "MODEL",
-        "AIRCRAFT_STATUS",
-        "OPERATING_STATUS",
+        "tail_number",
+        "model",
+        "aircraft_status",
+        "operating_status",
     ]
     for folder, year_key in _manifest_sources(inputs, start_year, end_year):
-        frame = read_b43(folder, [year_key], columns=columns)
+        frame = load_b43(folder, year_key, columns=columns)
         rows_read += len(frame)
         frame, year = _year_filter(frame, start_year=start_year, end_year=end_year)
         if frame.empty:
             continue
-        carrier = _blank_as_missing(_carrier(frame))
+        carrier = _blank_as_missing(clean_code(frame["carrier"]))
         clean = pd.DataFrame(
             {
                 "carrier": carrier,
                 "carrier_name": _carrier_name(frame, carrier),
                 "year": year,
-                "tail_number": _blank_as_missing(clean_code(frame["TAIL_NUMBER"])),
-                "model": frame["MODEL"],
+                "tail_number": _blank_as_missing(clean_code(frame["tail_number"])),
+                "model": frame["model"],
             }
         )
-        operating = clean_code(frame["OPERATING_STATUS"])
+        operating = clean_code(frame["operating_status"])
         recognized = operating.isin({"Y", "YES", "1", "ACTIVE", "OPERATING"})
         if recognized.any():
             clean = clean.loc[recognized]
         if not clean.empty:
-            status = clean_code(frame.loc[clean.index, "AIRCRAFT_STATUS"])
+            status = clean_code(frame.loc[clean.index, "aircraft_status"])
             inactive = status.str.contains("RETIRED|DESTROYED|SCRAPPED|STORED|INACTIVE", na=False)
             clean = clean.loc[~inactive]
         clean = _carrier_filter(clean, carriers)
@@ -525,7 +496,7 @@ def load_b43(
 def _db1b_period_pieces(
     frame: pd.DataFrame, start_year: int | None, end_year: int | None, carriers: set[str] | None
 ) -> list[pd.DataFrame]:
-    frame, year = _year_filter(frame, start_year=start_year, end_year=end_year, column="year")
+    frame, year = _year_filter(frame, start_year=start_year, end_year=end_year)
     if frame.empty:
         return []
     domestic = clean_code(frame["origin_country"]).isin({"US", "USA"}) & clean_code(
@@ -618,7 +589,7 @@ def _ontime_month_pieces(
     carriers: set[str] | None,
     carrier_column: str,
 ) -> list[pd.DataFrame]:
-    frame, year = _year_filter(frame, start_year=start_year, end_year=end_year, column="year")
+    frame, year = _year_filter(frame, start_year=start_year, end_year=end_year)
     if frame.empty:
         return []
     carrier = clean_code(frame[carrier_column])
@@ -706,7 +677,7 @@ def summarize_ontime_carrier_years(
     return annual[columns], rows_read
 
 
-def load_cbd_distances(
+def match_cbd_distances(
     folder: str | Path | None,
     top_airports: pd.DataFrame,
 ) -> pd.DataFrame:
@@ -716,7 +687,9 @@ def load_cbd_distances(
     folder = Path(folder).expanduser()
     if CBD_PERIOD not in read_manifest(folder):
         return pd.DataFrame(columns=pd.Index(columns))
-    distances = read_custom(folder, columns=["carrier", "year", "airport", "distance_to_cbd_miles"])
+    distances = load_cbd_distances(
+        folder, columns=["carrier", "year", "airport", "distance_to_cbd_miles"]
+    )
     clean = pd.DataFrame(
         {
             "carrier": clean_code(distances["carrier"]),
@@ -778,14 +751,16 @@ def build_raw_metrics(
         carriers=carriers,
         min_departures=min_departures,
     )
-    p12, p12_rows = load_p12(
+    p12, p12_rows = summarize_p12_carrier_years(
         p12_inputs, start_year=start_year, end_year=end_year, carriers=carriers
     )
-    p6, p6_rows = load_p6(p6_inputs, start_year=start_year, end_year=end_year, carriers=carriers)
-    p10, p10_rows = load_p10(
+    p6, p6_rows = summarize_p6_carrier_years(
+        p6_inputs, start_year=start_year, end_year=end_year, carriers=carriers
+    )
+    p10, p10_rows = summarize_p10_carrier_years(
         p10_inputs, start_year=start_year, end_year=end_year, carriers=carriers
     )
-    b43, b43_rows = load_b43(
+    b43, b43_rows = summarize_b43_carrier_years(
         b43_inputs, start_year=start_year, end_year=end_year, carriers=carriers
     )
     fares, db1b_rows = summarize_db1b_carrier_years(
@@ -803,7 +778,7 @@ def build_raw_metrics(
         min_months=min_ontime_months,
         carrier_basis=ontime_carrier_basis,
     )
-    cbd = load_cbd_distances(cbd_folder, top_airports)
+    cbd = match_cbd_distances(cbd_folder, top_airports)
 
     metrics = t100.copy()
     for extra in (p12, p6, p10, b43, fares, ontime, cbd):
