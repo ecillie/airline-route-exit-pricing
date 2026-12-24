@@ -18,7 +18,7 @@ from .commands.use_cases import (
 )
 
 PROJECT_ROOT = Path(__file__).absolute().parents[3]
-DEFAULT_OUTPUT_PATH = PROJECT_ROOT / "output" / "combined_flight_data.xlsx"
+DEFAULT_OUTPUT_PATH = PROJECT_ROOT / "outputs" / "combined_flight_data.xlsx"
 
 
 def build_parser() -> argparse.ArgumentParser:

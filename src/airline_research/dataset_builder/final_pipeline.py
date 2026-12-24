@@ -24,7 +24,7 @@ from .commands.use_cases import (
 from .identify_exits import match_flights_exit
 
 PROJECT_ROOT = Path(__file__).absolute().parents[3]
-DEFAULT_OUTPUT_PATH = PROJECT_ROOT / "output" / "initial_flights.xlsx"
+DEFAULT_OUTPUT_PATH = PROJECT_ROOT / "outputs" / "initial_flights.xlsx"
 DEFAULT_DIAGNOSTICS_DIR = PROJECT_ROOT / "output" / "dataset_builder"
 EXIT_SOURCE_NOTE = (
     "Exits come from data/cleaned/route_exits, not from --raw-data-dir "
@@ -173,7 +173,7 @@ def final_pipeline(
     return final_pipeline_with_options(
         FinalBuildOptions(
             output_path=resolve_legacy_default_path(
-                output_path, DEFAULT_OUTPUT_PATH, "output", "initial_flights.xlsx"
+                output_path, DEFAULT_OUTPUT_PATH, "outputs", "initial_flights.xlsx"
             ),
             diagnostics_dir=resolve_legacy_default_path(
                 diagnostics_dir, DEFAULT_DIAGNOSTICS_DIR, "output", "dataset_builder"
