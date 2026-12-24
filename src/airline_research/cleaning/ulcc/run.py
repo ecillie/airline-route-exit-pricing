@@ -8,7 +8,7 @@ from ..output import write_table
 from .db1b import load_db1b_aggregated
 from .t100 import load_t100_aggregated
 
-# The ulcc command imports these, so its defaults and this run cannot drift apart.
+# The fare bounds run_ulcc applies; the package re-exports them so its test can name them.
 DEFAULT_FARE_MIN = 20
 DEFAULT_FARE_MAX = 5000
 

@@ -42,7 +42,8 @@ def run_ulcc_exit_model(
     which defaults to ``cleaned_dir()``, and the results are written under ``base_dir``,
     which defaults to ``models_dir()``. ``start_quarter`` and ``end_quarter`` are inclusive;
     ``None`` leaves that side open. A missing cleaned table raises ``FileNotFoundError``,
-    and rules out of range or no ULCC service raise ``ValueError``; neither writes anything.
+    and rules out of range, no fare rows in the quarter range or no ULCC service raise
+    ``ValueError``; neither writes anything.
     """
     _check_rules(rules)
     codes = {code.strip().upper() for code in ulcc_codes}
@@ -59,6 +60,11 @@ def run_ulcc_exit_model(
         filter_quarters(read_table(_TOPIC, name, base_dir=source), start_quarter, end_quarter)
         for name in names
     )
+    if fares.empty:
+        raise ValueError(
+            f"No cleaned DB1B fare rows from {start_quarter or 'the first quarter'} "
+            f"to {end_quarter or 'the last quarter'}."
+        )
 
     events = identify_exits(carrier_market, codes, rules)
     panel = build_analysis_panel(aggregate_market_operations(carrier_market), fares, events)

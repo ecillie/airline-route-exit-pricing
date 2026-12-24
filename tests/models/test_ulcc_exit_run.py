@@ -114,6 +114,18 @@ def test_command_missing_cleaned_table_names_it_and_writes_nothing(
     assert not (tmp_path / "out").exists()
 
 
+def test_command_without_fares_in_range_says_so_and_writes_nothing(cleaned, tmp_path, monkeypatch):
+    fares = pd.DataFrame([{**KEYS, "quarter": QUARTERS[0], "average_fare": 100.0}])
+    write_table(fares, "ulcc", "db1b_market_quarters", base_dir=cleaned)
+    monkeypatch.setattr(run, "cleaned_dir", lambda: cleaned)
+    monkeypatch.setattr(run, "models_dir", lambda: tmp_path / "out")
+
+    with pytest.raises(ValueError, match="No cleaned DB1B fare rows from 2019Q2 to the last"):
+        cli.main(["--start-quarter", "2019Q2"])
+
+    assert not (tmp_path / "out").exists()
+
+
 @pytest.mark.parametrize(
     ("options", "message"),
     [
