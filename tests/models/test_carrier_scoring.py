@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from airline_research.business_model.scoring import score_business_models
+from airline_research.models.business_model import score_business_models
 
 FORM41_T100 = "Form 41 P-1.2 / T-100"
 T100 = "T-100"
