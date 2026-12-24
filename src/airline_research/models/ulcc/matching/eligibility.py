@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from ...models.ulcc import ExitRules
+from ..domain import ExitRules
 
 
 def _first_market_events(events: pd.DataFrame) -> pd.DataFrame:

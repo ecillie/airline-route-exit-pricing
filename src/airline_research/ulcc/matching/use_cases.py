@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 
 from ...models.ulcc import ExitRules
-from ..control_matching import MatchSettings
+from ...models.ulcc.matching import MatchSettings
 from .domain import MatchingOptions
 
 

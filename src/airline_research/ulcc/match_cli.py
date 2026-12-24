@@ -4,11 +4,12 @@ import argparse
 import json
 from pathlib import Path
 
-from .control_matching import (
+import pandas as pd
+
+from ..models.ulcc.matching import (
     balance_diagnostics,
     build_stacked_panel,
     matching_summary,
-    read_pipeline_outputs,
     select_risk_set_controls,
 )
 from .matching.domain import matching_options_from_namespace
@@ -92,6 +93,23 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-gap-quarters", type=int, default=0)
     parser.add_argument("--require-other-service-quarters", type=int, default=5)
     return parser
+
+
+def read_pipeline_outputs(
+    input_dir: Path,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    carrier_path = input_dir / "t100_carrier_market_quarter.csv"
+    panel_path = input_dir / "market_quarter_analysis_panel.csv"
+    events_path = input_dir / "ulcc_exit_events.csv"
+    missing = [path for path in (carrier_path, panel_path, events_path) if not path.exists()]
+    if missing:
+        raise FileNotFoundError(
+            "Missing required pipeline output(s): " + ", ".join(map(str, missing))
+        )
+    carrier_market = pd.read_csv(carrier_path, low_memory=False)
+    panel = pd.read_csv(panel_path, low_memory=False)
+    events = pd.read_csv(events_path)
+    return carrier_market, panel, events
 
 
 def main(argv: list[str] | None = None) -> int:

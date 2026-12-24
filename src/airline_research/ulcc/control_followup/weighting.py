@@ -6,8 +6,8 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import Bounds, LinearConstraint, minimize
 
-from ..control_matching import MATCH_FEATURE_WEIGHTS, MATCH_FEATURES
-from ..matching.features import calculate_balance_diagnostics, standardized_distance
+from ...models.ulcc.matching import MATCH_FEATURE_WEIGHTS, MATCH_FEATURES
+from ...models.ulcc.matching.features import calculate_balance_diagnostics, standardized_distance
 from .domain import FollowupOptions
 
 

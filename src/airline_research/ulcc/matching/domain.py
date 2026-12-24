@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ...models.ulcc import ExitRules
-from ..control_matching import MatchSettings, ProspectiveMatchSettings
+from ...models.ulcc.matching import MatchSettings, ProspectiveMatchSettings
 
 
 @dataclass(slots=True, frozen=True)
