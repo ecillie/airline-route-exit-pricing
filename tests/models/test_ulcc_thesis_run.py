@@ -3,9 +3,9 @@
 import pytest
 from test_ulcc_followup_run import TREATED, write_matching
 
+from airline_research.cli import main
 from airline_research.models.ulcc.followup import run_ulcc_followup
 from airline_research.models.ulcc.thesis_adaptation import run, run_ulcc_thesis_adaptation
-from airline_research.ulcc.thesis_adaptation import cli
 from airline_research.util.parquet_tables import read_table
 
 TABLES = (
@@ -21,6 +21,7 @@ TABLES = (
 )
 # Every exit keeps all nine quarters around it.
 FARE_CELLS = 9 * len(TREATED)
+COMMAND = ["model", "--only", "ulcc_thesis_adaptation"]
 
 
 def write_followup(tmp_path):
@@ -64,7 +65,7 @@ def test_command_replaces_results_and_prints_the_sample(tmp_path, monkeypatch, c
     trends.parent.mkdir()
     trends.write_text("stale")
 
-    assert cli.main([]) == 0
+    main(COMMAND)
 
     assert len(read_table("ulcc/thesis_adaptation", "fare_trends", base_dir=models)) == 9
     chosen = read_table("ulcc/followup", "preselected_controls", base_dir=models)
@@ -85,17 +86,15 @@ def test_command_replaces_results_and_prints_the_sample(tmp_path, monkeypatch, c
         ),
     ],
 )
-def test_command_before_an_earlier_stage_says_what_to_run(
-    tmp_path, monkeypatch, capsys, missing, command
-):
+def test_command_before_an_earlier_stage_says_what_to_run(tmp_path, monkeypatch, missing, command):
     models = write_followup(tmp_path)
     (models / "ulcc" / f"{missing}.parquet").unlink()
     shrink_the_fixed_sample(monkeypatch, models)
 
-    with pytest.raises(SystemExit):
-        cli.main([])
+    with pytest.raises(SystemExit) as raised:
+        main(COMMAND)
 
-    message = capsys.readouterr().err
+    message = str(raised.value)
     assert str(models / "ulcc" / f"{missing}.parquet") in message
     assert command in message
     assert not (models / "ulcc" / "thesis_adaptation").exists()
@@ -115,6 +114,6 @@ def test_rejects_a_sample_other_than_the_fixed_one(tmp_path):
 )
 def test_command_rejects_folder_options(option, capsys):
     with pytest.raises(SystemExit):
-        cli.build_parser().parse_args([option, "x"])
+        main([*COMMAND, option, "x"])
 
     assert "unrecognized arguments" in capsys.readouterr().err

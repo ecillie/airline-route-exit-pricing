@@ -1,15 +1,11 @@
-"""Run the prospective weighted-control and censoring sensitivity."""
+"""Options of ``model --only ulcc_followup``: weighted controls and censoring of later exits."""
 
 import argparse
-from collections.abc import Sequence
 
 from ...models.ulcc.followup import CensorMode, FollowupSettings, run_ulcc_followup
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description="Select pre-exit weighted ULCC controls and censor later exits."
-    )
+def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--distance-penalty", type=float, default=0.10)
     parser.add_argument("--concentration-penalty", type=float, default=0.05)
     parser.add_argument("--running-penalty", type=float, default=20.0)
@@ -22,12 +18,10 @@ def build_parser() -> argparse.ArgumentParser:
         choices=list(CensorMode),
         default=CensorMode.RENORMALIZED,
     )
-    return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
+def run(args: argparse.Namespace) -> None:
+    """Write the follow-up tables and diagnostics, and print the diagnostics."""
     settings = FollowupSettings(
         distance_penalty=args.distance_penalty,
         concentration_penalty=args.concentration_penalty,
@@ -38,13 +32,5 @@ def main(argv: Sequence[str] | None = None) -> int:
         censor_after_inactive_quarters=args.censor_after_inactive_quarters,
         censor_mode=CensorMode(args.censor_mode),
     )
-    try:
-        paths = run_ulcc_followup(settings=settings)
-    except (FileNotFoundError, ValueError) as error:
-        parser.error(str(error))
+    paths = run_ulcc_followup(settings=settings)
     print(paths["diagnostics"].read_text(encoding="utf-8"), end="")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
