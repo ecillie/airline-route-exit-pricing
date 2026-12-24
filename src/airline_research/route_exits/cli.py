@@ -7,8 +7,8 @@ import pandas as pd
 
 from ..models.route_exits import run_exit_model
 from ..util.parquet_tables import read_table
-from .report_text import TextReportOptions
-from .reporting import write_excel_tables, write_text_report
+from ..visualizations.route_exits.report_text import TextReportOptions
+from ..visualizations.route_exits.reporting import write_excel_tables, write_text_report
 
 
 def build_parser() -> argparse.ArgumentParser:

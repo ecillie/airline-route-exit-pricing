@@ -16,7 +16,7 @@ from airline_research.route_exits.cli import parse_args as parse_args
 from airline_research.route_exits.config import *  # noqa: F401,F403
 from airline_research.route_exits.data import *  # noqa: F401,F403
 from airline_research.route_exits.download import *  # noqa: F401,F403
-from airline_research.route_exits.reporting import *  # noqa: F401,F403
+from airline_research.visualizations.route_exits.reporting import *  # noqa: F401,F403
 
 
 def hidden_fields(page: str) -> dict[str, str]:

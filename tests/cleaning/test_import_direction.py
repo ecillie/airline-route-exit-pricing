@@ -9,7 +9,8 @@ import airline_research
 
 PACKAGE_ROOT = Path(airline_research.__file__).parent
 OLD_PACKAGES = ("route_exits", "ulcc", "business_model", "dataset_builder")
-FORBIDDEN = {"cleaning": ("models", *OLD_PACKAGES), "models": OLD_PACKAGES}
+BUILT_ON_MODELS = (*OLD_PACKAGES, "visualizations")
+FORBIDDEN = {"cleaning": ("models", *BUILT_ON_MODELS), "models": BUILT_ON_MODELS}
 
 
 def imported_names(source: str, package: str) -> list[str]:
@@ -68,6 +69,7 @@ def test_layer_does_not_import_the_packages_built_on_it(layer, least_sources):
         "from ... import route_exits",
         "def load():\n    from ...business_model.domain import x",
         "from ...models.route_exits import identify_exit_episodes",
+        "from ...visualizations.route_exits import reporting",
     ],
 )
 def test_forbidden_import_is_found(statement):
@@ -94,6 +96,7 @@ def test_allowed_import_passes(statement):
         "from airline_research import business_model",
         "from ... import ulcc",
         "from ...dataset_builder import identify_exits",
+        "from ...visualizations.route_exits.reporting import write_text_report",
     ],
 )
 def test_forbidden_import_from_models_is_found(statement):
