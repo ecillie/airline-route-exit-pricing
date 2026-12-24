@@ -1,25 +1,24 @@
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
-from pathlib import Path
 from types import MappingProxyType
 from typing import Protocol, cast, runtime_checkable
 
 import pandas as pd
 
-from .config import ExitRules
-from .matching.eligibility import _eligible_control_markets
-from .matching.event_windows import scan_event_window_lengths
-from .matching.features import (
+from ..domain import ExitRules
+from .eligibility import _eligible_control_markets
+from .event_windows import scan_event_window_lengths
+from .features import (
     build_pre_features,
     calculate_balance_diagnostics,
     standardized_distance,
 )
-from .matching.optimization import (
+from .optimization import (
     OptimizationRiskSet,
     select_globally_balanced_controls,
 )
-from .matching.quarters import as_quarters as _as_quarters
-from .matching.stacking import assemble_stacked_panel
+from .quarters import as_quarters as _as_quarters
+from .stacking import assemble_stacked_panel
 
 MATCH_FEATURES = (
     "log_pre_departures",
@@ -618,20 +617,3 @@ def matching_summary(
             "outcome_use": "No post-treatment outcomes enter the match distance.",
         },
     }
-
-
-def read_pipeline_outputs(
-    input_dir: Path,
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    carrier_path = input_dir / "t100_carrier_market_quarter.csv"
-    panel_path = input_dir / "market_quarter_analysis_panel.csv"
-    events_path = input_dir / "ulcc_exit_events.csv"
-    missing = [path for path in (carrier_path, panel_path, events_path) if not path.exists()]
-    if missing:
-        raise FileNotFoundError(
-            "Missing required pipeline output(s): " + ", ".join(map(str, missing))
-        )
-    carrier_market = pd.read_csv(carrier_path, low_memory=False)
-    panel = pd.read_csv(panel_path, low_memory=False)
-    events = pd.read_csv(events_path)
-    return carrier_market, panel, events

@@ -1,8 +1,7 @@
-"""Options for the prospective control follow-up analysis."""
+"""Settings for control weighting and follow-up censoring."""
 
 from dataclasses import dataclass
 from enum import StrEnum
-from pathlib import Path
 
 
 class CensorMode(StrEnum):
@@ -11,10 +10,7 @@ class CensorMode(StrEnum):
 
 
 @dataclass(slots=True, frozen=True)
-class FollowupOptions:
-    input_dir: Path
-    risk_set_dir: Path
-    output_dir: Path
+class FollowupSettings:
     distance_penalty: float = 0.10
     concentration_penalty: float = 0.05
     running_penalty: float = 20.0

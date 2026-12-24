@@ -9,14 +9,12 @@ import pytest
 
 from airline_research.cleaning import output
 from airline_research.cleaning.output import read_table
+from airline_research.cleaning.ulcc import DEFAULT_FARE_MAX, DEFAULT_FARE_MIN, run_ulcc
 from airline_research.cleaning.ulcc import run as run_module
-from airline_research.cleaning.ulcc import run_ulcc
 from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.db1b import DB1B_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
 from airline_research.ulcc import data as ulcc_data
-from airline_research.ulcc.cli import parse_args
-from airline_research.ulcc.domain import quarterly_options_from_namespace
 
 TABLES = ("t100_carrier_market_quarters", "db1b_market_quarters")
 
@@ -76,18 +74,11 @@ def write_db1b(folder, schema=DB1B_SCHEMA):
     )
 
 
-def command_frames(t100, db1b):
-    """The preparation as the ulcc command runs it with no options."""
-    options = quarterly_options_from_namespace(parse_args([]))
-    carrier_market, _ = ulcc_data.load_t100_aggregated(
-        [str(t100)], options.start_quarter, options.end_quarter
-    )
+def expected_frames(t100, db1b):
+    """The two loaders over every recorded period with the default fare bounds."""
+    carrier_market, _ = ulcc_data.load_t100_aggregated([str(t100)], None, None)
     fares, _ = ulcc_data.load_db1b_aggregated(
-        [str(db1b)],
-        options.start_quarter,
-        options.end_quarter,
-        options.fare_min,
-        options.fare_max,
+        [str(db1b)], None, None, DEFAULT_FARE_MIN, DEFAULT_FARE_MAX
     )
     return dict(zip(TABLES, (carrier_market, fares), strict=True))
 
@@ -108,7 +99,7 @@ def no_network(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
 
 
-def test_no_arguments_writes_the_command_default_tables(tmp_path, monkeypatch):
+def test_no_arguments_writes_the_default_tables(tmp_path, monkeypatch):
     raw = tmp_path / "raw"
     cleaned = tmp_path / "cleaned"
     t100 = write_t100(raw / "t100")
@@ -119,7 +110,7 @@ def test_no_arguments_writes_the_command_default_tables(tmp_path, monkeypatch):
     paths = run_ulcc()
 
     assert paths == {table: cleaned / "ulcc" / f"{table}.parquet" for table in TABLES}
-    assert_tables_match(cleaned, command_frames(t100, db1b))
+    assert_tables_match(cleaned, expected_frames(t100, db1b))
 
 
 def test_given_folders_and_base_dir_are_used(tmp_path):
@@ -128,7 +119,7 @@ def test_given_folders_and_base_dir_are_used(tmp_path):
 
     run_ulcc(t100_folders=(t100,), db1b_folders=(db1b,), base_dir=tmp_path / "out")
 
-    assert_tables_match(tmp_path / "out", command_frames(t100, db1b))
+    assert_tables_match(tmp_path / "out", expected_frames(t100, db1b))
 
 
 @pytest.mark.parametrize(

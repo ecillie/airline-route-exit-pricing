@@ -7,7 +7,8 @@ pp. 19–22, Tables 5.1–5.3, and the robustness discussion pp. 25–29. Its
 Albany–Syracuse case uses route–carrier–quarter observations around Frontier's
 2022Q4 Albany exit. The present study fixes the 87 selected exit events and
 the 280 positive-weight pretreatment control assignments in
-`output/expanded_dataset/control_design_followup/final_sequential_main`.
+`output/expanded_dataset/control_design_followup/final_sequential_main`
+(a historical run; current commands write under `data/models/ulcc/`).
 No routes or pretreatment weights will be reselected. A selected control stops
 contributing at its matched ULCC's first inactive quarter; surviving original
 weights are renormalized within that event and quarter. A fare cell is usable
@@ -87,7 +88,8 @@ pre-period similarity is partly imposed by the four-quarter matching rule.
 The joint -4/-3/-2 lead test has p=.997 on this deliberately pre-balanced
 sample. It is not independent evidence for parallel untreated trends. Fare
 cell counts and usable control counts are copied to
-`selected_sample_event_time_counts.csv` in the new output. In brief, usable
+`selected_sample_event_time_counts.csv` in that historical run's output (a current
+run writes `selected_sample_event_time_counts.parquet`). In brief, usable
 fare-control assignments / distinct markets at event times -4 through -1 are
 280/195 each; then 244/170, 226/157, 214/152, 189/135, and 170/126 at
 0 through +4. All 87 treated exits remain selected, while complete fare cells
@@ -151,26 +153,30 @@ parallel trends or rule out airport substitution.
 
 ### Reproduce the thesis adaptation
 
-Use an output path that does not exist. This reads the fixed selected weights,
-censoring audit, and complete cells; it does not run matching.
+Run from the repository root. The adaptation reads the exit panel, the matched
+pairs, and the follow-up tables that the earlier commands last wrote under
+`data/models/ulcc/`; it does not run matching. It stops if the follow-up tables
+do not hold the 87 exits and 741 fare cells fixed above.
 
 ```bash
-INPUT=planning/phase6/validation/ulcc_full/baseline_exports/default
-FOLLOWUP=output/expanded_dataset/control_design_followup/final_sequential_main
-RISK=output/expanded_dataset/control_design_review/prospective_1
-DEST=output/expanded_dataset/thesis_adaptation/fresh_run
-uv run python -m airline_research.ulcc.thesis_adaptation.cli \
-  --input-dir "$INPUT" --followup-dir "$FOLLOWUP" \
-  --risk-set-dir "$RISK" --output-dir "$DEST"
+uv run python -m airline_research.cleaning.run_all --only ulcc
+uv run python expand_ulcc_dataset.py --start-quarter 2021Q1 --end-quarter 2025Q4
+uv run python match_ulcc_controls.py --prospective-controls \
+  --disable-global-balance --allow-unlimited-control-reuse
+uv run python -m airline_research.ulcc.control_followup.cli
+uv run python -m airline_research.ulcc.thesis_adaptation.cli
 uv run ruff check
 uv run ruff format --check
 uv run ty check
 ```
 
-The new directory contains the analysis cells, treated/control fare trends,
-individual fare event coefficients and joint leads, the common-sample buildup,
-airport-demand cells and trends, the other-route demand comparison, and the
-event-time sample audit. `fixed_sequential_main_final` is the evaluated run.
+`data/models/ulcc/thesis_adaptation/` contains the analysis cells, treated/control
+fare trends, individual fare event coefficients and joint leads, the
+common-sample buildup, airport-demand cells and trends, the other-route demand
+comparison, and the event-time sample audit, all as Parquet. A rerun replaces
+them, so copy them aside to keep them. Historically,
+`fixed_sequential_main_final` under `output/expanded_dataset/thesis_adaptation/`
+was the evaluated run.
 
 ## Follow-up evaluation protocol (set before new post-exit estimates)
 
@@ -259,7 +265,8 @@ unrelated to untreated potential outcomes. That assumption is untested.
 
 SMD is the absolute standardized mean difference; the screened maximum
 covers log passengers, log departures, pre-fare level, and three adjacent
-pre-fare changes. The other features are also reported in `covariate_balance.csv`:
+pre-fare changes. The other features were also reported in the archived
+`covariate_balance.csv`:
 route distance has the largest remaining difference (0.170), followed by
 departure trend (0.114). The selected sequential controls have mean effective
 count 2.34 (range 1.00–4.63). They overlap the historical primary in 26 of
@@ -277,7 +284,8 @@ uses 765 complete operating cells and 741 complete fare cells over -4 through
 +4, compared with 783 and 755 for historical primary. Here are **all**
 event-time counts for the new main design. Control counts are positive-weight
 assignments / distinct markets. Usable counts restrict to complete outcome
-cells; `event_time_counts.csv` also reports surviving counts before the
+cells; the event-time counts table (`event_time_counts.csv` in the archived run,
+`event_time_counts.parquet` now) also reports surviving counts before the
 outcome-availability restriction. The passenger and departure usable-control
 counts coincide in this panel.
 
@@ -319,39 +327,40 @@ fare and operations paths remains separate.
 
 ### Reproduce the named sensitivity
 
-Run from the repository root. Set `DEST` to a directory that does not already
-exist; the follow-up CLI refuses to overwrite an output directory.
+Run from the repository root after the cleaning and exit-panel commands above.
+The follow-up reads the matching tables last written, so run the prospective
+match first. Every follow-up run replaces the last one in
+`data/models/ulcc/followup/`; the function below copies each result aside before
+the next run. The main specification runs last, so that it is the one left in
+place for the thesis adaptation.
 
 ```bash
-INPUT=planning/phase6/validation/ulcc_full/baseline_exports/default
-DEST=output/expanded_dataset/control_design_followup/fresh_run
-uv run python match_ulcc_controls.py --input-dir "$INPUT" \
-  --output-dir "$DEST/risk_set" --prospective-controls \
+DEST=output/ulcc_followup_reproduction
+uv run python match_ulcc_controls.py --prospective-controls \
   --disable-global-balance --allow-unlimited-control-reuse
-uv run python -m airline_research.ulcc.control_followup.cli \
-  --input-dir "$INPUT" --risk-set-dir "$DEST/risk_set" \
-  --output-dir "$DEST/sequential_main"
-uv run python -m airline_research.ulcc.control_followup.cli \
-  --input-dir "$INPUT" --risk-set-dir "$DEST/risk_set" \
-  --output-dir "$DEST/distance_050" --distance-penalty 0.50
-uv run python -m airline_research.ulcc.control_followup.cli \
-  --input-dir "$INPUT" --risk-set-dir "$DEST/risk_set" \
-  --output-dir "$DEST/two_inactive" --censor-after-inactive-quarters 2
-uv run python -m airline_research.ulcc.control_followup.cli \
-  --input-dir "$INPUT" --risk-set-dir "$DEST/risk_set" \
-  --output-dir "$DEST/complete_set" --censor-mode complete-set
-uv run python -m airline_research.ulcc.control_followup.cli \
-  --input-dir "$INPUT" --risk-set-dir "$DEST/risk_set" \
-  --output-dir "$DEST/fixed_weights" --disable-sequential-calibration
+
+run_followup() {
+  name=$1
+  shift
+  uv run python -m airline_research.ulcc.control_followup.cli "$@" &&
+    mkdir -p "$DEST/$name" &&
+    cp -R data/models/ulcc/followup/. "$DEST/$name/"
+}
+run_followup distance_050 --distance-penalty 0.50
+run_followup two_inactive --censor-after-inactive-quarters 2
+run_followup complete_set --censor-mode complete-set
+run_followup fixed_weights --disable-sequential-calibration
+run_followup sequential_main
 ```
 
-The reproducible exports are `preselected_controls.csv`,
-`covariate_balance.csv`, `control_censoring.csv`, `cell_audit.csv`,
-`event_time_counts.csv`, the three event-study and robustness CSVs, and
-per-outcome complete cells in each new run directory. None of these commands
-changes the archived Phase 6 files or the historical primary default.
+Each run writes `preselected_controls`, `covariate_balance`, `control_censoring`,
+`cell_audit`, `event_time_counts`, `event_study_coefficients`,
+`parallel_trends_joint_tests`, `drop_event_period_comparison`, and per-outcome
+`complete_cells_<outcome>` Parquet tables, plus `diagnostics.json`. None of these
+commands changes the archived Phase 6 files or the historical primary default
+settings.
 
-20 October 2026. This review uses the retained 2021Q1–2025Q4 Phase 6 default
+Historical record, 20 October 2026. This review used the retained 2021Q1–2025Q4 Phase 6 default
 panel and matching exports under `planning/phase6/validation`, not the older
 87-versus-76-event snapshots in `output/expanded_dataset`. All 87 first-treated
 events are eligible (61 Frontier, 16 Spirit, 10 Allegiant). DB1B fares end in
@@ -469,36 +478,47 @@ is resolved by selecting the specification with the largest p-value.
 
 ## Reproduce without overwriting historical outputs
 
-Run from the repository root. The input below is the retained full-period
-Phase 6 default panel. Use a new `DEST` to keep previous analysis artifacts.
+Run from the repository root after the cleaning and exit-panel commands in the
+thesis adaptation section. Matching and robustness runs write to fixed folders
+under `data/models/ulcc/`, and each run replaces the last one. The function below
+copies each design's matching tables and robustness results aside before the next
+design runs.
 
 ```bash
-INPUT=planning/phase6/validation/ulcc_full/baseline_exports/default
-DEST=output/expanded_dataset/control_design_review/reproduction
-uv run python match_ulcc_controls.py --input-dir "$INPUT" --output-dir "$DEST/primary"
-uv run python match_ulcc_controls.py --input-dir "$INPUT" --output-dir "$DEST/independent" --disable-global-balance
-uv run python match_ulcc_controls.py --input-dir "$INPUT" --output-dir "$DEST/reuse2" --max-control-reuse 2 --balance-tolerance 0.1
-uv run python match_ulcc_controls.py --input-dir "$INPUT" --output-dir "$DEST/caliper" --max-distance 1.5
-uv run python match_ulcc_controls.py --input-dir "$INPUT" --output-dir "$DEST/three" --controls-per-treated 3
-uv run python match_ulcc_controls.py --input-dir "$INPUT" --output-dir "$DEST/five" --controls-per-treated 5
-uv run python match_ulcc_controls.py --input-dir "$INPUT" --output-dir "$DEST/prospective_1" --prospective-controls --disable-global-balance --allow-unlimited-control-reuse
-uv run python match_ulcc_controls.py --input-dir "$INPUT" --output-dir "$DEST/prospective_3" --prospective-controls --controls-per-treated 3 --allow-unlimited-control-reuse
-for design in primary independent reuse2 caliper three five prospective_1 prospective_3; do
-  uv run python run_ulcc_robustness_checks.py \
-    --checks event-study parallel-trends drop-event \
-    --outcomes log_average_fare log1p_t100_passengers log1p_departures \
-    --stacked-panel "$DEST/$design/stacked_event_study_panel.csv" \
-    --output-dir "$DEST/$design/robustness"
-done
+DEST=output/ulcc_design_reproduction
+
+run_design() {
+  name=$1
+  shift
+  uv run python match_ulcc_controls.py "$@" &&
+    uv run python run_ulcc_robustness_checks.py \
+      --checks event-study parallel-trends drop-event \
+      --outcomes log_average_fare log1p_t100_passengers log1p_departures &&
+    mkdir -p "$DEST/$name" &&
+    cp data/models/ulcc/*.parquet data/models/ulcc/matching_diagnostics.json "$DEST/$name/" &&
+    cp -R data/models/ulcc/robustness_checks "$DEST/$name/robustness"
+}
+run_design primary
+run_design independent --disable-global-balance
+run_design reuse2 --max-control-reuse 2 --balance-tolerance 0.1
+run_design caliper --max-distance 1.5
+run_design three --controls-per-treated 3
+run_design five --controls-per-treated 5
+run_design prospective_1 --prospective-controls --disable-global-balance --allow-unlimited-control-reuse
+run_design prospective_3 --prospective-controls --controls-per-treated 3 --allow-unlimited-control-reuse
 uv run ruff check
 uv run ruff format --check
 uv run ty check
 ```
 
-The archived Phase 6 matching files are in
+The last design leaves its matching tables in `data/models/ulcc/`. Run the
+prospective one-control match again before the follow-up or thesis adaptation.
+
+Historical record: the archived Phase 6 matching files were in
 `planning/phase6/validation/matching/baseline_exports`, and this review's
-regression exports are under `output/expanded_dataset/control_design_review`.
-The new prospective behavior and regression test are in the ULCC matching
-package; the original primary defaults and archived outputs are preserved. A
-fresh default-match replay produced primary pair and covariate-balance CSVs
-identical to the Phase 6 archive byte for byte.
+regression exports were under `output/expanded_dataset/control_design_review`, as
+CSV. A default-match replay at that time produced primary pair and
+covariate-balance CSVs identical to the Phase 6 archive byte for byte. That
+comparison has not been repeated for the current Parquet outputs. The matching
+logic, including the prospective mode, is in
+`src/airline_research/models/ulcc/matching/`.

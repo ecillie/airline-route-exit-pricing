@@ -1,18 +1,9 @@
 """Command-line entry point for risk-set control matching."""
 
 import argparse
-import json
-from pathlib import Path
 
-from .control_matching import (
-    balance_diagnostics,
-    build_stacked_panel,
-    matching_summary,
-    read_pipeline_outputs,
-    select_risk_set_controls,
-)
+from ..models.ulcc.matching import run_ulcc_matching
 from .matching.domain import matching_options_from_namespace
-from .matching.use_cases import MatchingDependencies, run_matching_analysis
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -21,12 +12,6 @@ def build_parser() -> argparse.ArgumentParser:
             "Automatically match ULCC-exit markets to contemporaneous at-risk "
             "control markets and build a stacked event-study panel."
         )
-    )
-    parser.add_argument("--input-dir", type=Path, default=Path("output/expanded_dataset"))
-    parser.add_argument(
-        "--output-dir",
-        type=Path,
-        default=Path("output/expanded_dataset/control_matching"),
     )
     parser.add_argument("--controls-per-treated", type=int, default=1)
     parser.add_argument(
@@ -96,29 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     options = matching_options_from_namespace(build_parser().parse_args(argv))
-    dependencies = MatchingDependencies(
-        read=read_pipeline_outputs,
-        select=select_risk_set_controls,
-        stack=build_stacked_panel,
-        balance=balance_diagnostics,
-        summarize=matching_summary,
-    )
-    pairs, features, audit, stacked, balance, summary = run_matching_analysis(options, dependencies)
-
-    options.output_dir.mkdir(parents=True, exist_ok=True)
-    pairs.to_csv(options.output_dir / "matched_control_pairs.csv", index=False)
-    audit.to_csv(options.output_dir / "matching_audit.csv", index=False)
-    features.to_csv(options.output_dir / "matching_features.csv", index=False)
-    balance.to_csv(options.output_dir / "covariate_balance.csv", index=False)
-    if not stacked.empty:
-        stacked.assign(quarter=stacked["quarter"].astype(str)).to_csv(
-            options.output_dir / "stacked_event_study_panel.csv", index=False
-        )
-    else:
-        stacked.to_csv(options.output_dir / "stacked_event_study_panel.csv", index=False)
-    (options.output_dir / "diagnostics.json").write_text(
-        json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
-    print(json.dumps(summary, indent=2, sort_keys=True))
-    print(f"\nWrote control-matching outputs to {options.output_dir.resolve()}")
+    paths = run_ulcc_matching(rules=options.exit_rules, settings=options.match_settings)
+    print(paths["diagnostics"].read_text(encoding="utf-8"), end="")
+    print(f"\nWrote control-matching outputs to {paths['diagnostics'].parent.resolve()}")
     return 0

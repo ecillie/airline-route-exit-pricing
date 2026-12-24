@@ -6,9 +6,9 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import Bounds, LinearConstraint, minimize
 
-from ..control_matching import MATCH_FEATURE_WEIGHTS, MATCH_FEATURES
+from ..matching import MATCH_FEATURE_WEIGHTS, MATCH_FEATURES
 from ..matching.features import calculate_balance_diagnostics, standardized_distance
-from .domain import FollowupOptions
+from .domain import FollowupSettings
 
 
 def fit_simplex_weights(
@@ -18,7 +18,7 @@ def fit_simplex_weights(
     squared_distances: np.ndarray,
     running_gap: np.ndarray,
     running_priorities: np.ndarray,
-    options: FollowupOptions,
+    options: FollowupSettings,
 ) -> np.ndarray:
     count = len(candidates)
     running_penalty = options.running_penalty if options.sequential_calibration else 0.0
@@ -77,7 +77,7 @@ def fit_simplex_weights(
 def select_event_controls(
     group: pd.DataFrame,
     cumulative_gap: np.ndarray,
-    options: FollowupOptions,
+    options: FollowupSettings,
 ) -> tuple[pd.DataFrame, pd.DataFrame, np.ndarray]:
     treated = group.loc[group["sample"].eq("treated")].iloc[0]
     eligible = group.loc[group["sample"].eq("eligible_control")].copy()
@@ -136,7 +136,7 @@ def select_event_controls(
 def select_followup_controls(
     features: pd.DataFrame,
     pairs: pd.DataFrame,
-    options: FollowupOptions,
+    options: FollowupSettings,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     order = (
         pairs[["stack_id", "treatment_cohort"]]

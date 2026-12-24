@@ -28,9 +28,9 @@ research outputs before moving machines.
 | Task | Command | Main output |
 | --- | --- | --- |
 | Gather registered BTS sources | `uv run python gather_data.py` | Validated Parquet under `data/parquet/` |
-| Quarterly ULCC exits | `uv run python expand_ulcc_dataset.py` | Market-quarter panel under `output/expanded_dataset/` |
-| Match ULCC controls | `uv run python match_ulcc_controls.py` | Matched pairs and stacked panel |
-| ULCC robustness checks | `uv run python run_ulcc_robustness_checks.py --checks event-study parallel-trends --outcomes log_average_fare` | Event coefficients and joint leads |
+| Quarterly ULCC exits | `uv run python expand_ulcc_dataset.py` | Market-quarter panel under `data/models/ulcc/` |
+| Match ULCC controls | `uv run python match_ulcc_controls.py` | Matched pairs and stacked panel under `data/models/ulcc/` |
+| ULCC robustness checks | `uv run python run_ulcc_robustness_checks.py --checks event-study parallel-trends --outcomes log_average_fare` | Event coefficients and joint leads under `data/models/ulcc/robustness_checks/` |
 | Monthly carrier route exits | `uv run python identify_airline_route_exits.py` | Text and Excel reports under `output/` |
 | Business-model inputs | `uv run python collect_airline_business_model_data.py --start-year 2021 --end-year 2025 --datasets on_time p12 p6 p10 b43` | Local BTS inputs |
 | Business-model scores | `uv run python score_airline_business_models.py --start-year 2021 --end-year 2025 --carriers AA AS B6 DL F9 G4 HA NK OO UA WN` | Scores under `output/business_model_spectrum/` |
@@ -54,14 +54,20 @@ absent in the exit quarter and four following quarters while another carrier
 continues serving the market. T-100 operating outcomes extend through 2025Q4
 in the full-period analysis; DB1B fare coverage ends at 2025Q2.
 
-Build a panel from existing local sources:
+The ULCC commands read the cleaned ulcc tables and do not download data. Create
+those tables first, then build the panel:
 
 ```bash
+uv run python -m airline_research.cleaning.run_all --only ulcc
 uv run python expand_ulcc_dataset.py \
-  --start-quarter 2021Q1 --end-quarter 2025Q2
+  --start-quarter 2021Q1 --end-quarter 2025Q4
 ```
 
-Add `--download` to obtain missing BTS sources. The historical default control
+Matching, robustness checks, follow-up, and thesis adaptation each read the
+tables written by earlier stages. All results are Parquet tables (with JSON
+diagnostics and PNG plots) in fixed folders under `data/models/ulcc/`. A rerun
+replaces the files it writes, so copy results aside to keep them. The historical
+default control
 match requires the control ULCC to remain active after the treated exit, so its
 future-service eligibility is a limitation. The prospective control design
 uses only pre-exit information for selection and censors a control when its
@@ -69,23 +75,24 @@ matched ULCC later becomes inactive. **Neither the primary benchmark nor a
 non-rejected lead test establishes causal identification.**
 
 The full-period 87-exit comparison, event-time coverage, thesis adaptation,
-limitations, and exact reproduction commands are in
+limitations, and reproduction commands are in
 [ULCC_CONTROL_DESIGN_REVIEW.md](docs/ULCC_CONTROL_DESIGN_REVIEW.md). The historical
 Phase 6 results are archived locally under `planning/phase6/validation/`;
 older files in `output/` are not the full-period baseline.
 
-To run the fixed selected-sample thesis checks without rematching routes:
+To run the thesis checks on the selected sample, build the prospective risk set
+and the follow-up controls after the panel, then run the adaptation. The last
+command does not run matching; it reads what the earlier stages last wrote:
 
 ```bash
-uv run python -m airline_research.ulcc.thesis_adaptation.cli \
-  --input-dir planning/phase6/validation/ulcc_full/baseline_exports/default \
-  --followup-dir output/expanded_dataset/control_design_followup/final_sequential_main \
-  --risk-set-dir output/expanded_dataset/control_design_review/prospective_1 \
-  --output-dir output/expanded_dataset/thesis_adaptation/new_run
+uv run python match_ulcc_controls.py --prospective-controls \
+  --disable-global-balance --allow-unlimited-control-reuse
+uv run python -m airline_research.ulcc.control_followup.cli
+uv run python -m airline_research.ulcc.thesis_adaptation.cli
 ```
 
-Choose a new output directory for each analysis run; the CLI does not overwrite
-an existing result directory.
+It stops if the follow-up tables do not hold the 87 exits and 741 fare cells the
+thesis checks fix. Results go to `data/models/ulcc/thesis_adaptation/`.
 
 ## Other research pipelines
 
