@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 from pathlib import Path
 from typing import TypedDict
 
@@ -90,12 +91,24 @@ def run_exit_model(
     )
     settings_path = _settings_path(destination / _TOPIC / f"{name}.parquet")
     staged = settings_path.with_name(f".{settings_path.name}.tmp")
+    previous = settings_path.with_name(f".{settings_path.name}.bak")
     settings_path.parent.mkdir(parents=True, exist_ok=True)
-    # Staged before the table, so settings that cannot be written leave no table behind.
+    # The settings move into place before the table, and are put back if the table fails.
     try:
         staged.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
-        table_path = write_table(events, _TOPIC, name, base_dir=destination)
+        had_settings = settings_path.exists()
+        if had_settings:
+            shutil.copyfile(settings_path, previous)
         os.replace(staged, settings_path)
+        try:
+            table_path = write_table(events, _TOPIC, name, base_dir=destination)
+        except BaseException:
+            if had_settings:
+                os.replace(previous, settings_path)
+            else:
+                settings_path.unlink()
+            raise
     finally:
         staged.unlink(missing_ok=True)
+        previous.unlink(missing_ok=True)
     return {name: table_path}

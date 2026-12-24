@@ -277,3 +277,30 @@ def test_failed_write_leaves_the_earlier_table_and_settings(
 
     assert {file.name: file.read_bytes() for file in path.parent.iterdir()} == earlier
     assert not [file for file in (tmp_path / "empty").rglob("*") if file.is_file()]
+
+
+def test_failed_settings_rename_writes_neither_file(sample, tmp_path, monkeypatch):
+    (path,) = run_exit_model(cleaned_base_dir=sample, base_dir=tmp_path).values()
+    earlier = {file.name: file.read_bytes() for file in path.parent.iterdir()}
+    replace = run.os.replace
+
+    def fail_on_settings(source, destination):
+        if Path(destination).name.endswith(".settings.json"):
+            fail()
+        replace(source, destination)
+
+    monkeypatch.setattr(run.os, "replace", fail_on_settings)
+
+    with pytest.raises(OSError, match="disk full"):
+        run_exit_model(cleaned_base_dir=sample, base_dir=tmp_path, min_absence_months=15)
+
+    assert {file.name: file.read_bytes() for file in path.parent.iterdir()} == earlier
+
+
+def test_failed_table_write_without_earlier_settings_leaves_no_file(sample, tmp_path, monkeypatch):
+    monkeypatch.setattr(run, "write_table", fail)
+
+    with pytest.raises(OSError, match="disk full"):
+        run_exit_model(cleaned_base_dir=sample, base_dir=tmp_path)
+
+    assert not [file for file in tmp_path.rglob("*") if file.is_file()]
