@@ -26,6 +26,10 @@ from .identify_exits import match_flights_exit
 PROJECT_ROOT = Path(__file__).absolute().parents[3]
 DEFAULT_OUTPUT_PATH = PROJECT_ROOT / "output" / "initial_flights.xlsx"
 DEFAULT_DIAGNOSTICS_DIR = PROJECT_ROOT / "output" / "dataset_builder"
+EXIT_SOURCE_NOTE = (
+    "Exits come from data/cleaned/route_exits, not from --raw-data-dir "
+    "(refresh it with uv run python -m airline_research.cleaning.run_all --only route_exits)."
+)
 
 
 def default_score_path(root: Path) -> Path:
@@ -183,6 +187,7 @@ def final_pipeline_with_options(options: FinalBuildOptions) -> pd.DataFrame:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     flights = flight_pipeline(options.raw_data_dir)
+    print(EXIT_SOURCE_NOTE)
     flights = match_flights_exit(flights)
     flights = add_carrier_type(flights, score_path=options.score_path)
     write_diagnostics(flights, options.diagnostics_dir)
@@ -195,7 +200,12 @@ def final_pipeline_with_options(options: FinalBuildOptions) -> pd.DataFrame:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Build the final research panel")
-    parser.add_argument("--raw-data-dir", type=Path, default=default_raw_data_dir())
+    parser.add_argument(
+        "--raw-data-dir",
+        type=Path,
+        default=default_raw_data_dir(),
+        help=f"Raw data folder; applies to flights only. {EXIT_SOURCE_NOTE}",
+    )
     parser.add_argument(
         "--score-path",
         type=Path,

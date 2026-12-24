@@ -75,7 +75,7 @@ def test_flights_are_flagged_against_events_read_back_from_parquet(models):
     assert matched["affected"].tolist() == EXPECTED
 
 
-def test_final_build_takes_its_exits_from_the_model(models, tmp_path, monkeypatch):
+def test_final_build_takes_its_exits_from_the_model(models, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(final_pipeline, "flight_pipeline", lambda raw_data_dir: flight_rows())
     monkeypatch.setattr(final_pipeline, "add_carrier_type", lambda flights, score_path: flights)
     monkeypatch.setattr(final_pipeline, "write_diagnostics", lambda flights, folder: {})
@@ -85,6 +85,14 @@ def test_final_build_takes_its_exits_from_the_model(models, tmp_path, monkeypatc
     )
 
     assert flights["affected"].tolist() == EXPECTED
+    assert final_pipeline.EXIT_SOURCE_NOTE in capsys.readouterr().out
+
+
+def test_final_build_help_says_where_exits_come_from():
+    text = " ".join(final_pipeline.build_parser().format_help().split())
+
+    assert "applies to flights only" in text
+    assert "Exits come from data/cleaned/route_exits" in text
 
 
 def test_command_writes_the_flagged_flights(models, tmp_path):
