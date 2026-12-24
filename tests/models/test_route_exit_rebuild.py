@@ -7,22 +7,12 @@ import pandas as pd
 import pytest
 
 from airline_research.models.route_exits import CarrierLevel, run_exit_model
-from airline_research.route_exits import cli
 from airline_research.util.parquet_tables import write_table
 from airline_research.visualizations.route_exits import rebuild
 from airline_research.visualizations.route_exits.rebuild import rebuild_route_exit_reports
 
 MONTHS = pd.period_range("2018-01", "2020-12", freq="M")
 SUFFIXES = {CarrierLevel.MARKETING: "", CarrierLevel.OPERATOR: "_operating"}
-SETTINGS = [
-    "--min-absence-months",
-    "6",
-    "--min-active-months-before-exit",
-    "9",
-    "--min-performed-flights-before-exit",
-    "4",
-    "--require-competing-airline-at-exit",
-]
 
 
 def write_cleaned(base_dir: Path) -> None:
@@ -67,11 +57,6 @@ def write_cleaned(base_dir: Path) -> None:
         write_table(frame, "route_exits", name, base_dir=base_dir)
 
 
-def sheet_values(path: Path) -> dict[str, list[tuple[object, ...]]]:
-    workbook = openpyxl.load_workbook(path)
-    return {sheet.title: list(sheet.values) for sheet in workbook}
-
-
 def save_events(tmp_path: Path, level: CarrierLevel) -> Path:
     write_cleaned(tmp_path / "cleaned")
     run_exit_model(
@@ -81,24 +66,16 @@ def save_events(tmp_path: Path, level: CarrierLevel) -> Path:
 
 
 @pytest.mark.parametrize("level", list(CarrierLevel))
-def test_rebuilt_reports_equal_the_commands_without_the_model(tmp_path, monkeypatch, level):
+def test_rebuilds_one_level_with_its_run_settings_and_without_the_model_inputs(tmp_path, level):
     write_cleaned(tmp_path / "cleaned")
-    folders = {"cleaned_base_dir": tmp_path / "cleaned", "base_dir": tmp_path / "models"}
-    monkeypatch.setattr(
-        cli, "run_exit_model", lambda **settings: run_exit_model(**settings, **folders)
-    )
-    command_text = tmp_path / "command.txt"
-    command_workbook = tmp_path / "command.xlsx"
-    cli.main(
-        [
-            "--carrier-level",
-            level.value,
-            "--output",
-            str(command_text),
-            "--excel-output",
-            str(command_workbook),
-            *SETTINGS,
-        ]
+    run_exit_model(
+        carrier_level=level,
+        min_absence_months=6,
+        min_active_months_before_exit=9,
+        min_performed_flights_before_exit=4,
+        require_competing_airline_at_exit=True,
+        cleaned_base_dir=tmp_path / "cleaned",
+        base_dir=tmp_path / "models",
     )
     for path in (tmp_path / "cleaned" / "route_exits").iterdir():
         path.unlink()
@@ -111,12 +88,11 @@ def test_rebuilt_reports_equal_the_commands_without_the_model(tmp_path, monkeypa
     text = tmp_path / "outputs" / f"airline_route_exits{suffix}.txt"
     workbook = tmp_path / "outputs" / f"route_exit_summary_tables{suffix}.xlsx"
     assert written == (text, workbook)
-    assert text.read_text() == command_text.read_text()
     assert "at least 6 consecutive inactive months\n" in text.read_text()
     assert "Minimum active months in prior 12: 9\n" in text.read_text()
     assert "Minimum performed flights in prior 12: 4\n" in text.read_text()
     assert "Competition at exit: required;" in text.read_text()
-    assert sheet_values(workbook) == sheet_values(command_workbook)
+    assert openpyxl.load_workbook(workbook)["Exit Events"]["D6"].value == "AA"
 
 
 def test_both_saved_levels_are_rebuilt_under_the_default_folders(tmp_path, monkeypatch):

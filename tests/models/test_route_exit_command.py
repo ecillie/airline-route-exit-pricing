@@ -1,26 +1,25 @@
-"""The route-exit command runs the exit model on the cleaned tables and writes its reports."""
+"""``airline-research`` writes route-exit events with ``model``, reports with ``visualize``."""
 
-import runpy
 import socket
-import sys
-from pathlib import Path
 
 import openpyxl
 import pandas as pd
 import pytest
 
+from airline_research.cli import main
 from airline_research.models.route_exits import CarrierLevel, run
-from airline_research.route_exits import cli
-from airline_research.route_exits.cli import main, parse_args
 from airline_research.util.parquet_tables import read_table, write_table
+from airline_research.visualizations import run_all as visualizations
+from airline_research.visualizations.route_exits import rebuild
 
-SCRIPT = Path(__file__).resolve().parents[2] / "identify_airline_route_exits.py"
+MODEL = ["model", "--only", "route_exits"]
+VISUALIZE = ["visualize", "--only", "route_exits"]
 MONTHS = pd.period_range("2018-01", "2020-12", freq="M")
 
 
 @pytest.fixture(autouse=True)
 def folders(tmp_path, monkeypatch):
-    """Point the model at empty data folders, run in an empty folder, and refuse the network."""
+    """Point the command at empty data folders, run in an empty folder, and refuse the network."""
 
     def refuse(*args, **kwargs):
         raise AssertionError("the command opened a network connection")
@@ -29,7 +28,8 @@ def folders(tmp_path, monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
     monkeypatch.setattr(run, "cleaned_dir", lambda: tmp_path / "cleaned")
     monkeypatch.setattr(run, "models_dir", lambda: tmp_path / "models")
-    monkeypatch.setattr(cli, "outputs_dir", lambda: tmp_path / "outputs")
+    monkeypatch.setattr(rebuild, "models_dir", lambda: tmp_path / "models")
+    monkeypatch.setattr(visualizations, "outputs_dir", lambda: tmp_path / "outputs")
     monkeypatch.chdir(tmp_path)
     return tmp_path
 
@@ -77,14 +77,19 @@ def write_cleaned(base_dir):
 
 
 @pytest.mark.parametrize("level", list(CarrierLevel))
-def test_writes_the_events_table_and_both_reports(folders, level):
+def test_model_writes_data_and_visualize_writes_both_reports(folders, level):
     write_cleaned(folders / "cleaned")
 
-    assert main(["--carrier-level", level.value]) == 0
+    main([*MODEL, "--carrier-level", level.value])
 
+    assert not (folders / "outputs").exists()
     events = read_table("route_exits", f"exit_events_{level}", base_dir=folders / "models")
     assert list(events["carrier"]) == ["AA"]
-    header = (folders / "outputs/airline_route_exits.txt").read_text().split("\n\n1. ")[0]
+
+    main(VISUALIZE)
+
+    suffix = "" if level is CarrierLevel.MARKETING else "_operating"
+    header = (folders / f"outputs/airline_route_exits{suffix}.txt").read_text().split("\n\n1. ")[0]
     service = (
         [
             "Service included: BTS Marketing Carrier On-Time scheduled domestic flights; "
@@ -109,39 +114,43 @@ def test_writes_the_events_table_and_both_reports(folders, level):
         "ends at the first month with no other airline",
         "Qualifying exit episodes: 1",
     ]
-    workbook = openpyxl.load_workbook(folders / "outputs/route_exit_summary_tables.xlsx")
+    workbook = openpyxl.load_workbook(folders / f"outputs/route_exit_summary_tables{suffix}.xlsx")
     assert workbook["Exit Events"]["D6"].value == "AA"
 
 
-def test_model_settings_reach_the_model_and_the_report(folders):
+def test_model_settings_reach_the_model_and_the_report_in_the_output_dir(folders):
     write_cleaned(folders / "cleaned")
 
     main(
         [
+            *MODEL,
+            "--min-absence-months",
+            "6",
+            "--min-active-months-before-exit",
+            "9",
             "--min-performed-flights-before-exit",
             "25",
-            "--output",
-            "exits.txt",
-            "--excel-output",
-            "exits.xlsx",
+            "--require-competing-airline-at-exit",
         ]
     )
+    main([*VISUALIZE, "--output-dir", "reports"])
 
-    report = (folders / "exits.txt").read_text()
+    report = (folders / "reports/airline_route_exits.txt").read_text()
+    assert "at least 6 consecutive inactive months\n" in report
+    assert "Minimum active months in prior 12: 9\n" in report
     assert "Minimum performed flights in prior 12: 25\n" in report
+    assert "Competition at exit: required;" in report
     assert report.endswith("Qualifying exit episodes: 0\n")
-    assert (folders / "exits.xlsx").is_file()
+    assert (folders / "reports/route_exit_summary_tables.xlsx").is_file()
     assert not (folders / "outputs").exists()
 
 
-def test_missing_cleaned_table_stops_with_the_cleaning_command(folders, monkeypatch, capsys):
-    monkeypatch.setattr(sys, "argv", [str(SCRIPT)])
-
+def test_missing_cleaned_table_stops_with_the_cleaning_command(folders):
     with pytest.raises(SystemExit) as stopped:
-        runpy.run_path(str(SCRIPT), run_name="__main__")
+        main(MODEL)
 
-    assert stopped.value.code == 2
-    message = capsys.readouterr().err
+    message = stopped.value.code
+    assert isinstance(message, str)
     assert "uv run python -m airline_research.cleaning.run_all --only route_exits" in message
     assert not (folders / "outputs").exists()
     assert not (folders / "models").exists()
@@ -159,10 +168,12 @@ def test_missing_cleaned_table_stops_with_the_cleaning_command(folders, monkeypa
         "--directional",
         "--start-month",
         "--end-month",
+        "--output",
+        "--excel-output",
     ],
 )
-def test_raw_data_and_cleaning_options_are_refused(option, capsys):
+def test_raw_data_cleaning_and_report_options_are_refused_by_model(folders, option, capsys):
     with pytest.raises(SystemExit):
-        parse_args([option, "x"])
+        main([*MODEL, option, "x"])
 
     assert f"unrecognized arguments: {option}" in capsys.readouterr().err
