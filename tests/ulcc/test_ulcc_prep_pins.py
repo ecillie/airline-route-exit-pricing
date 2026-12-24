@@ -112,8 +112,10 @@ T100_2022 = [
     segment("ORD", "ATL", "AA", 6.0, 600.0, 500.0, 600.0, YEAR=2022, QUARTER=1),
     loud_segment(YEAR=2022, QUARTER=2),
 ]
-# Shares a group with three rows of the first folder: distance is a mean of per-file means.
+# Share a group with three rows of the first folder. Distance is the mean of the three per-file
+# means (300, 600, 600), which differs from their median and from the mean of the five rows.
 T100_OTHER_FOLDER = [segment("ORD", "ATL", "AA", 1.0, 100.0, 90.0, 600.0)]
+T100_THIRD_FOLDER = [segment("ORD", "ATL", "AA", 2.0, 200.0, 150.0, 600.0)]
 
 
 def test_t100_loader_pins_the_quarterly_aggregate(tmp_path):
@@ -129,9 +131,10 @@ def test_t100_loader_pins_the_quarterly_aggregate(tmp_path):
         },
     )
     second = write_periods(tmp_path / "t100_other", T100_SCHEMA, {"2021": T100_OTHER_FOLDER})
+    third = write_periods(tmp_path / "t100_third", T100_SCHEMA, {"2021": T100_THIRD_FOLDER})
 
     result, rows_read = ulcc_data.load_t100_aggregated(
-        [str(first), str(second)], "2021Q2", "2022Q1"
+        [str(first), str(second), str(third)], "2021Q2", "2022Q1"
     )
 
     dtypes = MARKET_DTYPES | {
@@ -150,7 +153,7 @@ def test_t100_loader_pins_the_quarterly_aggregate(tmp_path):
     expected = [
         (*MIA, "AA", Q2, 6.0, 60.0, 50.0, 1000.0, 0.0, 0.0, True),
         (*ATL_ORD, "", Q2, 8.0, 800.0, 700.0, 600.0, 0.0, 0.0, True),
-        (*ATL_ORD, "AA", Q2, 16.0, 1600.0, 1290.0, 450.0, 0.0, 0.0, True),
+        (*ATL_ORD, "AA", Q2, 18.0, 1800.0, 1440.0, 500.0, 0.0, 0.0, True),
         (*ATL_ORD, "AA", Q3, 4.0, 400.0, 300.0, 600.0, 0.0, 0.0, True),
         (*ATL_ORD, "AA", Q1_22, 6.0, 600.0, 500.0, 600.0, 0.0, 0.0, True),
         (*AUS_DFW, "DL", Q2, 0.0, 500.0, 0.0, NAN, 0.0, 0.0, True),
@@ -162,8 +165,8 @@ def test_t100_loader_pins_the_quarterly_aggregate(tmp_path):
     ]
     # fmt: on
     assert_pinned(result, expect(dtypes, expected))
-    # Twelve kept rows in 2021, one in 2022 and one in the second folder.
-    assert rows_read == 14
+    # Twelve kept rows in 2021, one in 2022 and one in each of the other two folders.
+    assert rows_read == 15
 
 
 # -------------------------------------------------------------------------------------- DB1B
@@ -216,7 +219,9 @@ DB1B_Q2 = [
 ]
 DB1B_Q3 = [fare("ORD", "ATL", 150.0, 2.0, 606.0, Quarter=3), loud_fare(Quarter=4)]
 DB1B_OTHER_FOLDER = {
-    "2021Q2": [fare("ORD", "ATL", 400.0, 5.0, 900.0)],
+    # Shares a group with the first folder. The files carry different passenger counts, so the
+    # pooled average fare (360) differs from the mean of the per-file averages (200 and 400).
+    "2021Q2": [fare("ORD", "ATL", 400.0, 20.0, 900.0)],
     # Every row of this file fails a fare filter, so it adds rows read but no aggregate.
     "2021Q3": [fare("ORD", "ATL", 9000.0, 1.0, 9000.0, Quarter=3)],
 }
@@ -249,7 +254,7 @@ def test_db1b_loader_pins_the_quarterly_aggregate(tmp_path):
 
     expected = [
         row(MIA, Q2, 4.0, 1, 80.0, 100.0),
-        row(ATL_ORD, Q2, 10.0, 4, 300.0, 800.0),
+        row(ATL_ORD, Q2, 25.0, 4, 360.0, 862.5),
         row(ATL_ORD, Q3, 2.0, 1, 150.0, 606.0),
         row(AUS_DFW, Q2, 4.0, 2, 275.0, NAN),
         row(BOS_JFK, Q2, 2.0, 1, 120.0, 187.0),
