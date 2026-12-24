@@ -2,7 +2,6 @@
 
 import argparse
 from dataclasses import dataclass
-from pathlib import Path
 
 from ...models.ulcc import ExitRules
 from ...models.ulcc.matching import MatchSettings, ProspectiveMatchSettings
@@ -10,8 +9,6 @@ from ...models.ulcc.matching import MatchSettings, ProspectiveMatchSettings
 
 @dataclass(slots=True, frozen=True)
 class MatchingOptions:
-    input_dir: Path = Path("output/expanded_dataset")
-    output_dir: Path = Path("output/expanded_dataset/control_matching")
     controls_per_treated: int = 1
     pre_event_quarters: int = 4
     post_event_quarters: int = 4
@@ -65,8 +62,6 @@ class MatchingOptions:
 
 def matching_options_from_namespace(args: argparse.Namespace) -> MatchingOptions:
     return MatchingOptions(
-        input_dir=args.input_dir,
-        output_dir=args.output_dir,
         controls_per_treated=args.controls_per_treated,
         pre_event_quarters=args.pre_event_quarters,
         post_event_quarters=args.post_event_quarters,
