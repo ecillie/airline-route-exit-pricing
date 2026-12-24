@@ -8,6 +8,7 @@ from ulcc import test_ulcc_robustness_command as command
 from airline_research.models.ulcc.event_study import DEFAULT_OUTCOMES
 from airline_research.robustness import run_all as robustness_run_all
 from airline_research.robustness.run_all import RobustnessError, main, run_all
+from airline_research.robustness.ulcc import cli
 
 CHECKS = {
     "parallel-trends",
@@ -88,6 +89,32 @@ def test_failed_check_exits_with_its_name_after_the_others_have_run(models, caps
     ):
         assert str(output / f"{table}.parquet") in manifest["files"]
     assert "Traceback" not in capsys.readouterr().err
+
+
+def test_error_carries_each_failed_checks_exception_and_traceback(models):
+    (models / "ulcc" / "matched_control_pairs.parquet").unlink()
+
+    with pytest.raises(RobustnessError) as error:
+        run_all("spillover")
+
+    group = error.value.__cause__
+    assert isinstance(group, ExceptionGroup)
+    [cause] = group.exceptions
+    assert isinstance(cause, FileNotFoundError)
+    assert cause.__traceback__ is not None
+
+
+def test_run_stopped_midway_leaves_no_earlier_manifest(models, monkeypatch):
+    run_all("drop-event")
+
+    def stop(*args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "estimate_drop_event_period", stop)
+    with pytest.raises(KeyboardInterrupt):
+        run_all("drop-event")
+
+    assert not (models / "ulcc" / "robustness_checks" / "run_manifest.json").exists()
 
 
 @pytest.mark.parametrize("name", ["all", "placebo"])

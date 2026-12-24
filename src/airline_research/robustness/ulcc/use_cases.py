@@ -63,13 +63,16 @@ def _publish(staged_files: list[Path], destinations: dict[Path, Path]) -> list[s
 
 
 def run_robustness_checks(
-    options: RobustnessOptions, dependencies: RobustnessDependencies
+    options: RobustnessOptions,
+    dependencies: RobustnessDependencies,
+    errors: list[Exception] | None = None,
 ) -> dict[str, object]:
     """Run each planned check on its own and return the manifest of the run.
 
     A check replaces its result files only once all of it has succeeded. A check that fails
     leaves its earlier files as they were and does not stop the others: ``failed_checks``
     maps its name to the error on one line, and ``files`` lists only what this run wrote.
+    The exceptions themselves are appended to ``errors`` when it is given.
     """
     settings = options.event_study_settings
     options.output_dir.mkdir(parents=True, exist_ok=True)
@@ -83,6 +86,8 @@ def run_robustness_checks(
             dependencies.require_inputs(inputs, options.base_dir)
             files.extend(_run_and_publish(run, options, dependencies))
         except Exception as error:
+            if errors is not None:
+                errors.append(error)
             failed_checks[check.value] = f"{type(error).__name__}: {' '.join(str(error).split())}"
 
     return {

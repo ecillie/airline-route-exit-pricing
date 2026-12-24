@@ -21,14 +21,15 @@ def run_all(only: str | None = None) -> dict[str, object]:
     and describes this run alone. An unknown ``only`` raises ``ValueError``.
 
     A failed check does not stop the others; ``RobustnessError`` is raised once the rest
-    have run.
+    have run, from an ``ExceptionGroup`` of the failed checks' exceptions.
     """
     if only is not None and only not in _CHECK_NAMES:
         raise ValueError(f"Unknown check {only!r}; expected one of {_CHECK_NAMES}")
     check = RobustnessCheck.ALL if only is None else RobustnessCheck(only)
-    manifest, failure = run_and_record(RobustnessOptions(checks=(check,), base_dir=models_dir()))
+    options = RobustnessOptions(checks=(check,), base_dir=models_dir())
+    manifest, failure, errors = run_and_record(options)
     if failure:
-        raise RobustnessError(failure)
+        raise RobustnessError(failure) from ExceptionGroup("robustness check failures", errors)
     return manifest
 
 
