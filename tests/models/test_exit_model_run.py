@@ -1,5 +1,7 @@
 """Cleaning then the model run finds the route exits in synthetic raw data."""
 
+from pathlib import Path
+
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -9,7 +11,12 @@ from airline_research.cleaning.route_exits import run_route_exits
 from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.on_time import ON_TIME_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
-from airline_research.models.route_exits import CarrierLevel, run, run_exit_model
+from airline_research.models.route_exits import (
+    CarrierLevel,
+    read_exit_settings,
+    run,
+    run_exit_model,
+)
 from airline_research.util.parquet_tables import read_table
 
 MONTHS = pd.period_range("2018-01", "2020-12", freq="M")
@@ -211,3 +218,62 @@ def test_threshold_out_of_range_writes_nothing(sample, tmp_path, settings):
         run_exit_model(cleaned_base_dir=sample, base_dir=tmp_path / "out", **settings)
 
     assert not (tmp_path / "out").exists()
+
+
+DEFAULT_SETTINGS = {
+    "min_absence_months": 12,
+    "min_active_months_before_exit": 12,
+    "min_performed_flights_before_exit": 10,
+    "require_competing_airline_at_exit": False,
+}
+
+
+@pytest.mark.parametrize("level", list(CarrierLevel))
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {},
+        {
+            "min_absence_months": 15,
+            "min_active_months_before_exit": 6,
+            "min_performed_flights_before_exit": 2.5,
+            "require_competing_airline_at_exit": True,
+        },
+    ],
+)
+def test_settings_of_the_run_read_back_beside_the_table(sample, tmp_path, level, changed):
+    (path,) = run_exit_model(
+        carrier_level=level, cleaned_base_dir=sample, base_dir=tmp_path, **changed
+    ).values()
+
+    settings = read_exit_settings(path)
+
+    assert settings == {"carrier_level": level, **DEFAULT_SETTINGS, **changed}
+    assert type(settings["carrier_level"]) is CarrierLevel
+    assert sorted(file.name for file in path.parent.iterdir()) == [
+        f"exit_events_{level}.parquet",
+        f"exit_events_{level}.settings.json",
+    ]
+
+
+def fail(*args, **kwargs):
+    raise OSError("disk full")
+
+
+@pytest.mark.parametrize(
+    ("owner", "writer"), [(run, "write_table"), (Path, "write_text"), (run.json, "dumps")]
+)
+def test_failed_write_leaves_the_earlier_table_and_settings(
+    sample, tmp_path, monkeypatch, owner, writer
+):
+    (path,) = run_exit_model(cleaned_base_dir=sample, base_dir=tmp_path).values()
+    earlier = {file.name: file.read_bytes() for file in path.parent.iterdir()}
+    monkeypatch.setattr(owner, writer, fail)
+
+    with pytest.raises(OSError, match="disk full"):
+        run_exit_model(cleaned_base_dir=sample, base_dir=tmp_path, min_absence_months=15)
+    with pytest.raises(OSError, match="disk full"):
+        run_exit_model(cleaned_base_dir=sample, base_dir=tmp_path / "empty")
+
+    assert {file.name: file.read_bytes() for file in path.parent.iterdir()} == earlier
+    assert not [file for file in (tmp_path / "empty").rglob("*") if file.is_file()]
