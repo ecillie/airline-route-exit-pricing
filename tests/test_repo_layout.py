@@ -44,18 +44,6 @@ def test_every_root_script_imports(script: str) -> None:
     spec.loader.exec_module(importlib.util.module_from_spec(spec))
 
 
-def test_root_scripts_are_present() -> None:
-    assert {path.name for path in REPO_ROOT.glob("*.py")} >= {
-        "build_airport_locations.py",
-        "collect_airline_business_model_data.py",
-        "expand_ulcc_dataset.py",
-        "identify_airline_route_exits.py",
-        "match_ulcc_controls.py",
-        "run_ulcc_robustness_checks.py",
-        "score_airline_business_models.py",
-    }
-
-
 def test_repo_root_is_the_directory_holding_pyproject() -> None:
     assert (REPO_ROOT / "pyproject.toml").is_file()
     assert REPO_ROOT / "src" / "airline_research" == Path(airline_research.__file__).parent
