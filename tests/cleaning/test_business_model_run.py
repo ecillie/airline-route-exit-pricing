@@ -1,4 +1,4 @@
-"""The business_model run function writes the command's metrics table and CBD template."""
+"""The business_model run function writes the carrier-year metrics table and CBD template."""
 
 import socket
 
@@ -7,15 +7,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from airline_research.business_model import cli
-from airline_research.business_model.domain import business_model_options_from_namespace
-from airline_research.business_model.use_cases import (
-    BusinessModelDependencies,
-    run_business_model_analysis,
-)
 from airline_research.cleaning import output
+from airline_research.cleaning.business_model import build_raw_metrics, run_business_model
 from airline_research.cleaning.business_model import run as run_module
-from airline_research.cleaning.business_model import run_business_model
 from airline_research.cleaning.output import read_table
 from airline_research.ingestion.b43 import B43_SCHEMA
 from airline_research.ingestion.common.manifest import record_period
@@ -170,17 +164,15 @@ def write_sources(raw):
     ingest_custom(csv, custom)
 
 
-def command_metrics():
-    """The preparation as the business_model command runs it with no options, from the cwd."""
-    options = business_model_options_from_namespace(cli.build_parser().parse_args([]))
-    dependencies = BusinessModelDependencies(
-        read_prepared=pd.read_csv,
-        default_ontime=cli._default_ontime_inputs,
-        build_raw=cli.build_raw_metrics,
-        publish_cbd_template=lambda top_airports, output_dir: None,
-        score=lambda raw_metrics, **kwargs: None,
-    )
-    return run_business_model_analysis(options, dependencies)[0]
+def default_metrics():
+    """The preparation of the sources under data/raw with every setting left at its default."""
+    sources = {
+        f"{name}_inputs": (f"data/raw/{name}",)
+        for name in ("t100", "db1b", "p12", "p6", "p10", "b43")
+    }
+    return build_raw_metrics(
+        **sources, ontime_inputs=("data/raw/on_time",), cbd_folder="data/raw/custom"
+    )[0]
 
 
 @pytest.fixture(autouse=True)
@@ -194,12 +186,12 @@ def no_network(monkeypatch):
 
 @pytest.fixture
 def raw(tmp_path, monkeypatch):
-    """The folder the command's relative defaults reach from ``tmp_path``."""
+    """The raw folder under ``tmp_path``, which is also the working directory."""
     monkeypatch.chdir(tmp_path)
     return tmp_path / "data" / "raw"
 
 
-def test_no_arguments_writes_the_command_default_metrics(tmp_path, raw, monkeypatch):
+def test_no_arguments_writes_the_default_metrics(tmp_path, raw, monkeypatch):
     write_sources(raw)
     cleaned = tmp_path / "cleaned"
     monkeypatch.setattr(run_module, "raw_dir", lambda: raw)
@@ -211,7 +203,7 @@ def test_no_arguments_writes_the_command_default_metrics(tmp_path, raw, monkeypa
         name: cleaned / "business_model" / f"{name}.parquet" for name in (TABLE, TEMPLATE)
     }
     written = read_table("business_model", TABLE, base_dir=cleaned)
-    pd.testing.assert_frame_equal(written, command_metrics(), check_exact=True)
+    pd.testing.assert_frame_equal(written, default_metrics(), check_exact=True)
     # Every source reached the table, and the default thresholds took effect.
     assert written["carrier"].tolist() == ["AA", "AA"]
     assert written.iloc[0].notna().all()
@@ -263,13 +255,13 @@ def test_a_failed_preparation_leaves_the_earlier_tables(tmp_path):
     assert {name: path.read_bytes() for name, path in paths.items()} == earlier
 
 
-def test_absent_optional_folders_are_treated_as_the_command_treats_them(tmp_path, raw):
+def test_absent_optional_folders_leave_their_measures_missing(tmp_path, raw):
     write_periods(raw / "t100", T100_SCHEMA, {str(year): segments(year) for year in YEARS})
 
     run_business_model(raw_folder=raw, base_dir=tmp_path / "out")
 
     written = read_table("business_model", TABLE, base_dir=tmp_path / "out")
-    pd.testing.assert_frame_equal(written, command_metrics(), check_exact=True)
+    pd.testing.assert_frame_equal(written, default_metrics(), check_exact=True)
 
 
 def test_missing_t100_raises_and_writes_no_table(tmp_path):

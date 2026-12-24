@@ -9,9 +9,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from airline_research.business_model import cli
 from airline_research.business_model import data as business_data
-from airline_research.business_model.domain import BusinessModelOptions
 from airline_research.ingestion.b43 import B43_SCHEMA
 from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.custom import ingest_custom
@@ -607,36 +605,3 @@ def test_cbd_distances_let_a_stale_or_missing_csv_error_through(cbd_folder):
     csv.unlink()
     with pytest.raises(ValueError, match="airport_cbd_distances.csv is missing; restore it"):
         business_data.match_cbd_distances(cbd_folder, top_airports_frame())
-
-
-# ------------------------------------------------------------------- options and the command line
-
-
-def test_options_and_parser_use_the_new_folders_and_cbd_folder_flag():
-    defaults = BusinessModelOptions()
-    assert defaults.p12 == ("data/raw/p12",)
-    assert defaults.p6 == ("data/raw/p6",)
-    assert defaults.p10 == ("data/raw/p10",)
-    assert defaults.b43 == ("data/raw/b43",)
-    assert str(defaults.cbd_folder) == "data/raw/custom"
-
-    args = cli.build_parser().parse_args([])
-    assert (args.p12, args.p6, args.p10, args.b43) == (
-        ["data/raw/p12"],
-        ["data/raw/p6"],
-        ["data/raw/p10"],
-        ["data/raw/b43"],
-    )
-    assert str(args.cbd_folder) == "data/raw/custom"
-    assert str(cli.business_model_options_from_namespace(args).cbd_folder) == "data/raw/custom"
-    chosen = cli.build_parser().parse_args(["--cbd-folder", "somewhere"])
-    assert str(cli.business_model_options_from_namespace(chosen).cbd_folder) == "somewhere"
-    with pytest.raises(SystemExit):
-        cli.build_parser().parse_args(["--cbd-distances", "old.csv"])
-
-
-def test_file_count_is_the_number_of_recorded_periods_across_folders(
-    p12_folder, p10_folder, tmp_path
-):
-    assert cli._file_count([str(p12_folder), str(p10_folder), str(tmp_path / "nothing")]) == 5
-    assert cli._file_count(None) == 0

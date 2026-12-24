@@ -5,7 +5,6 @@ import pandas as pd
 import pyarrow.parquet as pq
 import pytest
 
-from airline_research.business_model import cli as business_cli
 from airline_research.business_model import data as business_data
 from airline_research.business_model import download as business_download
 from airline_research.dataset_builder import flights_pipeline, identify_exits
@@ -346,15 +345,6 @@ def test_business_model_loader_returns_empty_for_a_folder_without_months(tmp_pat
         "arrival_punctuality_pct",
         "ontime_months",
     ]
-
-
-def test_business_model_default_input_is_the_on_time_folder(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    assert business_cli._default_ontime_inputs() == []
-
-    (tmp_path / "data/raw/on_time").mkdir(parents=True)
-
-    assert business_cli._default_ontime_inputs() == ["data/raw/on_time"]
 
 
 def test_dataset_builder_reads_the_sixty_months_with_integer_keys(tmp_path):
