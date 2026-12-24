@@ -5,10 +5,10 @@ from types import MappingProxyType
 
 import pandas as pd
 
-from ..util.paths import resolve_legacy_default_path
+from ..util.parquet_tables import read_table
+from .commands.domain import default_score_path
 
 PROJECT_ROOT = Path(__file__).absolute().parents[3]
-DEFAULT_SCORE_PATH = PROJECT_ROOT / "output" / "business_model_spectrum" / "spectrum_summary.csv"
 
 CARRIER_TYPE_BY_SPECTRUM_SIDE = MappingProxyType(
     {
@@ -22,19 +22,12 @@ CARRIER_TYPE_BY_SPECTRUM_SIDE = MappingProxyType(
 
 def add_carrier_type(
     flights: pd.DataFrame,
-    score_path: str | Path = DEFAULT_SCORE_PATH,
+    score_path: str | Path | None = None,
 ) -> pd.DataFrame:
-    score_path = resolve_legacy_default_path(
-        score_path,
-        DEFAULT_SCORE_PATH,
-        "output",
-        "business_model_spectrum",
-        "spectrum_summary.csv",
-    )
-    carrier_score = pd.read_csv(
-        score_path,
-        usecols=pd.Index(("carrier", "spectrum_score", "spectrum_side")),
-    )
+    path = default_score_path() if score_path is None else Path(score_path)
+    if path.suffix != ".parquet":
+        raise ValueError(f"Carrier scores must be a Parquet table, not {path}")
+    carrier_score = read_table(path.parent.name, path.stem, base_dir=path.parent.parent)
     carrier_score["carrier_type"] = (
         carrier_score["spectrum_side"].map(CARRIER_TYPE_BY_SPECTRUM_SIDE).fillna("unclassified")
     )

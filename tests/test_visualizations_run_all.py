@@ -1,0 +1,195 @@
+"""The report run_all redraws every report from saved tables and carries on past a failure."""
+
+import shutil
+
+import pandas as pd
+import pytest
+
+from airline_research.cleaning.business_model import METRIC_SPECS
+from airline_research.models.business_model import run_scoring_model, scoring
+from airline_research.models.route_exits import run_exit_model
+from airline_research.util import paths
+from airline_research.util.parquet_tables import write_table
+from airline_research.visualizations.run_all import ReportError, main, run_all
+
+ROUTE_EXIT_FILES = ("airline_route_exits.txt", "route_exit_summary_tables.xlsx")
+WORKBOOK = "business_model_spectrum/business_model_spectrum.xlsx"
+FIGURES = (
+    "ulcc/robustness_checks/event_study_log_average_fare.png",
+    "ulcc/robustness_checks/spillover_event_study_log1p_spillover_seats.png",
+    "ulcc/robustness_checks/specification_stability/specification_stability_log_average_fare.png",
+)
+
+
+def save_route_exit_tables(root):
+    """AA leaves AUS-BOS after a year while DL stays on it."""
+    months = pd.period_range("2018-01", "2020-12", freq="M")
+    monthly = pd.DataFrame(
+        [
+            {
+                "route": "AUS-BOS",
+                "airport_1": "AUS",
+                "airport_2": "BOS",
+                "city_1": "Austin, TX",
+                "city_2": "Boston, MA",
+                "carrier": carrier,
+                "carrier_name": f"{carrier} Airlines",
+                "month": month,
+                "active": True,
+                "departures": 2.0,
+                "seats": 200.0,
+                "passengers": 160.0,
+            }
+            for carrier, flown in (("AA", months[:12]), ("DL", months))
+            for month in flown
+        ]
+    )
+    detail = pd.DataFrame(
+        {
+            "route": "AUS-BOS",
+            "carrier": "AA",
+            "month": months[:12],
+            "operator": "MQ",
+            "performed_flights": 2,
+        }
+    )
+    for name, frame in (
+        ("marketing_monthly_routes", monthly),
+        ("operator_monthly_routes", monthly),
+        ("marketing_operator_detail", detail),
+    ):
+        write_table(frame, "route_exits", name, base_dir=root / "data" / "cleaned")
+    run_exit_model(cleaned_base_dir=root / "data" / "cleaned", base_dir=root / "data" / "models")
+
+
+def save_scoring_tables(root):
+    raw = pd.DataFrame(
+        [
+            {"carrier": carrier, "carrier_name": f"{carrier} Airlines", "year": 2019}
+            | {metric.name: float(rank) for metric in METRIC_SPECS}
+            for rank, carrier in enumerate(("AA", "NK", "WN"))
+        ]
+    )
+    cleaned = root / "data" / "cleaned"
+    write_table(raw, "business_model", "carrier_year_raw_metrics", base_dir=cleaned)
+    run_scoring_model(cleaned_base_dir=cleaned, base_dir=root / "data" / "models")
+
+
+def save_figure_tables(root):
+    estimates = {"coefficient": [1.0, 2.0], "ci_lower": [0.0, 1.0], "ci_upper": [2.0, 3.0]}
+    ulcc = root / "data" / "models" / "ulcc"
+    for table, outcome in (
+        ("event_study_coefficients", "log_average_fare"),
+        ("spillover_event_study_coefficients", "log1p_spillover_seats"),
+    ):
+        frame = pd.DataFrame({"outcome": outcome, "event_time": [-2, 0], **estimates})
+        write_table(frame, "robustness_checks", table, base_dir=ulcc)
+    stability = pd.DataFrame(
+        {"specification_number": [1, 2], "specification": ["a_b", "c_d"], **estimates}
+    )
+    write_table(
+        stability,
+        "specification_stability",
+        "specification_stability_log_average_fare",
+        base_dir=ulcc / "robustness_checks",
+    )
+
+
+@pytest.fixture
+def project(tmp_path, monkeypatch):
+    """A project with every saved table, in which running a model again fails."""
+    monkeypatch.setattr(paths, "default_project_root", lambda: tmp_path)
+    save_route_exit_tables(tmp_path)
+    save_scoring_tables(tmp_path)
+    save_figure_tables(tmp_path)
+    # The route-exit model's inputs are gone, and the scoring step raises.
+    shutil.rmtree(tmp_path / "data" / "cleaned" / "route_exits")
+
+    def fail(*args, **kwargs):
+        raise AssertionError("the scoring model ran")
+
+    monkeypatch.setattr(scoring, "_carrier_scores", fail)
+    return tmp_path
+
+
+def written_under(folder):
+    return {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()}
+
+
+def test_the_command_writes_every_report_from_the_saved_tables(project, capsys):
+    main([])
+
+    assert written_under(project / "outputs") == {*ROUTE_EXIT_FILES, WORKBOOK, *FIGURES}
+    assert capsys.readouterr().out == (
+        "route_exits: 2 files written\n"
+        "scoring: 1 files written\n"
+        "robustness_figures: 3 files written\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("missing", "report", "others"),
+    [
+        ("route_exits", "route_exits", {WORKBOOK, *FIGURES}),
+        ("business_model", "scoring", {*ROUTE_EXIT_FILES, *FIGURES}),
+    ],
+)
+def test_a_report_that_cannot_be_built_is_named_after_the_others_are_written(
+    project, capsys, missing, report, others
+):
+    shutil.rmtree(project / "data" / "models" / missing)
+
+    with pytest.raises(SystemExit) as stopped:
+        main([])
+
+    # A string code is printed alone and exits with status 1.
+    assert stopped.value.code.startswith(f"Reports failed for {report} (FileNotFoundError: ")
+    assert f"{report}: failed: FileNotFoundError: " in capsys.readouterr().out
+    assert written_under(project / "outputs") == others
+
+
+def test_an_unreadable_figure_table_fails_only_the_figures(project):
+    table = project / "data" / "models" / "ulcc" / "robustness_checks"
+    (table / "event_study_coefficients.parquet").write_bytes(b"not parquet")
+
+    with pytest.raises(ReportError) as raised:
+        run_all()
+
+    assert list(raised.value.failures) == ["robustness_figures"]
+    assert list(raised.value.written) == ["route_exits", "scoring"]
+
+
+def test_missing_figure_tables_are_listed_and_the_command_succeeds(project, capsys):
+    shutil.rmtree(project / "data" / "models" / "ulcc")
+
+    main([])
+
+    out = capsys.readouterr().out
+    for table in (
+        "event_study_coefficients",
+        "spillover_event_study_coefficients",
+        "specification_stability/specification_stability_*",
+    ):
+        assert f"robustness_figures: skipped {table}: not saved\n" in out
+    assert "robustness_figures: 0 files written\n" in out
+    assert written_under(project / "outputs") == {*ROUTE_EXIT_FILES, WORKBOOK}
+
+
+def test_only_builds_the_named_report_under_the_given_folders(project, tmp_path):
+    result = run_all(
+        "scoring",
+        cleaned_base_dir=project / "data" / "cleaned",
+        models_base_dir=project / "data" / "models",
+        output_dir=tmp_path / "elsewhere",
+    )
+
+    assert result == {"scoring": (tmp_path / "elsewhere" / WORKBOOK,)}
+    assert written_under(tmp_path / "elsewhere") == {WORKBOOK}
+    assert not (project / "outputs").exists()
+
+
+def test_an_unknown_report_is_refused_before_anything_is_written(project):
+    with pytest.raises(ValueError, match="robustness_figures"):
+        run_all("ulcc")
+
+    assert not (project / "outputs").exists()

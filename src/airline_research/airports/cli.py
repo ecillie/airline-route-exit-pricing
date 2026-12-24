@@ -8,12 +8,13 @@ from pathlib import Path
 import requests
 
 from . import dimension, observations, source_service
-from .domain import airport_options_from_namespace
+from .domain import AirportLocationOptions, airport_options_from_namespace
 from .policy import AirportChunkPolicy
 from .use_cases import AirportDependencies, run_airport_location_analysis
 
 
 def build_parser() -> argparse.ArgumentParser:
+    defaults = AirportLocationOptions()
     parser = argparse.ArgumentParser(
         description=(
             "Collect airports used by BTS route data and attach official BTS "
@@ -44,12 +45,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path("output/airport_locations.csv"),
+        default=defaults.output,
     )
     parser.add_argument(
         "--diagnostics",
         type=Path,
-        default=Path("output/airport_locations_diagnostics.json"),
+        default=defaults.diagnostics,
     )
     parser.add_argument("--chunksize", type=int, default=250_000)
     parser.add_argument(
@@ -88,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
 
     options.output.parent.mkdir(parents=True, exist_ok=True)
     options.diagnostics.parent.mkdir(parents=True, exist_ok=True)
-    airports.to_csv(options.output, index=False)
+    airports.to_excel(options.output, index=False, engine="openpyxl")
     status_counts = {
         str(key): int(value) for key, value in airports["location_status"].value_counts().items()
     }

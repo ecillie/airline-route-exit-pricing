@@ -10,11 +10,13 @@ from ..models.ulcc.event_study import (
 )
 from ..models.ulcc.followup.run import used_prospective_controls
 from ..util.paths import models_dir
+from ..visualizations.robustness_figures import (
+    plot_event_study,
+    plot_specification_stability,
+)
 from .robustness import (
     build_spillover_panel,
     estimate_specification_stability,
-    plot_event_study,
-    plot_specification_stability,
     read_stacked_panel,
     require_input_tables,
     summarize_specification_stability,

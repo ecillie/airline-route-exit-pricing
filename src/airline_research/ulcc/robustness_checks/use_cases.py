@@ -34,8 +34,9 @@ def _write(frame: pd.DataFrame, folder: Path, table: str) -> str:
     return str(write_table(frame, folder.name, table, base_dir=folder.parent))
 
 
-def _publish(staged: Path, staging: Path, output_dir: Path) -> str:
-    target = output_dir / staged.relative_to(staging)
+def _publish(staged: Path, destinations: dict[Path, Path]) -> str:
+    staging = next(folder for folder in destinations if staged.is_relative_to(folder))
+    target = destinations[staging] / staged.relative_to(staging)
     target.parent.mkdir(parents=True, exist_ok=True)
     os.replace(staged, target)
     return str(target)
@@ -46,11 +47,18 @@ def run_robustness_checks(
 ) -> dict[str, object]:
     """Run the planned checks, replacing result files only once all of them have succeeded."""
     options.output_dir.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix=".staging-", dir=options.output_dir) as temp:
+    options.figures_dir.mkdir(parents=True, exist_ok=True)
+    # Each folder stages inside itself, so that publishing never crosses filesystems.
+    with (
+        TemporaryDirectory(prefix=".staging-", dir=options.output_dir) as temp,
+        TemporaryDirectory(prefix=".staging-", dir=options.figures_dir) as figure_temp,
+    ):
         staging = Path(temp) / options.output_dir.name
         staging.mkdir()
-        staged_files = _run_checks(options, dependencies, staging)
-        files = [_publish(Path(file), staging, options.output_dir) for file in staged_files]
+        figure_staging = Path(figure_temp)
+        destinations = {staging: options.output_dir, figure_staging: options.figures_dir}
+        staged_files = _run_checks(options, dependencies, staging, figure_staging)
+        files = [_publish(Path(file), destinations) for file in staged_files]
 
     return {
         "checks": sorted(options.planned_checks),
@@ -62,7 +70,10 @@ def run_robustness_checks(
 
 
 def _run_checks(
-    options: RobustnessOptions, dependencies: RobustnessDependencies, output_dir: Path
+    options: RobustnessOptions,
+    dependencies: RobustnessDependencies,
+    output_dir: Path,
+    figures_dir: Path,
 ) -> list[str]:
     settings = options.event_study_settings
     planned = options.planned_checks
@@ -89,7 +100,7 @@ def _run_checks(
             coefficient_tables.append(coefficients)
             parallel_tables.append(parallel)
             if RobustnessCheck.EVENT_STUDY in planned:
-                plot_path = output_dir / f"event_study_{outcome}.png"
+                plot_path = figures_dir / f"event_study_{outcome}.png"
                 dependencies.plot_event(
                     coefficients,
                     plot_path,
@@ -114,12 +125,14 @@ def _run_checks(
     if RobustnessCheck.SPECIFICATION_STABILITY in planned:
         stability_dir = output_dir / "specification_stability"
         stability_dir.mkdir(parents=True, exist_ok=True)
+        stability_figures_dir = figures_dir / "specification_stability"
+        stability_figures_dir.mkdir(parents=True, exist_ok=True)
         stability_tables = []
         for outcome in options.outcomes:
             stability = dependencies.estimate_stability(direct_panel, outcome, settings)
             stability_tables.append(stability)
             files.append(_write(stability, stability_dir, f"specification_stability_{outcome}"))
-            plot_path = stability_dir / f"specification_stability_{outcome}.png"
+            plot_path = stability_figures_dir / f"specification_stability_{outcome}.png"
             dependencies.plot_stability(
                 stability,
                 plot_path,
@@ -142,7 +155,7 @@ def _run_checks(
             coefficient_tables.append(coefficients)
             parallel_tables.append(parallel)
             post_tables.append(dependencies.estimate_drop_event(spillover_panel, outcome, settings))
-            plot_path = output_dir / f"spillover_event_study_{outcome}.png"
+            plot_path = figures_dir / f"spillover_event_study_{outcome}.png"
             dependencies.plot_event(
                 coefficients,
                 plot_path,

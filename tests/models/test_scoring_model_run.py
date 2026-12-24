@@ -11,7 +11,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from airline_research.business_model import cli
-from airline_research.cleaning.business_model import run_business_model
+from airline_research.cleaning.business_model import METRIC_SPECS, run_business_model
 from airline_research.ingestion.b43 import B43_SCHEMA
 from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.custom import ingest_custom
@@ -29,9 +29,35 @@ from airline_research.models.business_model import (
     scoring,
 )
 from airline_research.util.parquet_tables import read_table
+from airline_research.util.paths import outputs_dir
+from airline_research.visualizations import scoring as workbook
 
 SCRIPT = Path(__file__).resolve().parents[2] / "score_airline_business_models.py"
 TABLES = ("metric_scores", "carrier_year_index_scores", "carrier_spectrum_scores")
+SHEETS = [
+    "carrier_year_raw_metrics",
+    "carrier_year_metric_scores",
+    "carrier_year_index_scores",
+    "carrier_spectrum_scores",
+    "metric_coverage",
+    "metric_definitions",
+    "spectrum_summary",
+]
+SUMMARY_COLUMNS = [
+    "carrier",
+    "carrier_name",
+    "years_present",
+    "revenue_index",
+    "connectivity_index",
+    "convenience_index",
+    "comfort_index",
+    "aircraft_index",
+    "labor_index",
+    "spectrum_score",
+    "index_standard_deviation",
+    "score_complete",
+    "spectrum_side",
+]
 YEARS = (2019, 2024)
 AIRPORTS = ("ATL", "BOS", "CLT", "DEN", "EWR")
 # Every measure differs between carriers. NK files no P-6, so its labor index stays partial.
@@ -342,11 +368,64 @@ def test_a_failure_part_way_through_scoring_keeps_earlier_files(sample, tmp_path
     assert after == before
 
 
+def assert_workbook(path, sample, expected):
+    """Every sheet of the workbook holds the values of the ``expected`` score tables."""
+    sheets = pd.read_excel(path, sheet_name=None)
+    assert list(sheets) == SHEETS
+    carriers = expected["carrier_spectrum_scores"]
+    for name, frame in {
+        "carrier_year_raw_metrics": cleaned_metrics(sample),
+        "carrier_year_metric_scores": expected["metric_scores"],
+        "carrier_year_index_scores": expected["carrier_year_index_scores"],
+        "carrier_spectrum_scores": carriers,
+        "spectrum_summary": carriers[SUMMARY_COLUMNS],
+    }.items():
+        # A worksheet holds no name for the column axis, which the saved tables can carry.
+        written = frame.reset_index(drop=True).rename_axis(columns=None)
+        pd.testing.assert_frame_equal(
+            sheets[name], written, check_dtype=False, rtol=1e-12, obj=name
+        )
+
+    definitions = sheets["metric_definitions"]
+    assert definitions["metric"].tolist() == [metric.name for metric in METRIC_SPECS]
+    assert definitions["direction"].tolist() == [
+        "higher_to_fsnc" if metric.higher_is_fsnc else "higher_to_lcc" for metric in METRIC_SPECS
+    ]
+    coverage = sheets["metric_coverage"].set_index("metric")
+    present = cleaned_metrics(sample)[list(coverage.index)].notna().sum()
+    assert coverage["carrier_years_present"].to_dict() == present.to_dict()
+    assert coverage["carrier_years_total"].tolist() == [10] * len(METRIC_SPECS)
+    assert coverage["coverage_ratio"].tolist() == pytest.approx((present / 10).tolist())
+    # NK files no P-6, so some measure is missing for its two years.
+    assert coverage["coverage_ratio"].min() == pytest.approx(0.8)
+
+
+def test_the_workbook_is_rebuilt_from_the_saved_tables(sample, tmp_path, monkeypatch):
+    saved = model_scores(sample, tmp_path / "models", percentile_decimals=1)
+
+    def fail(*args, **kwargs):
+        raise AssertionError("the scoring model ran")
+
+    monkeypatch.setattr(scoring, "_carrier_scores", fail)
+    monkeypatch.setattr(workbook, "cleaned_dir", lambda: sample / "cleaned")
+    monkeypatch.setattr(workbook, "models_dir", lambda: tmp_path / "models")
+    path = tmp_path / "new" / "scores.xlsx"
+
+    workbook.write_scoring_workbook(path)
+
+    assert_workbook(path, sample, saved)
+
+
+def test_outputs_go_under_outputs_by_default():
+    assert cli.build_parser().parse_args([]).output_dir == outputs_dir() / "business_model_spectrum"
+
+
 @pytest.fixture
 def command(tmp_path, monkeypatch):
     """Run the command in an empty folder, with its data folders under ``tmp_path``."""
     monkeypatch.setattr(cli, "cleaned_dir", lambda: tmp_path / "cleaned")
     monkeypatch.setattr(run, "models_dir", lambda: tmp_path / "models")
+    monkeypatch.setattr(cli, "outputs_dir", lambda: tmp_path / "outputs")
     monkeypatch.chdir(tmp_path)
     return tmp_path
 
@@ -357,6 +436,7 @@ def command(tmp_path, monkeypatch):
         ([], {}),
         (["--percentile-decimals", "1"], {"decimals": 1}),
         (["--strict"], {"strict": True}),
+        (["--output-dir", "elsewhere"], {}),
     ],
 )
 def test_the_command_writes_the_score_tables_and_reports(
@@ -372,27 +452,15 @@ def test_the_command_writes_the_score_tables_and_reports(
     }
     assert_same_scores(written, expected)
 
-    output = command / "output" / "business_model_spectrum"
+    output = command / "outputs" / "business_model_spectrum"
+    if "--output-dir" in argv:
+        output = command / "elsewhere"
     assert sorted(path.name for path in output.iterdir()) == [
-        "carrier_spectrum_scores.csv",
-        "carrier_year_index_scores.csv",
-        "carrier_year_metric_scores.csv",
-        "carrier_year_raw_metrics.csv",
+        "business_model_spectrum.xlsx",
         "diagnostics.json",
-        "metric_coverage.csv",
-        "metric_definitions.csv",
-        "spectrum_summary.csv",
     ]
-    reports = {
-        "carrier_year_raw_metrics": cleaned_metrics(sample),
-        "carrier_year_metric_scores": expected["metric_scores"],
-        "carrier_year_index_scores": expected["carrier_year_index_scores"],
-        "carrier_spectrum_scores": expected["carrier_spectrum_scores"],
-    }
-    for name, frame in reports.items():
-        assert (output / f"{name}.csv").read_text() == frame.to_csv(index=False), name
-    summary = pd.read_csv(output / "spectrum_summary.csv")
-    assert summary["carrier"].tolist() == expected["carrier_spectrum_scores"]["carrier"].tolist()
+    assert list(command.rglob("*.csv")) == []
+    assert_workbook(output / "business_model_spectrum.xlsx", sample, expected)
 
     diagnostics = json.loads((output / "diagnostics.json").read_text())
     assert set(diagnostics) == {

@@ -7,8 +7,9 @@ import pandas as pd
 
 from ..models.route_exits import run_exit_model
 from ..util.parquet_tables import read_table
-from .report_text import TextReportOptions
-from .reporting import write_excel_tables, write_text_report
+from ..util.paths import outputs_dir
+from ..visualizations.route_exits.report_text import TextReportOptions
+from ..visualizations.route_exits.reporting import write_excel_tables, write_text_report
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -27,13 +28,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path("output/airline_route_exits.txt"),
+        default=outputs_dir() / "airline_route_exits.txt",
         help="Destination text file.",
     )
     parser.add_argument(
         "--excel-output",
         type=Path,
-        default=Path("output/route_exit_summary_tables.xlsx"),
+        default=outputs_dir() / "route_exit_summary_tables.xlsx",
         help="Destination Excel workbook containing airline and airport tables.",
     )
     parser.add_argument(

@@ -1,8 +1,10 @@
 """Typed options for airport-location collection."""
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+
+from ..util.paths import outputs_dir
 
 
 @dataclass(slots=True, frozen=True)
@@ -10,8 +12,10 @@ class AirportLocationOptions:
     inputs: tuple[Path, ...] = (Path("data/raw/t100"), Path("data/raw/db1b"))
     master_folder: Path = Path("data/raw/airports")
     refresh_master: bool = False
-    output: Path = Path("output/airport_locations.csv")
-    diagnostics: Path = Path("output/airport_locations_diagnostics.json")
+    output: Path = field(default_factory=lambda: outputs_dir() / "airport_locations.xlsx")
+    diagnostics: Path = field(
+        default_factory=lambda: outputs_dir() / "airport_locations_diagnostics.json"
+    )
     chunksize: int = 250_000
     strict: bool = False
 

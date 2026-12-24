@@ -17,8 +17,10 @@ uv run ruff format --check
 uv run ty check
 ```
 
-Source records and generated results are local: `data/`, `planning/`, and
-`output/` are ignored by Git. The hand-maintained airport-to-city distances
+Source records and generated results are local: `data/`, `planning/`,
+`outputs/`, and `output/` are ignored by Git. Commands write their reports to
+`outputs/` by default; nothing writes to `output/` by default, which only holds
+files from earlier runs. The hand-maintained airport-to-city distances
 used by spectrum scoring belong in `data/raw/custom/airport_cbd_distances.csv`.
 They are not downloaded automatically. Keep a separate copy of local data and
 research outputs before moving machines.
@@ -32,12 +34,12 @@ research outputs before moving machines.
 | Run all models | `uv run python -m airline_research.models.run_all` | Tables under `data/models/` |
 | Quarterly ULCC exits | `uv run python expand_ulcc_dataset.py` | Market-quarter panel under `data/models/ulcc/` |
 | Match ULCC controls | `uv run python match_ulcc_controls.py` | Matched pairs and stacked panel under `data/models/ulcc/` |
-| ULCC robustness checks | `uv run python run_ulcc_robustness_checks.py --checks event-study parallel-trends --outcomes log_average_fare` | Event coefficients and joint leads under `data/models/ulcc/robustness_checks/` |
-| Monthly carrier route exits | `uv run python identify_airline_route_exits.py` | Text and Excel reports under `output/`; events under `data/models/route_exits/` |
+| ULCC robustness checks | `uv run python run_ulcc_robustness_checks.py --checks event-study parallel-trends --outcomes log_average_fare` | Event coefficients and joint leads under `data/models/ulcc/robustness_checks/`; figures under `outputs/ulcc/robustness_checks/` |
+| Monthly carrier route exits | `uv run python identify_airline_route_exits.py` | Text and Excel reports under `outputs/`; events under `data/models/route_exits/` |
 | Business-model inputs | `uv run python collect_airline_business_model_data.py --start-year 2021 --end-year 2025 --datasets on_time p12 p6 p10 b43` | Local BTS inputs |
-| Business-model scores | `uv run python score_airline_business_models.py` | Scores under `output/business_model_spectrum/` |
-| Combined flight panel | `uv run python -m airline_research.dataset_builder.final_pipeline` | `output/initial_flights.xlsx` and diagnostics |
-| Airport locations | `uv run python build_airport_locations.py` | `output/airport_locations.csv` |
+| Business-model scores | `uv run python score_airline_business_models.py` | `business_model_spectrum.xlsx` and `diagnostics.json` under `outputs/business_model_spectrum/` |
+| Combined flight panel | `uv run python -m airline_research.dataset_builder.final_pipeline` | `outputs/initial_flights.xlsx`; diagnostics under `outputs/dataset_builder/` |
+| Airport locations | `uv run python build_airport_locations.py` | `outputs/airport_locations.xlsx` and `outputs/airport_locations_diagnostics.json` |
 
 Run cleaning first: the model, monthly exit, scoring, and ULCC commands read the
 cleaned tables under `data/cleaned/` and do not download data. To run every
@@ -58,6 +60,27 @@ Use `--help` on any of these commands for paths, thresholds, and other options.
 See [GATHERING_STORAGE_INVARIANTS.md](docs/GATHERING_STORAGE_INVARIANTS.md)
 for storage and recovery rules.
 
+## Redrawing reports
+
+The report run_all rebuilds reports under `outputs/` from saved tables, without
+running a model. Clean the data and run the models first; the figures also need
+the ULCC robustness checks to have been run.
+
+```bash
+uv run python -m airline_research.visualizations.run_all
+uv run python -m airline_research.visualizations.run_all --only scoring
+```
+
+| `--only NAME` | Reads | Writes under `outputs/` |
+| --- | --- | --- |
+| `route_exits` | Saved exit events and their run settings | `airline_route_exits.txt` and `route_exit_summary_tables.xlsx`; operator-level names end in `_operating` |
+| `scoring` | Cleaned carrier-year measures and saved score tables | `business_model_spectrum/business_model_spectrum.xlsx` |
+| `robustness_figures` | Saved robustness check tables | PNG files under `ulcc/robustness_checks/` |
+
+A figure table that was never saved is listed as skipped. A report that cannot
+be built, such as one with a missing input table, does not stop the others, and
+the command then exits with an error.
+
 ## Quarterly ULCC study
 
 The default quarterly design studies Frontier (`F9`), Spirit (`NK`), and
@@ -77,9 +100,10 @@ uv run python expand_ulcc_dataset.py \
 ```
 
 Matching, robustness checks, follow-up, and thesis adaptation each read the
-tables written by earlier stages. All results are Parquet tables (with JSON
-diagnostics and PNG plots) in fixed folders under `data/models/ulcc/`. A rerun
-replaces the files it writes, so copy results aside to keep them. Matching uses
+tables written by earlier stages. All result tables are Parquet (with JSON
+diagnostics) in fixed folders under `data/models/ulcc/`; the robustness check
+figures are PNG files under `outputs/ulcc/robustness_checks/`. A rerun replaces
+the files it writes, so copy results aside to keep them. Matching uses
 the prospective control design by default: it selects with only pre-exit
 information, and the follow-up censors a control when its matched ULCC later
 becomes inactive. The historical match (`--no-prospective-controls`) requires the

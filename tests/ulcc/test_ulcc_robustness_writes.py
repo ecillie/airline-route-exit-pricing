@@ -67,11 +67,14 @@ def fail_on_spillover_plot(plot):
     ids=["computation", "plot", "table-write"],
 )
 def test_failed_run_leaves_earlier_results_unchanged(tmp_path, broken, error):
-    options = RobustnessOptions(checks=(RobustnessCheck.ALL,), base_dir=tmp_path)
+    options = RobustnessOptions(
+        checks=(RobustnessCheck.ALL,), base_dir=tmp_path, figures_dir=tmp_path / "figures"
+    )
     run_robustness_checks(options, dependencies(1))
-    earlier = contents(options.output_dir)
+    earlier = contents(tmp_path)
+    assert any(path.suffix == ".png" for path in contents(options.figures_dir))
 
     with pytest.raises(error):
         run_robustness_checks(options, broken(dependencies(2)))
 
-    assert contents(options.output_dir) == earlier
+    assert contents(tmp_path) == earlier
