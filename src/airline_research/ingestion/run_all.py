@@ -194,7 +194,6 @@ def run_all(
             fetched[name] = _ingest_source(name, ingest, root / name, session=session)
         except Exception as exc:
             failures[name] = exc
-            print(f"{name}: failed: {_describe(exc)}", flush=True)
     if failures:
         cause = ExceptionGroup("ingestion source failures", list(failures.values()))
         raise IngestError(failures, fetched) from cause

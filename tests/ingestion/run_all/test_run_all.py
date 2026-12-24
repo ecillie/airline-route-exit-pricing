@@ -204,7 +204,7 @@ def test_retryable_error_gets_three_attempts(tmp_path, waits, capsys, error):
     assert lines[2] == "p12: 5 downloaded, 0 reused"
 
 
-def test_exhausted_source_is_reported_after_the_others_run(tmp_path, waits, capsys):
+def test_exhausted_source_is_reported_after_the_others_run(tmp_path, waits):
     write_cbd_csv(tmp_path)
     errors = [requests.HTTPError("503 refused") for _ in range(4)]
     session = FakeSession({"p6": list(errors)})
@@ -216,8 +216,7 @@ def test_exhausted_source_is_reported_after_the_others_run(tmp_path, waits, caps
     assert waits == [2, 4]
     assert raised.value.failures == {"p6": errors[2]}
     assert raised.value.fetched == {name: PERIODS[name] for name in ORDER if name != "p6"}
-    assert "p6" in str(raised.value) and "503 refused" in str(raised.value)
-    assert "p6: failed: HTTPError: 503 refused" in capsys.readouterr().out.splitlines()
+    assert "p6 (HTTPError: 503 refused)" in str(raised.value)
 
 
 def test_web_page_instead_of_zip_gets_three_attempts(tmp_path, waits):

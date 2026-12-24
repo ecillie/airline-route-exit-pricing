@@ -8,6 +8,7 @@ import pytest
 
 from airline_research.cleaning import run_all as cleaning
 from airline_research.cli import main, topics
+from airline_research.ingestion import run_all as ingestion
 from airline_research.models import run_all as models
 from airline_research.robustness import run_all as robustness
 from airline_research.visualizations import run_all as visualizations
@@ -229,6 +230,7 @@ def test_failing_topic_exits_with_one_line() -> None:
 @pytest.mark.parametrize(
     ("stage", "table", "topic"),
     [
+        ("ingest", ingestion._SOURCES, "p12"),
         ("clean", cleaning._TOPICS, "route_exits"),
         ("model", models._RUNS, "ulcc_exits"),
         ("visualize", visualizations._REPORTS, "scoring"),
@@ -238,10 +240,12 @@ def test_failing_topic_is_named_on_one_line_across_both_streams(
     stage: str,
     table: dict[str, object],
     topic: str,
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setitem(table, topic, fail)
+    monkeypatch.setattr(ingestion, "raw_dir", lambda: tmp_path)
 
     with pytest.raises(SystemExit) as exit_info:
         main([stage, "--only", topic])
