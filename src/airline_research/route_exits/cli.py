@@ -3,14 +3,12 @@
 import argparse
 from pathlib import Path
 
-from ..cleaning.route_exits import (
-    DEFAULT_DIRECTIONAL,
-    DEFAULT_MIN_ACTIVE_DEPARTURES,
-    DEFAULT_SERVICE_CLASSES,
-)
-from .domain import options_from_namespace
-from .reporting import write_excel_tables, write_text_report_with_options
-from .use_cases import run_monthly_exit_analysis
+import pandas as pd
+
+from ..models.route_exits import run_exit_model
+from ..util.parquet_tables import read_table
+from .report_text import TextReportOptions
+from .reporting import write_excel_tables, write_text_report
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -21,27 +19,10 @@ def build_parser() -> argparse.ArgumentParser:
         )
     )
     parser.add_argument(
-        "--t100",
-        nargs="+",
-        default=["data/raw/t100"],
-        help="T-100 Segment files or directories (default: data/raw/t100).",
-    )
-    parser.add_argument(
         "--carrier-level",
         choices=("marketing", "operator"),
         default="marketing",
         help=("Define exits for the branded marketing carrier (default) or the physical operator."),
-    )
-    parser.add_argument(
-        "--marketing-data",
-        type=Path,
-        default=Path("data/raw/on_time"),
-        help="Folder for BTS Marketing Carrier On-Time extracts.",
-    )
-    parser.add_argument(
-        "--download-marketing-data",
-        action="store_true",
-        help="Download missing minimal marketing-carrier extracts from BTS.",
     )
     parser.add_argument(
         "--output",
@@ -62,12 +43,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Consecutive inactive months required for an exit (default: 12).",
     )
     parser.add_argument(
-        "--min-active-departures",
-        type=float,
-        default=DEFAULT_MIN_ACTIVE_DEPARTURES,
-        help="Performed departures required for an active route-month.",
-    )
-    parser.add_argument(
         "--min-active-months-before-exit",
         type=int,
         default=12,
@@ -85,25 +60,6 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Require another airline on the exact route in the exit-start month.",
     )
-    parser.add_argument(
-        "--service-classes",
-        nargs="+",
-        default=list(DEFAULT_SERVICE_CLASSES),
-        help="T-100 service classes to include (default: F).",
-    )
-    parser.add_argument(
-        "--all-service-classes",
-        action="store_true",
-        help="Include nonscheduled, cargo-only, and other service classes.",
-    )
-    parser.add_argument(
-        "--directional",
-        action="store_true",
-        default=DEFAULT_DIRECTIONAL,
-        help="Treat A-to-B and B-to-A as different routes.",
-    )
-    parser.add_argument("--start-month", help="Optional first month in YYYY-MM format.")
-    parser.add_argument("--end-month", help="Optional last month in YYYY-MM format.")
     return parser
 
 
@@ -111,18 +67,36 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return build_parser().parse_args(argv)
 
 
+def _run_model(args: argparse.Namespace) -> tuple[Path, pd.DataFrame]:
+    """Run the exit model on the cleaned tables and return its events table and the events."""
+    (path,) = run_exit_model(
+        carrier_level=args.carrier_level,
+        min_absence_months=args.min_absence_months,
+        min_active_months_before_exit=args.min_active_months_before_exit,
+        min_performed_flights_before_exit=args.min_performed_flights_before_exit,
+        require_competing_airline_at_exit=args.require_competing_airline_at_exit,
+    ).values()
+    return path, read_table(path.parent.name, path.stem, base_dir=path.parent.parent)
+
+
 def run_analysis(argv: list[str] | None = None):
-    args = parse_args(argv)
-    events, _ = run_monthly_exit_analysis(options_from_namespace(args))
+    _, events = _run_model(parse_args(argv))
     return events
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    options = options_from_namespace(args)
-    events, rows_read = run_monthly_exit_analysis(options)
-    write_text_report_with_options(events, options.output, options=options, rows_read=rows_read)
-    write_excel_tables(events, options.excel_output)
-    print(f"Wrote {len(events):,} qualifying exit episodes to {options.output.resolve()}")
-    print(f"Wrote Excel summary tables to {options.excel_output.resolve()}")
+    events_path, events = _run_model(args)
+    options = TextReportOptions(
+        carrier_level=args.carrier_level,
+        min_absence_months=args.min_absence_months,
+        min_active_months_before_exit=args.min_active_months_before_exit,
+        min_performed_flights_before_exit=args.min_performed_flights_before_exit,
+        require_competing_airline_at_exit=args.require_competing_airline_at_exit,
+    )
+    write_text_report(events, args.output, options=options)
+    write_excel_tables(events, args.excel_output)
+    print(f"Wrote {len(events):,} qualifying exit episodes to {args.output.resolve()}")
+    print(f"Wrote Excel summary tables to {args.excel_output.resolve()}")
+    print(f"Wrote exit events to {events_path.resolve()}")
     return 0

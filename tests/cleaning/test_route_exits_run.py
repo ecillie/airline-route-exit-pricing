@@ -1,6 +1,5 @@
 """The route_exits run function writes the three prep tables the command would compute."""
 
-import dataclasses
 import socket
 
 import pandas as pd
@@ -16,8 +15,7 @@ from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.on_time import ON_TIME_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
 from airline_research.route_exits import data as route_data
-from airline_research.route_exits.cli import parse_args
-from airline_research.route_exits.domain import options_from_namespace
+from airline_research.route_exits.domain import MonthlyExitOptions
 
 TABLES = ("operator_monthly_routes", "marketing_monthly_routes", "marketing_operator_detail")
 
@@ -93,10 +91,8 @@ def write_on_time(folder):
 
 
 def command_frames(t100, on_time):
-    """The preparation as the route_exits command runs it with no options."""
-    options = dataclasses.replace(
-        options_from_namespace(parse_args([])), t100=(t100,), marketing_data=on_time
-    )
+    """The preparation of the raw-data route-exit analysis with its default options."""
+    options = MonthlyExitOptions(t100=(t100,), marketing_data=on_time)
     operator_monthly, _ = route_data.load_monthly_routes_with_options(options)
     monthly, detail, _ = route_data.load_marketing_monthly_routes_with_options(options)
     return dict(zip(TABLES, (operator_monthly, monthly, detail), strict=True))
@@ -118,7 +114,7 @@ def no_network(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
 
 
-def test_no_arguments_writes_the_command_default_tables(tmp_path, monkeypatch):
+def test_no_arguments_writes_the_default_tables(tmp_path, monkeypatch):
     raw = tmp_path / "raw"
     cleaned = tmp_path / "cleaned"
     t100 = write_t100(raw / "t100")
