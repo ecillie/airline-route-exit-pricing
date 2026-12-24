@@ -8,9 +8,9 @@ import pyarrow.parquet as pq
 import pytest
 
 from airline_research.business_model import data as business_data
-from airline_research.business_model import download as business_download
 from airline_research.dataset_builder import flights_pipeline
 from airline_research.ingestion.common.manifest import read_manifest
+from airline_research.ingestion.run_all import run_all
 from airline_research.ingestion.t100 import T100_SCHEMA, download_t100
 from airline_research.route_exits import data as route_data
 from airline_research.route_exits.domain import MonthlyExitOptions
@@ -132,20 +132,24 @@ def test_ulcc_download_skips_a_recorded_year(folder):
     assert session.years == [2021]
 
 
-def test_business_model_collect_writes_only_into_t100_and_counts_reuse(tmp_path, monkeypatch):
+def test_year_limited_ingest_writes_only_into_t100_and_refetches_when_forced(tmp_path):
     session = FakeSession()
-    monkeypatch.setattr(business_download.requests, "Session", lambda: session)
 
     def run(**kwargs):
-        return business_download.collect(
-            root=tmp_path, start_year=2021, end_year=2022, datasets=["t100"], **kwargs
+        return run_all(
+            "t100",
+            raw_folder=tmp_path,
+            session=session,
+            start_year=2021,
+            end_year=2022,
+            **kwargs,
         )
 
     first, second, forced = run(), run(), run(force=True)
 
-    assert first == {"downloaded": 2, "reused": 0}
-    assert second == {"downloaded": 0, "reused": 2}
-    assert forced == {"downloaded": 2, "reused": 0}
+    assert first == forced == {"t100": ["2021", "2022"]}
+    assert second == {"t100": []}
+    assert session.years == [2021, 2022, 2021, 2022]
     assert files(tmp_path) == ["t100"]
     assert files(tmp_path / "t100") == ["2021.parquet", "2022.parquet", "manifest.json"]
 

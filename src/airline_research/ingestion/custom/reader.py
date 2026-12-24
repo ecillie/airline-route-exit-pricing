@@ -9,7 +9,7 @@ import pyarrow.parquet as pq
 from ..common.manifest import _sha256, read_manifest
 from .schema import PERIOD
 
-INGEST_COMMAND = "airline_research.ingestion.custom.ingest_custom(csv_path, folder)"
+INGEST_COMMAND = "uv run airline-research ingest --only custom"
 
 
 def read_custom(folder: Path, columns: Sequence[str] | None = None) -> pd.DataFrame:

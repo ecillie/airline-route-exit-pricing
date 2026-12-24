@@ -1,17 +1,10 @@
-"""Selective command-line runner for ULCC robustness checks."""
+"""Run the ULCC robustness checks and record the run's manifest."""
 
-import argparse
 import json
-import sys
 from typing import cast
 
-from ...models.ulcc.event_study import (
-    DEFAULT_OUTCOMES,
-    estimate_drop_event_period,
-    estimate_event_study,
-)
+from ...models.ulcc.event_study import estimate_drop_event_period, estimate_event_study
 from ...models.ulcc.followup.run import used_prospective_controls
-from ...util.paths import models_dir
 from ...visualizations.robustness_figures import (
     plot_event_study,
     plot_specification_stability,
@@ -23,42 +16,8 @@ from .checks import (
     require_input_tables,
     summarize_specification_stability,
 )
-from .domain import RobustnessOptions, robustness_options_from_namespace
+from .domain import RobustnessOptions
 from .use_cases import RobustnessDependencies, run_robustness_checks
-
-CHECKS = (
-    "parallel-trends",
-    "event-study",
-    "spillover",
-    "drop-event",
-    "specification-stability",
-    "all",
-)
-SPILLOVER_OUTCOMES = (
-    "log1p_spillover_t100_passengers",
-    "log1p_spillover_departures",
-    "log1p_spillover_seats",
-    "log_spillover_average_fare",
-)
-
-
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description="Run only explicitly selected ULCC robustness checks."
-    )
-    parser.add_argument("--checks", nargs="+", required=True, choices=CHECKS)
-    parser.add_argument("--outcomes", nargs="+", default=list(DEFAULT_OUTCOMES))
-    parser.add_argument("--spillover-outcomes", nargs="+", default=list(SPILLOVER_OUTCOMES))
-    parser.add_argument("--min-event-time", type=int, default=-4)
-    parser.add_argument("--max-event-time", type=int, default=4)
-    parser.add_argument("--reference-period", type=int, default=-1)
-    return parser
-
-
-def resolve_checks(requested: list[str]) -> set[str]:
-    if "all" in requested:
-        return set(CHECKS).difference({"all"})
-    return set(requested)
 
 
 def run_and_record(
@@ -95,13 +54,3 @@ def run_and_record(
         return manifest, None, errors
     causes = "; ".join(f"{name} ({cause})" for name, cause in failed_checks.items())
     return manifest, f"Checks failed for {causes}", errors
-
-
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    options = robustness_options_from_namespace(args, models_dir())
-    _, failure, _ = run_and_record(options)
-    if failure:
-        print(f"error: {failure}", file=sys.stderr)
-        return 2
-    return 0

@@ -1,18 +1,12 @@
-"""Command-line entry point for risk-set control matching."""
+"""Options for ``model --only ulcc_matching``: risk-set control matching."""
 
 import argparse
 
-from ..models.ulcc.matching import run_ulcc_matching
-from .matching.domain import matching_options_from_namespace
+from ...models.ulcc.matching import run_ulcc_matching
+from ...ulcc.matching.domain import matching_options_from_namespace
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description=(
-            "Automatically match ULCC-exit markets to contemporaneous at-risk "
-            "control markets and build a stacked event-study panel."
-        )
-    )
+def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--controls-per-treated", type=int, default=1)
     parser.add_argument(
         "--pre-event-quarters",
@@ -88,21 +82,22 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-pre-departures", type=float, default=12)
     parser.add_argument("--max-gap-quarters", type=int, default=0)
     parser.add_argument("--require-other-service-quarters", type=int, default=5)
-    return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
+def run(args: argparse.Namespace) -> None:
+    """Match controls for the saved ULCC exits, then print the diagnostics.
+
+    A flag that only global balance matching reads raises ``ValueError`` unless
+    ``--no-prospective-controls`` is given.
+    """
     if args.prospective_controls:
         for flag, value in (
             ("--balance-tolerance", args.balance_tolerance),
             ("--max-control-reuse", args.max_control_reuse),
         ):
             if value is not None:
-                parser.error(f"{flag} applies only with --no-prospective-controls")
+                raise ValueError(f"{flag} applies only with --no-prospective-controls")
     options = matching_options_from_namespace(args)
     paths = run_ulcc_matching(rules=options.exit_rules, settings=options.match_settings)
     print(paths["diagnostics"].read_text(encoding="utf-8"), end="")
     print(f"\nWrote control-matching outputs to {paths['diagnostics'].parent.resolve()}")
-    return 0

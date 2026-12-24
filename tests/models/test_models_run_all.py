@@ -1,4 +1,4 @@
-"""run_all and its command run the models in order and skip what a failure feeds."""
+"""run_all and `airline-research model` run the models and skip what a failure feeds."""
 
 from pathlib import Path
 from unittest.mock import create_autospec
@@ -6,8 +6,9 @@ from unittest.mock import create_autospec
 import pytest
 from test_ulcc_followup_run import write_exits
 
+from airline_research.cli import main
 from airline_research.models import run_all as run_module
-from airline_research.models.run_all import ModelError, main, run_all
+from airline_research.models.run_all import ModelError, run_all
 
 # Each run's name and the function it calls, in the order they run.
 FUNCTIONS = {
@@ -110,14 +111,13 @@ def test_a_failure_skips_only_the_runs_that_need_it(failed, skipped, calls, erro
     assert raised.value.written == paths(*(run for run in ran if run != failed))
     assert f"{failed} (ValueError: bad input)" in str(raised.value)
     out = capsys.readouterr().out
-    assert f"{failed}: failed: ValueError: bad input\n" in out
     assert all(f"{run}: skipped: needs {needed}\n" in out for run, needed in skipped.items())
 
 
 @pytest.mark.usefixtures("runners")
 @pytest.mark.parametrize("run", RUNS)
-def test_the_command_with_only_runs_exactly_that_model(run, calls):
-    main(["--only", run])
+def test_a_named_model_runs_alone(run, calls):
+    run_all(run)
 
     assert [name for name, _ in calls] == [run]
 
@@ -128,7 +128,7 @@ def test_an_unknown_name_is_refused_before_anything_runs(name, calls, capsys):
     with pytest.raises(ValueError, match="ulcc_thesis_adaptation"):
         run_all(name)
     with pytest.raises(SystemExit) as raised:
-        main(["--only", name])
+        main(["model", "--only", name])
 
     assert raised.value.code == 2
     assert "ulcc_thesis_adaptation" in capsys.readouterr().err
@@ -141,11 +141,11 @@ def test_the_command_exits_with_one_line_naming_failures_and_skips(errors):
     errors["ulcc_followup"] = ValueError("bad match")
 
     with pytest.raises(SystemExit) as raised:
-        main([])
+        main(["model"])
 
     # A string code is printed alone and exits with status 1.
     assert raised.value.code == (
-        "Models failed for route_exits (FileNotFoundError: no monthly routes); "
+        "ModelError: Models failed for route_exits (FileNotFoundError: no monthly routes); "
         "ulcc_followup (ValueError: bad match); skipped ulcc_thesis_adaptation"
     )
     assert raised.value.__suppress_context__

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..ingestion.airports import download_master, read_master
+from ..ingestion.airports import read_master
 from ..ingestion.airports.download import PERIOD as MASTER_PERIOD
 from ..ingestion.common.manifest import read_manifest
 
@@ -35,11 +35,6 @@ def discover_airport_sources(inputs: Sequence[Path]) -> list[AirportSource]:
             raise FileNotFoundError(f"No downloaded periods found in input folder {folder}.")
         sources.append(AirportSource(label=label, folder=folder, periods=periods))
     return sources
-
-
-def download_master_coordinate(folder: Path, *, refresh: bool = False) -> str:
-    """Fetch the master when it is not recorded (or on refresh); report what happened."""
-    return "downloaded" if download_master(folder, refresh=refresh) else "reused"
 
 
 def master_retrieved_at(folder: Path) -> str:

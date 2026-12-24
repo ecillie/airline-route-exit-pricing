@@ -1,6 +1,5 @@
 """Run every topic cleaner in order, or one named topic."""
 
-import argparse
 from collections.abc import Callable
 from pathlib import Path
 
@@ -68,28 +67,9 @@ def run_all(
             written[name] = _TOPICS[name](raw, base_dir)
         except Exception as exc:
             failures[name] = exc
-            print(f"{name}: failed: {_describe(exc)}", flush=True)
         else:
             print(f"{name}: {len(written[name])} tables written", flush=True)
     if failures:
         cause = ExceptionGroup("cleaning topic failures", list(failures.values()))
         raise CleaningError(failures, written) from cause
     return written
-
-
-def main(argv: list[str] | None = None) -> None:
-    """Clean every topic, or the one named by ``--only``, from the command line.
-
-    A failed topic exits non-zero with ``CleaningError``'s message and no traceback.
-    """
-    parser = argparse.ArgumentParser(description="Clean the raw data into each topic's tables")
-    parser.add_argument("--only", choices=list(_TOPICS), help="clean only this topic")
-    args = parser.parse_args(argv)
-    try:
-        run_all(args.only)
-    except CleaningError as error:
-        raise SystemExit(str(error)) from None
-
-
-if __name__ == "__main__":
-    main()

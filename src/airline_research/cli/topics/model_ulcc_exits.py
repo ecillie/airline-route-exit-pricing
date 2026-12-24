@@ -1,8 +1,8 @@
-"""Command-line wrapper around the quarterly ULCC-exit model run."""
+"""Options of ``model --only ulcc_exits``, the quarterly ULCC-exit model run."""
 
 import argparse
 
-from ..models.ulcc import (
+from ...models.ulcc import (
     DEFAULT_EXIT_RULES,
     ULCC_DEFAULT,
     ExitRules,
@@ -10,10 +10,7 @@ from ..models.ulcc import (
 )
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description="Create an expanded, staggered-DiD-ready ULCC exit dataset."
-    )
+def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--ulcc",
         nargs="+",
@@ -50,15 +47,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_EXIT_RULES.require_other_service_quarters,
         help="Post-exit quarters in which another carrier must serve the market.",
     )
-    return parser
 
 
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    return build_parser().parse_args(argv)
-
-
-def main(argv: list[str] | None = None) -> int:
-    args = parse_args(argv)
+def run(args: argparse.Namespace) -> None:
     paths = run_ulcc_exit_model(
         ulcc_codes=args.ulcc,
         rules=ExitRules(
@@ -75,4 +66,3 @@ def main(argv: list[str] | None = None) -> int:
     summary = paths["diagnostics"]
     print(summary.read_text(encoding="utf-8"))
     print(f"Wrote outputs to {summary.parent.resolve()}")
-    return 0

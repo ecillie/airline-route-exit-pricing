@@ -200,7 +200,7 @@ def test_missing_cleaned_table_names_the_file_and_command(sample, tmp_path, leve
         run_exit_model(carrier_level=level, cleaned_base_dir=cleaned, base_dir=tmp_path / "out")
 
     assert str(cleaned / "route_exits" / f"{missing}.parquet") in str(error.value)
-    assert "python -m airline_research.cleaning.run_all --only route_exits" in str(error.value)
+    assert "uv run airline-research clean --only route_exits" in str(error.value)
     assert not (tmp_path / "out").exists()
 
 

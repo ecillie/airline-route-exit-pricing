@@ -1,15 +1,17 @@
 """The ulcc matching run over the exits run's tables, and the command that wraps it."""
 
 import json
+from dataclasses import asdict
 
 import pandas as pd
 import pytest
 
 from airline_research.cleaning.output import write_table
+from airline_research.cli import main
+from airline_research.cli.topics import model_ulcc_matching
 from airline_research.models.ulcc import run as exits_run
 from airline_research.models.ulcc import run_ulcc_exit_model
 from airline_research.models.ulcc.matching import run, run_ulcc_matching
-from airline_research.ulcc import match_cli
 from airline_research.util.parquet_tables import read_table
 
 QUARTERS = pd.period_range("2019Q1", "2021Q2", freq="Q")
@@ -56,6 +58,10 @@ def write_exits(tmp_path, markets):
     return models
 
 
+def match(*options):
+    main(["model", "--only", "ulcc_matching", *options])
+
+
 def test_writes_the_tables_and_diagnostics_beside_the_exits_run(tmp_path, monkeypatch):
     models = write_exits(tmp_path, ["ATL-ORD", "BOS-DEN"])
     exits_diagnostics = (models / "ulcc" / "diagnostics.json").read_text()
@@ -82,12 +88,12 @@ def test_writes_the_tables_and_diagnostics_beside_the_exits_run(tmp_path, monkey
 def test_command_passes_its_settings_replaces_results_and_prints(tmp_path, monkeypatch, capsys):
     models = write_exits(tmp_path, ["ATL-ORD", "BOS-DEN", "LAX-SEA"])
     monkeypatch.setattr(run, "models_dir", lambda: models)
-    assert match_cli.main([]) == 0
+    match()
     assert len(read_table("ulcc", "matched_control_pairs", base_dir=models)) == 1
     capsys.readouterr()
 
     options = ["--controls-per-treated", "2", "--min-pre-departures", "1"]
-    assert match_cli.main(options) == 0
+    match(*options)
 
     assert len(read_table("ulcc", "matched_control_pairs", base_dir=models)) == 2
     text = (models / "ulcc" / "matching_diagnostics.json").read_text()
@@ -118,7 +124,7 @@ def test_command_selects_the_matching_design(
     models = write_exits(tmp_path, ["ATL-ORD", "BOS-DEN"])
     monkeypatch.setattr(run, "models_dir", lambda: models)
 
-    assert match_cli.main(options) == 0
+    match(*options)
 
     text = (models / "ulcc" / "matching_diagnostics.json").read_text()
     settings = json.loads(text)["match_settings"]
@@ -137,26 +143,77 @@ def test_command_before_the_exits_run_says_what_to_run(tmp_path, monkeypatch, mi
     monkeypatch.setattr(exits_run, "models_dir", lambda: models)
     monkeypatch.setattr(run, "models_dir", lambda: models)
 
-    with pytest.raises(FileNotFoundError) as error:
-        match_cli.main([])
+    with pytest.raises(SystemExit) as error:
+        match()
 
-    assert str(models / "ulcc" / f"{missing}.parquet") in str(error.value)
-    assert "uv run python expand_ulcc_dataset.py" in str(error.value)
+    message = str(error.value.code)
+    assert message.startswith("FileNotFoundError: ")
+    assert str(models / "ulcc" / f"{missing}.parquet") in message
+    assert "uv run airline-research model --only ulcc_exits" in message
     assert set((models / "ulcc").iterdir()) == before
 
 
 @pytest.mark.parametrize("options", [["--max-control-reuse", "1"], ["--balance-tolerance", "0.05"]])
-def test_command_rejects_constraints_prospective_matching_ignores(options, capsys):
-    with pytest.raises(SystemExit):
-        match_cli.main(options)
+def test_command_rejects_constraints_prospective_matching_ignores(tmp_path, monkeypatch, options):
+    models = write_exits(tmp_path, ["ATL-ORD", "BOS-DEN"])
+    monkeypatch.setattr(run, "models_dir", lambda: models)
+    before = set((models / "ulcc").iterdir())
 
-    error = capsys.readouterr().err
-    assert f"{options[0]} applies only with --no-prospective-controls" in error
+    with pytest.raises(SystemExit) as error:
+        match(*options)
+
+    assert f"{options[0]} applies only with --no-prospective-controls" in str(error.value.code)
+    assert set((models / "ulcc").iterdir()) == before
 
 
 @pytest.mark.parametrize("option", ["--input-dir", "--output-dir"])
 def test_command_rejects_folder_options(option, capsys):
     with pytest.raises(SystemExit):
-        match_cli.build_parser().parse_args([option, "x"])
+        match(option, "x")
 
     assert "unrecognized arguments" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("pre_flag", "post_flag"),
+    [("--pre-event-quarters", "--post-event-quarters"), ("--pre-periods", "--post-periods")],
+)
+def test_command_hands_every_option_to_the_matching_run(tmp_path, monkeypatch, pre_flag, post_flag):
+    diagnostics = tmp_path / "matching_diagnostics.json"
+    diagnostics.write_text("{}")
+    calls = []
+
+    def record(**kwargs):
+        calls.append(kwargs)
+        return {"diagnostics": diagnostics}
+
+    monkeypatch.setattr(model_ulcc_matching, "run_ulcc_matching", record)
+
+    match(
+        *("--no-prospective-controls", "--require-full-sample-presence"),
+        *("--controls-per-treated", "1", pre_flag, "2", post_flag, "3"),
+        *("--max-distance", "1.5", "--balance-tolerance", "0.2", "--max-control-reuse", "4"),
+        *("--min-pre-quarters", "6", "--min-post-quarters", "7"),
+        *("--min-pre-active-quarters", "3", "--min-pre-departures", "9.5"),
+        *("--max-gap-quarters", "1", "--require-other-service-quarters", "2"),
+    )
+
+    (call,) = calls
+    assert asdict(call["rules"]) == {
+        "min_pre_quarters": 6,
+        "min_post_quarters": 7,
+        "min_pre_departures": 9.5,
+        "min_pre_active_quarters": 3,
+        "max_gap_quarters": 1,
+        "require_other_service_quarters": 2,
+    }
+    assert asdict(call["settings"]) == {
+        "controls_per_treated": 1,
+        "pre_event_quarters": 2,
+        "post_event_quarters": 3,
+        "max_distance": 1.5,
+        "balance_tolerance": 0.2,
+        "max_control_reuse": 4,
+        "require_full_sample_presence": True,
+        "require_same_carrier": True,
+    }

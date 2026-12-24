@@ -1,13 +1,17 @@
-"""Redraw every report from the saved tables, or one named report, without running a model."""
+"""Redraw every report from the saved tables, or one named report, without running a model.
 
-import argparse
+The airport locations report reads raw data and is built only when named.
+"""
+
 from collections.abc import Callable
 from pathlib import Path
 
+from ..airports.domain import AirportLocationOptions
 from ..util.paths import outputs_dir
+from .airports import write_airport_reports
 from .robustness_figures import redraw_robustness_figures
 from .route_exits.rebuild import rebuild_route_exit_reports
-from .scoring import OUTPUT_FOLDER, WORKBOOK_NAME, write_scoring_workbook
+from .scoring import OUTPUT_FOLDER, write_scoring_reports
 
 
 def _route_exits(cleaned: Path | None, models: Path | None, output: Path) -> tuple[Path, ...]:
@@ -15,9 +19,9 @@ def _route_exits(cleaned: Path | None, models: Path | None, output: Path) -> tup
 
 
 def _scoring(cleaned: Path | None, models: Path | None, output: Path) -> tuple[Path, ...]:
-    path = output / OUTPUT_FOLDER / WORKBOOK_NAME
-    write_scoring_workbook(path, cleaned_base_dir=cleaned, models_base_dir=models)
-    return (path,)
+    return write_scoring_reports(
+        output / OUTPUT_FOLDER, cleaned_base_dir=cleaned, models_base_dir=models
+    )
 
 
 def _robustness_figures(
@@ -31,12 +35,26 @@ def _robustness_figures(
     return figures.written
 
 
+def _airports(cleaned: Path | None, models: Path | None, output: Path) -> tuple[Path, ...]:
+    defaults = AirportLocationOptions()
+    return write_airport_reports(
+        AirportLocationOptions(
+            output=output / defaults.output.name,
+            diagnostics=output / defaults.diagnostics.name,
+        )
+    )
+
+
 # Each report's build function, given the cleaned, models and output folders.
 _REPORTS: dict[str, Callable[[Path | None, Path | None, Path], tuple[Path, ...]]] = {
     "route_exits": _route_exits,
     "scoring": _scoring,
     "robustness_figures": _robustness_figures,
+    "airports": _airports,
 }
+
+# Reports left out when no report is named.
+_NAMED_ONLY = frozenset({"airports"})
 
 
 class ReportError(RuntimeError):
@@ -67,7 +85,9 @@ def run_all(
     models_base_dir: Path | None = None,
     output_dir: Path | None = None,
 ) -> dict[str, tuple[Path, ...]]:
-    """Build report ``only``, or every report when it is None; return the written paths by report.
+    """Build report ``only``, or every report but ``airports`` when it is None.
+
+    Returns the written paths by report.
 
     The cleaned tables are read under ``cleaned_base_dir``, which defaults to
     ``cleaned_dir()``, the model tables under ``models_base_dir``, which defaults to
@@ -79,7 +99,7 @@ def run_all(
     """
     if only is not None and only not in _REPORTS:
         raise ValueError(f"Unknown report {only!r}; expected one of {list(_REPORTS)}")
-    names = _REPORTS if only is None else [only]
+    names = [name for name in _REPORTS if name not in _NAMED_ONLY] if only is None else [only]
     output = outputs_dir() if output_dir is None else output_dir
     written: dict[str, tuple[Path, ...]] = {}
     failures: dict[str, Exception] = {}
@@ -88,28 +108,9 @@ def run_all(
             written[name] = _REPORTS[name](cleaned_base_dir, models_base_dir, output)
         except Exception as exc:
             failures[name] = exc
-            print(f"{name}: failed: {_describe(exc)}", flush=True)
         else:
             print(f"{name}: {len(written[name])} files written", flush=True)
     if failures:
         cause = ExceptionGroup("report failures", list(failures.values()))
         raise ReportError(failures, written) from cause
     return written
-
-
-def main(argv: list[str] | None = None) -> None:
-    """Build every report, or the one named by ``--only``, from the command line.
-
-    A failed report exits non-zero with ``ReportError``'s message and no traceback.
-    """
-    parser = argparse.ArgumentParser(description="Redraw the reports from the saved tables")
-    parser.add_argument("--only", choices=list(_REPORTS), help="build only this report")
-    args = parser.parse_args(argv)
-    try:
-        run_all(args.only)
-    except ReportError as error:
-        raise SystemExit(str(error)) from None
-
-
-if __name__ == "__main__":
-    main()

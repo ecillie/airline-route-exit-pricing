@@ -6,14 +6,17 @@ import pandas as pd
 import pytest
 
 from airline_research.cleaning.business_model import METRIC_SPECS
+from airline_research.cli import main
 from airline_research.models.business_model import run_scoring_model, scoring
 from airline_research.models.route_exits import run_exit_model
 from airline_research.util import paths
 from airline_research.util.parquet_tables import write_table
-from airline_research.visualizations.run_all import ReportError, main, run_all
+from airline_research.visualizations.run_all import ReportError, run_all
 
 ROUTE_EXIT_FILES = ("airline_route_exits.txt", "route_exit_summary_tables.xlsx")
 WORKBOOK = "business_model_spectrum/business_model_spectrum.xlsx"
+DIAGNOSTICS = "business_model_spectrum/diagnostics.json"
+SCORING_FILES = (WORKBOOK, DIAGNOSTICS)
 FIGURES = (
     "ulcc/robustness_checks/event_study_log_average_fare.png",
     "ulcc/robustness_checks/spillover_event_study_log1p_spillover_seats.png",
@@ -117,12 +120,12 @@ def written_under(folder):
 
 
 def test_the_command_writes_every_report_from_the_saved_tables(project, capsys):
-    main([])
+    main(["visualize"])
 
-    assert written_under(project / "outputs") == {*ROUTE_EXIT_FILES, WORKBOOK, *FIGURES}
+    assert written_under(project / "outputs") == {*ROUTE_EXIT_FILES, *SCORING_FILES, *FIGURES}
     assert capsys.readouterr().out == (
         "route_exits: 2 files written\n"
-        "scoring: 1 files written\n"
+        "scoring: 2 files written\n"
         "robustness_figures: 3 files written\n"
     )
 
@@ -130,21 +133,22 @@ def test_the_command_writes_every_report_from_the_saved_tables(project, capsys):
 @pytest.mark.parametrize(
     ("missing", "report", "others"),
     [
-        ("route_exits", "route_exits", {WORKBOOK, *FIGURES}),
+        ("route_exits", "route_exits", {*SCORING_FILES, *FIGURES}),
         ("business_model", "scoring", {*ROUTE_EXIT_FILES, *FIGURES}),
     ],
 )
 def test_a_report_that_cannot_be_built_is_named_after_the_others_are_written(
-    project, capsys, missing, report, others
+    project, missing, report, others
 ):
     shutil.rmtree(project / "data" / "models" / missing)
 
     with pytest.raises(SystemExit) as stopped:
-        main([])
+        main(["visualize"])
 
     # A string code is printed alone and exits with status 1.
-    assert stopped.value.code.startswith(f"Reports failed for {report} (FileNotFoundError: ")
-    assert f"{report}: failed: FileNotFoundError: " in capsys.readouterr().out
+    assert stopped.value.code.startswith(
+        f"ReportError: Reports failed for {report} (FileNotFoundError: "
+    )
     assert written_under(project / "outputs") == others
 
 
@@ -162,7 +166,7 @@ def test_an_unreadable_figure_table_fails_only_the_figures(project):
 def test_missing_figure_tables_are_listed_and_the_command_succeeds(project, capsys):
     shutil.rmtree(project / "data" / "models" / "ulcc")
 
-    main([])
+    main(["visualize"])
 
     out = capsys.readouterr().out
     for table in (
@@ -172,7 +176,7 @@ def test_missing_figure_tables_are_listed_and_the_command_succeeds(project, caps
     ):
         assert f"robustness_figures: skipped {table}: not saved\n" in out
     assert "robustness_figures: 0 files written\n" in out
-    assert written_under(project / "outputs") == {*ROUTE_EXIT_FILES, WORKBOOK}
+    assert written_under(project / "outputs") == {*ROUTE_EXIT_FILES, *SCORING_FILES}
 
 
 def test_only_builds_the_named_report_under_the_given_folders(project, tmp_path):
@@ -183,8 +187,8 @@ def test_only_builds_the_named_report_under_the_given_folders(project, tmp_path)
         output_dir=tmp_path / "elsewhere",
     )
 
-    assert result == {"scoring": (tmp_path / "elsewhere" / WORKBOOK,)}
-    assert written_under(tmp_path / "elsewhere") == {WORKBOOK}
+    assert result == {"scoring": tuple(tmp_path / "elsewhere" / name for name in SCORING_FILES)}
+    assert written_under(tmp_path / "elsewhere") == set(SCORING_FILES)
     assert not (project / "outputs").exists()
 
 

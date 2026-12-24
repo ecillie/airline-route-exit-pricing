@@ -1,16 +1,18 @@
-"""Build the spectrum scoring workbook from the saved tables."""
+"""Build the spectrum scoring workbook and diagnostics from the saved tables."""
 
+import json
 from pathlib import Path
 
 import pandas as pd
 
 from ..cleaning.business_model import METRIC_SPECS
-from ..models.business_model import INDEX_NAMES
+from ..models.business_model import INDEX_NAMES, read_scoring_settings
 from ..util.parquet_tables import read_table
 from ..util.paths import cleaned_dir, models_dir
 
 OUTPUT_FOLDER = "business_model_spectrum"
 WORKBOOK_NAME = "business_model_spectrum.xlsx"
+DIAGNOSTICS_NAME = "diagnostics.json"
 _TOPIC = "business_model"
 
 
@@ -94,3 +96,42 @@ def write_scoring_workbook(
     with pd.ExcelWriter(output_path, engine="openpyxl") as writer:
         for name, frame in sheets.items():
             frame.to_excel(writer, sheet_name=name, index=False)
+
+
+def write_scoring_reports(
+    output_folder: Path,
+    *,
+    cleaned_base_dir: Path | None = None,
+    models_base_dir: Path | None = None,
+) -> tuple[Path, Path]:
+    """Write the workbook and diagnostics into ``output_folder`` and return their paths.
+
+    The tables are read as ``write_scoring_workbook`` reads them, and ``strict`` comes from
+    the settings saved by the model run. Missing settings raise ``FileNotFoundError`` before
+    anything is written.
+    """
+    cleaned = cleaned_dir() if cleaned_base_dir is None else cleaned_base_dir
+    models = models_dir() if models_base_dir is None else models_base_dir
+    settings = read_scoring_settings(models / _TOPIC / "carrier_spectrum_scores.parquet")
+    workbook = output_folder / WORKBOOK_NAME
+    write_scoring_workbook(workbook, cleaned_base_dir=cleaned, models_base_dir=models)
+
+    raw_metrics = read_table(_TOPIC, "carrier_year_raw_metrics", base_dir=cleaned)
+    carrier_scores = read_table(_TOPIC, "carrier_spectrum_scores", base_dir=models)
+    diagnostics = {
+        "method": "Lohmann and Koo (2013) six-index airline business-model spectrum",
+        "normalization": (
+            "Legacy Excel PERCENTRANK across all observed carrier-years for each metric; "
+            "metric ranks averaged within six equally weighted indices; index scores averaged "
+            "to form the spectrum score."
+        ),
+        "spectrum": {"lcc": 0, "fsnc": 1},
+        "scope": "Scheduled domestic passenger service (T-100 class F)",
+        "strict": settings["strict"],
+        "carrier_years": len(raw_metrics),
+        "carriers": int(raw_metrics["carrier"].nunique()),
+        "complete_carrier_scores": int(carrier_scores["score_complete"].sum()),
+    }
+    diagnostics_path = output_folder / DIAGNOSTICS_NAME
+    diagnostics_path.write_text(json.dumps(diagnostics, indent=2) + "\n", encoding="utf-8")
+    return workbook, diagnostics_path

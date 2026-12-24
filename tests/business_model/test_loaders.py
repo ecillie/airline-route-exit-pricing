@@ -600,7 +600,10 @@ def test_cbd_distances_return_the_empty_frame_without_a_recorded_table(tmp_path,
 def test_cbd_distances_let_a_stale_or_missing_csv_error_through(cbd_folder):
     csv = cbd_folder / "airport_cbd_distances.csv"
     csv.write_text(csv.read_text() + cbd_line("AA", 2021, "SEA", 99) + "\n")
-    with pytest.raises(ValueError, match="changed since it was ingested; run airline_research"):
+    with pytest.raises(
+        ValueError,
+        match="changed since it was ingested; run uv run airline-research ingest --only custom",
+    ):
         business_data.match_cbd_distances(cbd_folder, top_airports_frame())
     csv.unlink()
     with pytest.raises(ValueError, match="airport_cbd_distances.csv is missing; restore it"):

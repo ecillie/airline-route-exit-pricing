@@ -6,10 +6,10 @@ import pyarrow as pa
 import pytest
 
 from airline_research.business_model import data as business_data
-from airline_research.business_model import download as business_download
 from airline_research.dataset_builder import flights_pipeline
 from airline_research.ingestion.common.manifest import read_manifest
 from airline_research.ingestion.db1b.schema import DB1B_SCHEMA, HEADER
+from airline_research.ingestion.run_all import run_all
 from airline_research.ulcc import data as ulcc_data
 from airline_research.ulcc import download as ulcc_download
 
@@ -111,27 +111,27 @@ def test_ulcc_download_caps_the_range_at_the_last_published_quarter(folder):
     assert sorted(read_manifest(folder)) == ["2025Q1", "2025Q2"]
 
 
-def test_business_model_collect_writes_only_into_db1b_and_counts_reuse(tmp_path, monkeypatch):
+def test_year_limited_ingest_writes_only_into_db1b_and_refetches_when_forced(tmp_path):
     session = FakeSession()
-    monkeypatch.setattr(business_download.requests, "Session", lambda: session)
 
-    first = business_download.collect(
-        root=tmp_path, start_year=2021, end_year=2021, datasets=["db1b"]
-    )
-    second = business_download.collect(
-        root=tmp_path, start_year=2021, end_year=2021, datasets=["db1b"]
-    )
-    forced = business_download.collect(
-        root=tmp_path, start_year=2021, end_year=2021, datasets=["db1b"], force=True
-    )
+    def run(**kwargs):
+        return run_all(
+            "db1b",
+            raw_folder=tmp_path,
+            session=session,
+            start_year=2021,
+            end_year=2021,
+            **kwargs,
+        )
 
-    assert first == {"downloaded": 4, "reused": 0}
-    assert second == {"downloaded": 0, "reused": 4}
-    assert forced == {"downloaded": 4, "reused": 0}
+    first, second, forced = run(), run(), run(force=True)
+
+    quarters = [f"2021Q{q}" for q in range(1, 5)]
+    assert first == forced == {"db1b": quarters}
+    assert second == {"db1b": []}
+    assert len(session.urls) == 8
     assert files(tmp_path) == ["db1b"]
-    assert files(tmp_path / "db1b") == [f"2021Q{q}.parquet" for q in range(1, 5)] + [
-        "manifest.json"
-    ]
+    assert files(tmp_path / "db1b") == [f"{q}.parquet" for q in quarters] + ["manifest.json"]
 
 
 def test_ulcc_loader_aggregates_manifest_quarters_inside_the_range(folder):

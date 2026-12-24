@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from airline_research.cleaning.output import write_table
+from airline_research.cli import main
 from airline_research.models.ulcc import run_ulcc_exit_model
 from airline_research.models.ulcc.followup import FollowupSettings, run, run_ulcc_followup
 from airline_research.models.ulcc.matching import (
@@ -14,8 +15,6 @@ from airline_research.models.ulcc.matching import (
     run_ulcc_matching,
 )
 from airline_research.models.ulcc.matching import run as matching_run
-from airline_research.ulcc import match_cli
-from airline_research.ulcc.control_followup import cli
 from airline_research.util.parquet_tables import read_table
 
 QUARTERS = pd.period_range("2019Q1", "2021Q2", freq="Q")
@@ -34,7 +33,8 @@ TABLES = (
 )
 TREATED = ("ATL-ORD", "ATL-MIA", "ATL-DFW")
 CONTROLS = ("BOS-DEN", "LAX-SEA", "JFK-SFO", "PHX-LAS", "IAH-MSP", "DTW-CLT")
-MATCHING_COMMAND = "`uv run python match_ulcc_controls.py`"
+MATCHING_COMMAND = "`uv run airline-research model --only ulcc_matching`"
+COMMAND = ["model", "--only", "ulcc_followup"]
 
 
 def write_exits(tmp_path):
@@ -104,10 +104,16 @@ def test_writes_every_table_and_the_diagnostics_without_csv(tmp_path, monkeypatc
 def test_command_passes_its_settings_replaces_results_and_prints(tmp_path, monkeypatch, capsys):
     models = write_matching(tmp_path)
     monkeypatch.setattr(run, "models_dir", lambda: models)
-    assert cli.main([]) == 0
+    main(COMMAND)
     capsys.readouterr()
 
     options = [
+        "--distance-penalty",
+        "0.2",
+        "--concentration-penalty",
+        "0.3",
+        "--candidate-count",
+        "4",
         "--control-count",
         "1",
         "--running-penalty",
@@ -118,12 +124,15 @@ def test_command_passes_its_settings_replaces_results_and_prints(tmp_path, monke
         "complete-set",
         "--disable-sequential-calibration",
     ]
-    assert cli.main(options) == 0
+    main([*COMMAND, *options])
 
     chosen = read_table("ulcc/followup", "preselected_controls", base_dir=models)
     assert len(chosen) == len(TREATED)
     text = (models / "ulcc" / "followup" / "diagnostics.json").read_text()
     settings = json.loads(text)["options"]
+    assert settings["distance_penalty"] == 0.2
+    assert settings["concentration_penalty"] == 0.3
+    assert settings["candidate_count"] == 4
     assert settings["control_count"] == 1
     assert settings["running_penalty"] == 3.0
     assert settings["censor_after_inactive_quarters"] == 2
@@ -137,8 +146,8 @@ def test_follows_a_match_run_with_no_options(tmp_path, monkeypatch):
     monkeypatch.setattr(matching_run, "models_dir", lambda: models)
     monkeypatch.setattr(run, "models_dir", lambda: models)
 
-    assert match_cli.main([]) == 0
-    assert cli.main([]) == 0
+    main(["model", "--only", "ulcc_matching"])
+    main(COMMAND)
 
     assert (models / "ulcc" / "followup" / "diagnostics.json").is_file()
 
@@ -148,34 +157,30 @@ def test_refuses_a_match_run_without_prospective_controls(tmp_path, monkeypatch,
     monkeypatch.setattr(matching_run, "models_dir", lambda: models)
     monkeypatch.setattr(run, "models_dir", lambda: models)
     # Global balance is infeasible on these few markets.
-    assert match_cli.main(["--no-prospective-controls", "--disable-global-balance"]) == 0
-    capsys.readouterr()
+    options = ["--no-prospective-controls", "--disable-global-balance"]
+    main(["model", "--only", "ulcc_matching", *options])
 
-    with pytest.raises(SystemExit):
-        cli.main([])
-
-    assert "did not use prospective controls" in capsys.readouterr().err
+    with pytest.raises(SystemExit, match="did not use prospective controls"):
+        main(COMMAND)
 
 
 @pytest.mark.parametrize(
     ("missing", "command"),
     [
-        ("market_quarter_panel", "uv run python expand_ulcc_dataset.py"),
+        ("market_quarter_panel", "uv run airline-research model --only ulcc_exits"),
         ("matching_features", MATCHING_COMMAND),
         ("matched_control_pairs", MATCHING_COMMAND),
     ],
 )
-def test_command_before_an_earlier_stage_says_what_to_run(
-    tmp_path, monkeypatch, capsys, missing, command
-):
+def test_command_before_an_earlier_stage_says_what_to_run(tmp_path, monkeypatch, missing, command):
     models = write_matching(tmp_path)
     (models / "ulcc" / f"{missing}.parquet").unlink()
     monkeypatch.setattr(run, "models_dir", lambda: models)
 
-    with pytest.raises(SystemExit):
-        cli.main([])
+    with pytest.raises(SystemExit) as raised:
+        main(COMMAND)
 
-    message = capsys.readouterr().err
+    message = str(raised.value)
     assert str(models / "ulcc" / f"{missing}.parquet") in message
     assert command in message
     assert not (models / "ulcc" / "followup").exists()
@@ -186,17 +191,17 @@ def test_command_before_an_earlier_stage_says_what_to_run(
     [(False, "did not use prospective controls"), (True, "are missing")],
 )
 def test_command_without_a_prospective_match_says_what_to_run(
-    tmp_path, monkeypatch, capsys, diagnostics_removed, reason
+    tmp_path, monkeypatch, diagnostics_removed, reason
 ):
     models = write_matching(tmp_path, design=MatchSettings)
     if diagnostics_removed:
         (models / "ulcc" / "matching_diagnostics.json").unlink()
     monkeypatch.setattr(run, "models_dir", lambda: models)
 
-    with pytest.raises(SystemExit):
-        cli.main([])
+    with pytest.raises(SystemExit) as raised:
+        main(COMMAND)
 
-    message = capsys.readouterr().err
+    message = str(raised.value)
     assert reason in message
     assert MATCHING_COMMAND in message
     assert not (models / "ulcc" / "followup").exists()
@@ -220,6 +225,6 @@ def test_rejects_settings_out_of_range(tmp_path, settings):
 @pytest.mark.parametrize("option", ["--input-dir", "--risk-set-dir", "--output-dir"])
 def test_command_rejects_folder_options(option, capsys):
     with pytest.raises(SystemExit):
-        cli.build_parser().parse_args([option, "x"])
+        main([*COMMAND, option, "x"])
 
     assert "unrecognized arguments" in capsys.readouterr().err

@@ -1,6 +1,5 @@
 """Typed options for selective robustness checks."""
 
-import argparse
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -51,17 +50,3 @@ class RobustnessOptions:
             max_event_time=self.max_event_time,
             reference_period=self.reference_period,
         )
-
-
-def robustness_options_from_namespace(
-    args: argparse.Namespace, base_dir: Path
-) -> RobustnessOptions:
-    return RobustnessOptions(
-        checks=tuple(RobustnessCheck(check) for check in args.checks),
-        outcomes=tuple(args.outcomes),
-        spillover_outcomes=tuple(args.spillover_outcomes),
-        min_event_time=args.min_event_time,
-        max_event_time=args.max_event_time,
-        reference_period=args.reference_period,
-        base_dir=base_dir,
-    )
