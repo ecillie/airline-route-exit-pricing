@@ -20,6 +20,17 @@ from ..models.ulcc.event_study import (
     _prepare_model_data,
     add_outcome_transforms,
 )
+from ..util.parquet_tables import read_table
+
+_TOPIC = "ulcc"
+_EXITS_COMMAND = "uv run python expand_ulcc_dataset.py"
+_MATCHING_COMMAND = "uv run python match_ulcc_controls.py"
+# Exits tables come first, so that a fresh folder is told to run the exits stage first.
+_INPUT_STAGES = {
+    "market_quarter_panel": ("Exits", "exits", _EXITS_COMMAND),
+    "stacked_event_study_panel": ("Matching", "matching", _MATCHING_COMMAND),
+    "matched_control_pairs": ("Matching", "matching", _MATCHING_COMMAND),
+}
 
 SPECIFICATION_STABILITY_ORDER = (
     "basic_matched_sample",
@@ -40,10 +51,19 @@ PRE_TREATMENT_CONTROLS = (
 )
 
 
-def read_stacked_panel(path: Path) -> pd.DataFrame:
-    if not path.exists():
-        raise FileNotFoundError(f"Stacked panel not found: {path}")
-    panel = pd.read_csv(path, low_memory=False)
+def require_input_tables(tables: Iterable[str], base_dir: Path) -> None:
+    """Raise ``FileNotFoundError`` naming the stage to run for the first missing input table."""
+    wanted = set(tables)
+    for table, (title, stage, command) in _INPUT_STAGES.items():
+        path = base_dir / _TOPIC / f"{table}.parquet"
+        if table in wanted and not path.is_file():
+            raise FileNotFoundError(
+                f"{title} table {path} is missing; run the {stage} stage first with `{command}`."
+            )
+
+
+def read_stacked_panel(base_dir: Path) -> pd.DataFrame:
+    panel = read_table(_TOPIC, "stacked_event_study_panel", base_dir=base_dir)
     required = {
         "stack_id",
         "market",
@@ -55,7 +75,6 @@ def read_stacked_panel(path: Path) -> pd.DataFrame:
     missing = required.difference(panel.columns)
     if missing:
         raise ValueError(f"Stacked panel is missing columns: {sorted(missing)}")
-    panel["quarter"] = pd.PeriodIndex(panel["quarter"], freq="Q")
     return add_outcome_transforms(panel)
 
 
@@ -380,16 +399,9 @@ def plot_specification_stability(results: pd.DataFrame, output_path: Path, *, ti
     plt.close(figure)
 
 
-def build_spillover_panel(
-    market_panel_path: Path,
-    pairs_path: Path,
-) -> pd.DataFrame:
-    if not market_panel_path.exists():
-        raise FileNotFoundError(f"Market panel not found: {market_panel_path}")
-    if not pairs_path.exists():
-        raise FileNotFoundError(f"Matched-pairs file not found: {pairs_path}")
-    panel = pd.read_csv(market_panel_path, low_memory=False)
-    pairs = pd.read_csv(pairs_path)
+def build_spillover_panel(base_dir: Path) -> pd.DataFrame:
+    panel = read_table(_TOPIC, "market_quarter_panel", base_dir=base_dir)
+    pairs = read_table(_TOPIC, "matched_control_pairs", base_dir=base_dir)
     required = {
         "market",
         "airport_1",
@@ -417,7 +429,6 @@ def build_spillover_panel(
     if pair_missing:
         raise ValueError(f"Matched-pairs file is missing: {sorted(pair_missing)}")
 
-    panel["quarter"] = pd.PeriodIndex(panel["quarter"], freq="Q")
     numeric_sums = ["departures", "seats", "t100_passengers"]
     for column in [*numeric_sums, "sampled_passengers", "average_fare"]:
         panel[column] = pd.to_numeric(panel[column], errors="coerce")

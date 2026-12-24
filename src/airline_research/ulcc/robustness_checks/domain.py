@@ -20,6 +20,7 @@ class RobustnessCheck(StrEnum):
 @dataclass(slots=True, frozen=True)
 class RobustnessOptions:
     checks: tuple[RobustnessCheck, ...]
+    base_dir: Path
     outcomes: tuple[str, ...] = DEFAULT_OUTCOMES
     spillover_outcomes: tuple[str, ...] = (
         "log1p_spillover_t100_passengers",
@@ -30,12 +31,10 @@ class RobustnessOptions:
     min_event_time: int = -4
     max_event_time: int = 4
     reference_period: int = -1
-    stacked_panel: Path = Path(
-        "output/expanded_dataset/control_matching/stacked_event_study_panel.csv"
-    )
-    matched_pairs: Path = Path("output/expanded_dataset/control_matching/matched_control_pairs.csv")
-    market_panel: Path = Path("output/expanded_dataset/market_quarter_analysis_panel.csv")
-    output_dir: Path = Path("output/expanded_dataset/robustness_checks")
+
+    @property
+    def output_dir(self) -> Path:
+        return self.base_dir / "ulcc" / "robustness_checks"
 
     @property
     def planned_checks(self) -> frozenset[RobustnessCheck]:
@@ -52,7 +51,9 @@ class RobustnessOptions:
         )
 
 
-def robustness_options_from_namespace(args: argparse.Namespace) -> RobustnessOptions:
+def robustness_options_from_namespace(
+    args: argparse.Namespace, base_dir: Path
+) -> RobustnessOptions:
     return RobustnessOptions(
         checks=tuple(RobustnessCheck(check) for check in args.checks),
         outcomes=tuple(args.outcomes),
@@ -60,8 +61,5 @@ def robustness_options_from_namespace(args: argparse.Namespace) -> RobustnessOpt
         min_event_time=args.min_event_time,
         max_event_time=args.max_event_time,
         reference_period=args.reference_period,
-        stacked_panel=args.stacked_panel,
-        matched_pairs=args.matched_pairs,
-        market_panel=args.market_panel,
-        output_dir=args.output_dir,
+        base_dir=base_dir,
     )

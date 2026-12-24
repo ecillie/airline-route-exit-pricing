@@ -2,22 +2,23 @@
 
 import argparse
 import json
-from pathlib import Path
 
 from ..models.ulcc.event_study import (
     DEFAULT_OUTCOMES,
     estimate_drop_event_period,
     estimate_event_study,
 )
+from ..util.paths import models_dir
 from .robustness import (
     build_spillover_panel,
     estimate_specification_stability,
     plot_event_study,
     plot_specification_stability,
     read_stacked_panel,
+    require_input_tables,
     summarize_specification_stability,
 )
-from .robustness_checks.domain import robustness_options_from_namespace
+from .robustness_checks.domain import RobustnessCheck, robustness_options_from_namespace
 from .robustness_checks.use_cases import RobustnessDependencies, run_robustness_checks
 
 CHECKS = (
@@ -46,26 +47,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-event-time", type=int, default=-4)
     parser.add_argument("--max-event-time", type=int, default=4)
     parser.add_argument("--reference-period", type=int, default=-1)
-    parser.add_argument(
-        "--stacked-panel",
-        type=Path,
-        default=Path("output/expanded_dataset/control_matching/stacked_event_study_panel.csv"),
-    )
-    parser.add_argument(
-        "--matched-pairs",
-        type=Path,
-        default=Path("output/expanded_dataset/control_matching/matched_control_pairs.csv"),
-    )
-    parser.add_argument(
-        "--market-panel",
-        type=Path,
-        default=Path("output/expanded_dataset/market_quarter_analysis_panel.csv"),
-    )
-    parser.add_argument(
-        "--output-dir",
-        type=Path,
-        default=Path("output/expanded_dataset/robustness_checks"),
-    )
     return parser
 
 
@@ -76,7 +57,15 @@ def resolve_checks(requested: list[str]) -> set[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    options = robustness_options_from_namespace(build_parser().parse_args(argv))
+    args = build_parser().parse_args(argv)
+    options = robustness_options_from_namespace(args, models_dir())
+    inputs: set[str] = set()
+    for check in options.planned_checks:
+        if check == RobustnessCheck.SPILLOVER:
+            inputs.update(("market_quarter_panel", "matched_control_pairs"))
+        else:
+            inputs.add("stacked_event_study_panel")
+    require_input_tables(inputs, options.base_dir)
     dependencies = RobustnessDependencies(
         read_stacked=read_stacked_panel,
         estimate_event=estimate_event_study,
