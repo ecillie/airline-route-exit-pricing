@@ -25,11 +25,13 @@ from .identify_exits import match_flights_exit
 
 PROJECT_ROOT = Path(__file__).absolute().parents[3]
 DEFAULT_OUTPUT_PATH = PROJECT_ROOT / "outputs" / "initial_flights.xlsx"
-DEFAULT_DIAGNOSTICS_DIR = PROJECT_ROOT / "output" / "dataset_builder"
+DEFAULT_DIAGNOSTICS_DIR = PROJECT_ROOT / "outputs" / "dataset_builder"
 EXIT_SOURCE_NOTE = (
     "Exits come from data/cleaned/route_exits, not from --raw-data-dir "
     "(refresh it with uv run python -m airline_research.cleaning.run_all --only route_exits)."
 )
+# Excel's sheet limit, header row included.
+EXCEL_MAX_ROWS = 1_048_576
 
 
 def default_score_path(root: Path) -> Path:
@@ -55,32 +57,33 @@ def _coverage_table(flights: pd.DataFrame, group_columns: list[str]) -> pd.DataF
     return table
 
 
+def _write_coverage_workbook(path: Path, sheets: dict[str, pd.DataFrame]) -> None:
+    for name, table in sheets.items():
+        if len(table) >= EXCEL_MAX_ROWS:
+            raise ValueError(
+                f"Sheet {name} has {len(table)} rows; an Excel sheet holds "
+                f"{EXCEL_MAX_ROWS - 1} below the header"
+            )
+
+    temporary_path = path.with_name(f".{path.stem}.tmp.xlsx")
+    with pd.ExcelWriter(temporary_path) as writer:
+        for name, table in sheets.items():
+            table.to_excel(writer, sheet_name=name, index=False)
+    temporary_path.replace(path)
+
+
 def write_diagnostics(
     flights: pd.DataFrame,
     diagnostics_dir: str | Path = DEFAULT_DIAGNOSTICS_DIR,
 ) -> dict[str, object]:
     diagnostics_dir = resolve_legacy_default_path(
-        diagnostics_dir, DEFAULT_DIAGNOSTICS_DIR, "output", "dataset_builder"
+        diagnostics_dir, DEFAULT_DIAGNOSTICS_DIR, "outputs", "dataset_builder"
     )
     diagnostics_dir.mkdir(parents=True, exist_ok=True)
 
     by_carrier = _coverage_table(flights, ["carrier"])
     by_quarter = _coverage_table(flights, ["year", "quarter"])
-    by_carrier.to_csv(
-        diagnostics_dir / "merge_coverage_by_carrier.csv",
-        index=False,
-    )
-    by_quarter.to_csv(
-        diagnostics_dir / "merge_coverage_by_quarter.csv",
-        index=False,
-    )
-
     affected = flights.loc[flights["affected"].eq(1)].copy()
-    affected.to_csv(
-        diagnostics_dir / "affected_observations.csv",
-        index=False,
-    )
-
     event_keys = [
         "route",
         "carrier",
@@ -116,9 +119,14 @@ def write_diagnostics(
             affected_departures=("departures", "sum"),
             affected_db1b_passengers=("db1b_passengers", "sum"),
         )
-    event_summary.to_csv(
-        diagnostics_dir / "affected_event_summary.csv",
-        index=False,
+    _write_coverage_workbook(
+        diagnostics_dir / "coverage_diagnostics.xlsx",
+        {
+            "merge_coverage_by_carrier": by_carrier,
+            "merge_coverage_by_quarter": by_quarter,
+            "affected_observations": affected,
+            "affected_event_summary": event_summary,
+        },
     )
 
     duplicate_keys = int(flights.duplicated(list(MERGE_KEYS)).sum())
@@ -176,7 +184,7 @@ def final_pipeline(
                 output_path, DEFAULT_OUTPUT_PATH, "outputs", "initial_flights.xlsx"
             ),
             diagnostics_dir=resolve_legacy_default_path(
-                diagnostics_dir, DEFAULT_DIAGNOSTICS_DIR, "output", "dataset_builder"
+                diagnostics_dir, DEFAULT_DIAGNOSTICS_DIR, "outputs", "dataset_builder"
             ),
         )
     )

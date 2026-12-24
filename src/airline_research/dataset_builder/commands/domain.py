@@ -25,7 +25,7 @@ def default_final_output_path() -> Path:
 
 
 def default_diagnostics_dir() -> Path:
-    return default_project_root().joinpath("output", "dataset_builder")
+    return outputs_dir() / "dataset_builder"
 
 
 def default_exit_output_path() -> Path:
