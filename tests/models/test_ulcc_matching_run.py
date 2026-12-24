@@ -103,6 +103,13 @@ def test_command_passes_its_settings_replaces_results_and_prints(tmp_path, monke
         ([], True, None, None),
         (["--prospective-controls"], True, None, None),
         (["--no-prospective-controls"], False, 0.05, 1),
+        (
+            ["--no-prospective-controls", "--balance-tolerance", "0.5", "--max-control-reuse", "2"],
+            False,
+            0.5,
+            2,
+        ),
+        (["--disable-global-balance", "--allow-unlimited-control-reuse"], True, None, None),
     ],
 )
 def test_command_selects_the_matching_design(
@@ -136,6 +143,15 @@ def test_command_before_the_exits_run_says_what_to_run(tmp_path, monkeypatch, mi
     assert str(models / "ulcc" / f"{missing}.parquet") in str(error.value)
     assert "uv run python expand_ulcc_dataset.py" in str(error.value)
     assert set((models / "ulcc").iterdir()) == before
+
+
+@pytest.mark.parametrize("options", [["--max-control-reuse", "1"], ["--balance-tolerance", "0.05"]])
+def test_command_rejects_constraints_prospective_matching_ignores(options, capsys):
+    with pytest.raises(SystemExit):
+        match_cli.main(options)
+
+    error = capsys.readouterr().err
+    assert f"{options[0]} applies only with --no-prospective-controls" in error
 
 
 @pytest.mark.parametrize("option", ["--input-dir", "--output-dir"])
