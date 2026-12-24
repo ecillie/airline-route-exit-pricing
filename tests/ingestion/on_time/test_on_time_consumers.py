@@ -6,10 +6,10 @@ import pyarrow.parquet as pq
 import pytest
 
 from airline_research.business_model import data as business_data
-from airline_research.business_model import download as business_download
 from airline_research.dataset_builder import flights_pipeline
 from airline_research.ingestion.common.manifest import read_manifest
 from airline_research.ingestion.on_time import ON_TIME_SCHEMA, download_on_time
+from airline_research.ingestion.run_all import run_all
 from airline_research.route_exits import data as route_data
 from airline_research.route_exits import download as route_download
 from airline_research.route_exits.domain import MonthlyExitOptions
@@ -251,25 +251,27 @@ CANCELLED_ROW = {"CANCELLED": "1.00", "DEP_DEL15": "", "ARR_DEL15": ""}
 DIVERTED_ROW = {"DIVERTED": "1.00", "ARR_DEL15": ""}
 
 
-def test_business_model_collect_writes_only_into_on_time_and_counts_reuse(tmp_path, monkeypatch):
+def test_year_limited_ingest_writes_only_into_on_time_and_refetches_when_forced(tmp_path):
     session = FakeSession()
-    monkeypatch.setattr(business_download.requests, "Session", lambda: session)
 
     def run(**kwargs):
-        return business_download.collect(
-            root=tmp_path, start_year=2021, end_year=2021, datasets=["on_time"], **kwargs
+        return run_all(
+            "on_time",
+            raw_folder=tmp_path,
+            session=session,
+            start_year=2021,
+            end_year=2021,
+            **kwargs,
         )
 
     first, second, forced = run(), run(), run(force=True)
 
-    assert first == {"downloaded": 12, "reused": 0}
-    assert second == {"downloaded": 0, "reused": 12}
-    assert forced == {"downloaded": 12, "reused": 0}
+    months = [f"2021-{month:02d}" for month in range(1, 13)]
+    assert first == forced == {"on_time": months}
+    assert second == {"on_time": []}
+    assert len(session.months) == 24
     assert files(tmp_path) == ["on_time"]
-    assert files(tmp_path / "on_time") == [
-        *(f"2021-{month:02d}.parquet" for month in range(1, 13)),
-        "manifest.json",
-    ]
+    assert files(tmp_path / "on_time") == [f"{m}.parquet" for m in months] + ["manifest.json"]
 
 
 def test_business_model_loader_computes_punctuality_from_the_manifest_months(folder):

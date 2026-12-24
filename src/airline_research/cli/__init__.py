@@ -10,6 +10,7 @@ from types import ModuleType
 from typing import NoReturn
 
 from ..cleaning import run_all as cleaning
+from ..ingestion import run_all as ingestion
 from ..models import run_all as models
 from ..robustness import run_all as robustness
 from ..visualizations import run_all as visualizations
@@ -24,6 +25,11 @@ class _Stage:
 
 
 _STAGES = {
+    "ingest": _Stage(
+        "download each source's raw data",
+        tuple(ingestion._SOURCES),
+        lambda only: ingestion.run_all(only),
+    ),
     "clean": _Stage(
         "clean the raw data into each topic's tables",
         tuple(cleaning._TOPICS),
