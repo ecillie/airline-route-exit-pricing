@@ -5,10 +5,8 @@ from typing import cast
 
 import pandas as pd
 
-from ..cleaning.route_exits import KNOWN_CARRIER_NAMES
-from .data import first_nonempty
-from .domain import ContinuingService, EpisodeWindow
-from .policy import EpisodeEligibilityPolicy
+from ...cleaning.route_exits import KNOWN_CARRIER_NAMES
+from .domain import ContinuingService, EpisodeEligibilityPolicy, EpisodeWindow
 
 EVENT_COLUMNS = (
     "route",
@@ -42,6 +40,14 @@ EVENT_COLUMNS = (
     "sample_start_month",
     "sample_end_month",
 )
+
+
+def first_nonempty(values: pd.Series):
+    values = values.dropna()
+    if values.empty:
+        return pd.NA
+    nonempty = values[values.astype(str).str.len() > 0]
+    return nonempty.iloc[0] if len(nonempty) else pd.NA
 
 
 def _competitor_sort_key(row: tuple[str, str, float]) -> tuple[float, str]:

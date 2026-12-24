@@ -1,4 +1,4 @@
-"""Cleaning is the lower layer: the packages built on it import it, never the reverse."""
+"""Imports point one way: cleaning, then models, then the packages built on them."""
 
 import ast
 from pathlib import Path
@@ -8,10 +8,8 @@ import pytest
 import airline_research
 
 PACKAGE_ROOT = Path(airline_research.__file__).parent
-FORBIDDEN = tuple(
-    f"airline_research.{name}"
-    for name in ("route_exits", "ulcc", "business_model", "dataset_builder")
-)
+OLD_PACKAGES = ("route_exits", "ulcc", "business_model", "dataset_builder")
+FORBIDDEN = {"cleaning": ("models", *OLD_PACKAGES), "models": OLD_PACKAGES}
 
 
 def imported_names(source: str, package: str) -> list[str]:
@@ -32,15 +30,18 @@ def imported_names(source: str, package: str) -> list[str]:
 
 
 def forbidden_imports(source: str, package: str) -> list[str]:
+    layer = package.split(".")[1]
+    targets = [f"airline_research.{name}" for name in FORBIDDEN[layer]]
     return [
         name
         for name in imported_names(source, package)
-        if any(name == target or name.startswith(f"{target}.") for target in FORBIDDEN)
+        if any(name == target or name.startswith(f"{target}.") for target in targets)
     ]
 
 
-def test_cleaning_does_not_import_the_packages_built_on_it():
-    sources = sorted((PACKAGE_ROOT / "cleaning").rglob("*.py"))
+@pytest.mark.parametrize(("layer", "least_sources"), [("cleaning", 10), ("models", 4)])
+def test_layer_does_not_import_the_packages_built_on_it(layer, least_sources):
+    sources = sorted((PACKAGE_ROOT / layer).rglob("*.py"))
     offenders = {
         str(path.relative_to(PACKAGE_ROOT)): found
         for path in sources
@@ -52,7 +53,7 @@ def test_cleaning_does_not_import_the_packages_built_on_it():
         )
     }
 
-    assert len(sources) > 9
+    assert len(sources) >= least_sources
     assert offenders == {}
 
 
@@ -66,6 +67,7 @@ def test_cleaning_does_not_import_the_packages_built_on_it():
         "from ...ulcc import analysis",
         "from ... import route_exits",
         "def load():\n    from ...business_model.domain import x",
+        "from ...models.route_exits import identify_exit_episodes",
     ],
 )
 def test_forbidden_import_is_found(statement):
@@ -83,3 +85,28 @@ def test_forbidden_import_is_found(statement):
 )
 def test_allowed_import_passes(statement):
     assert forbidden_imports(statement, "airline_research.cleaning.flights") == []
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "import airline_research.route_exits.data",
+        "from airline_research import business_model",
+        "from ... import ulcc",
+        "from ...dataset_builder import identify_exits",
+    ],
+)
+def test_forbidden_import_from_models_is_found(statement):
+    assert forbidden_imports(statement, "airline_research.models.route_exits")
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "from ...cleaning.route_exits import KNOWN_CARRIER_NAMES",
+        "from .domain import CarrierLevel",
+        "from ..route_exits import identify_exit_episodes",
+    ],
+)
+def test_allowed_import_from_models_passes(statement):
+    assert forbidden_imports(statement, "airline_research.models.route_exits") == []

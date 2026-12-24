@@ -2,22 +2,14 @@
 
 import argparse
 from dataclasses import dataclass
-from enum import StrEnum, auto
 from pathlib import Path
-from typing import cast
-
-import pandas as pd
 
 from ..cleaning.route_exits import (
     DEFAULT_DIRECTIONAL,
     DEFAULT_MIN_ACTIVE_DEPARTURES,
     DEFAULT_SERVICE_CLASSES,
 )
-
-
-class CarrierLevel(StrEnum):
-    MARKETING = auto()
-    OPERATOR = auto()
+from ..models.route_exits import CarrierLevel
 
 
 @dataclass(slots=True, frozen=True)
@@ -38,41 +30,6 @@ class MonthlyExitOptions:
     directional: bool = DEFAULT_DIRECTIONAL
     start_month: str | None = None
     end_month: str | None = None
-
-
-@dataclass(slots=True, frozen=True)
-class EpisodeWindow:
-    last_service: pd.Period
-    return_month: pd.Period | None
-    observation_end: pd.Period
-
-    @property
-    def exit_month(self) -> pd.Period:
-        return self.last_service + 1
-
-    @property
-    def absence_end(self) -> pd.Period:
-        return (
-            cast(pd.Period, self.return_month - 1)
-            if self.return_month is not None
-            else self.observation_end
-        )
-
-    @property
-    def absence_months(self) -> int:
-        return int(self.absence_end.ordinal - self.exit_month.ordinal + 1)
-
-    @property
-    def lookback_start(self) -> pd.Period:
-        return cast(pd.Period, self.last_service - 11)
-
-
-@dataclass(slots=True, frozen=True)
-class ContinuingService:
-    months: int
-    through: pd.Period | None
-    status: str
-    summary: str
 
 
 def options_from_namespace(args: argparse.Namespace) -> MonthlyExitOptions:
