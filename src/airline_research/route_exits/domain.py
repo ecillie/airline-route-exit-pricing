@@ -1,7 +1,7 @@
 """Values for monthly route-exit analysis."""
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..cleaning.route_exits import (
@@ -10,6 +10,7 @@ from ..cleaning.route_exits import (
     DEFAULT_SERVICE_CLASSES,
 )
 from ..models.route_exits import CarrierLevel
+from ..util.paths import outputs_dir
 
 
 @dataclass(slots=True, frozen=True)
@@ -18,8 +19,10 @@ class MonthlyExitOptions:
     carrier_level: CarrierLevel = CarrierLevel.MARKETING
     marketing_data: Path = Path("data/raw/on_time")
     download_marketing_data: bool = False
-    output: Path = Path("output/airline_route_exits.txt")
-    excel_output: Path = Path("output/route_exit_summary_tables.xlsx")
+    output: Path = field(default_factory=lambda: outputs_dir() / "airline_route_exits.txt")
+    excel_output: Path = field(
+        default_factory=lambda: outputs_dir() / "route_exit_summary_tables.xlsx"
+    )
     min_absence_months: int = 12
     min_active_departures: float = DEFAULT_MIN_ACTIVE_DEPARTURES
     min_active_months_before_exit: int = 12

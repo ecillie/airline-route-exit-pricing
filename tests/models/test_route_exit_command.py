@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 
 from airline_research.models.route_exits import CarrierLevel, run
+from airline_research.route_exits import cli
 from airline_research.route_exits.cli import main, parse_args
 from airline_research.util.parquet_tables import read_table, write_table
 
@@ -28,6 +29,7 @@ def folders(tmp_path, monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
     monkeypatch.setattr(run, "cleaned_dir", lambda: tmp_path / "cleaned")
     monkeypatch.setattr(run, "models_dir", lambda: tmp_path / "models")
+    monkeypatch.setattr(cli, "outputs_dir", lambda: tmp_path / "outputs")
     monkeypatch.chdir(tmp_path)
     return tmp_path
 
@@ -82,7 +84,7 @@ def test_writes_the_events_table_and_both_reports(folders, level):
 
     events = read_table("route_exits", f"exit_events_{level}", base_dir=folders / "models")
     assert list(events["carrier"]) == ["AA"]
-    header = (folders / "output/airline_route_exits.txt").read_text().split("\n\n1. ")[0]
+    header = (folders / "outputs/airline_route_exits.txt").read_text().split("\n\n1. ")[0]
     service = (
         [
             "Service included: BTS Marketing Carrier On-Time scheduled domestic flights; "
@@ -107,18 +109,29 @@ def test_writes_the_events_table_and_both_reports(folders, level):
         "ends at the first month with no other airline",
         "Qualifying exit episodes: 1",
     ]
-    workbook = openpyxl.load_workbook(folders / "output/route_exit_summary_tables.xlsx")
+    workbook = openpyxl.load_workbook(folders / "outputs/route_exit_summary_tables.xlsx")
     assert workbook["Exit Events"]["D6"].value == "AA"
 
 
 def test_model_settings_reach_the_model_and_the_report(folders):
     write_cleaned(folders / "cleaned")
 
-    main(["--min-performed-flights-before-exit", "25", "--output", "exits.txt"])
+    main(
+        [
+            "--min-performed-flights-before-exit",
+            "25",
+            "--output",
+            "exits.txt",
+            "--excel-output",
+            "exits.xlsx",
+        ]
+    )
 
     report = (folders / "exits.txt").read_text()
     assert "Minimum performed flights in prior 12: 25\n" in report
     assert report.endswith("Qualifying exit episodes: 0\n")
+    assert (folders / "exits.xlsx").is_file()
+    assert not (folders / "outputs").exists()
 
 
 def test_missing_cleaned_table_stops_with_the_cleaning_command(folders, monkeypatch, capsys):
@@ -130,7 +143,7 @@ def test_missing_cleaned_table_stops_with_the_cleaning_command(folders, monkeypa
     assert stopped.value.code == 2
     message = capsys.readouterr().err
     assert "uv run python -m airline_research.cleaning.run_all --only route_exits" in message
-    assert not (folders / "output").exists()
+    assert not (folders / "outputs").exists()
     assert not (folders / "models").exists()
 
 
