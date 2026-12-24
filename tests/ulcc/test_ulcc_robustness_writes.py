@@ -1,4 +1,4 @@
-"""A robustness run that fails partway leaves the earlier result files as they were."""
+"""A failed check keeps its earlier result files and does not stop the other checks."""
 
 from dataclasses import replace
 
@@ -45,36 +45,90 @@ def unwritable(*_):
     return pd.DataFrame({"value": pd.Series([1, "a"], dtype=object)})
 
 
-def fail_on_spillover_plot(plot):
-    def plot_event(coefficients, output_path, *, title):
-        if output_path.name.startswith("spillover"):
+def fail_on_plot(prefix, plot):
+    def plot_unless_prefixed(rows, output_path, *, title):
+        if output_path.name.startswith(prefix):
             fail()
-        plot(coefficients, output_path, title=title)
+        plot(rows, output_path, title=title)
 
-    return plot_event
+    return plot_unless_prefixed
+
+
+STACKED_FILES = ("parallel_trends", "event_study", "drop_event", "specification_stability")
 
 
 @pytest.mark.parametrize(
-    ("broken", "error"),
+    ("broken", "failed", "kept"),
     [
-        (lambda working: replace(working, build_spillover=fail), RuntimeError),
         (
-            lambda working: replace(working, plot_event=fail_on_spillover_plot(working.plot_event)),
-            RuntimeError,
+            lambda working: replace(working, build_spillover=fail),
+            {"spillover": "RuntimeError"},
+            ("spillover",),
         ),
-        (lambda working: replace(working, build_spillover=unwritable), ValueError),
+        (
+            lambda working: replace(
+                working, plot_event=fail_on_plot("spillover", working.plot_event)
+            ),
+            {"spillover": "RuntimeError"},
+            ("spillover",),
+        ),
+        (
+            lambda working: replace(working, build_spillover=unwritable),
+            {"spillover": "ValueError"},
+            ("spillover",),
+        ),
+        (
+            lambda working: replace(
+                working, plot_event=fail_on_plot("event_study", working.plot_event)
+            ),
+            {"event-study": "RuntimeError"},
+            ("event_study",),
+        ),
+        (
+            lambda working: replace(working, read_stacked=fail),
+            dict.fromkeys(
+                ("parallel-trends", "event-study", "drop-event", "specification-stability"),
+                "RuntimeError",
+            ),
+            STACKED_FILES,
+        ),
     ],
-    ids=["computation", "plot", "table-write"],
+    ids=["computation", "plot", "table-write", "first-checks-plot", "shared-input"],
 )
-def test_failed_run_leaves_earlier_results_unchanged(tmp_path, broken, error):
+def test_failed_check_keeps_its_files_while_others_publish(tmp_path, broken, failed, kept):
     options = RobustnessOptions(
         checks=(RobustnessCheck.ALL,), base_dir=tmp_path, figures_dir=tmp_path / "figures"
     )
-    run_robustness_checks(options, dependencies(1))
+    first = run_robustness_checks(options, dependencies(1))
+    assert first["failed_checks"] == {}
     earlier = contents(tmp_path)
-    assert any(path.suffix == ".png" for path in contents(options.figures_dir))
 
-    with pytest.raises(error):
-        run_robustness_checks(options, broken(dependencies(2)))
+    manifest = run_robustness_checks(options, broken(dependencies(2)))
 
-    assert contents(tmp_path) == earlier
+    later = contents(tmp_path)
+    assert later.keys() == earlier.keys()
+    unchanged = {path for path in earlier if path.name.startswith(kept)}
+    assert unchanged
+    assert {path for path in earlier if later[path] == earlier[path]} == unchanged
+    assert sorted(manifest["files"]) == sorted(map(str, earlier.keys() - unchanged))
+    assert {
+        name: cause.split(":")[0] for name, cause in manifest["failed_checks"].items()
+    } == failed
+
+
+def test_failure_is_reported_on_one_line(tmp_path):
+    def fail_over_lines(*_):
+        raise KeyError("first line\n  second line")
+
+    options = RobustnessOptions(
+        checks=(RobustnessCheck.DROP_EVENT,), base_dir=tmp_path, figures_dir=tmp_path / "figures"
+    )
+
+    manifest = run_robustness_checks(
+        options, replace(dependencies(1), estimate_drop_event=fail_over_lines)
+    )
+
+    cause = manifest["failed_checks"]["drop-event"]
+    assert cause.startswith("KeyError: ")
+    assert "\n" not in cause
+    assert manifest["files"] == []

@@ -1,7 +1,7 @@
 """Injected orchestration for selected ULCC robustness checks."""
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -13,6 +13,8 @@ from ...util.parquet_tables import write_table
 from .domain import RobustnessCheck, RobustnessOptions
 
 type PlotRobustnessResult = Callable[..., None]
+# One check's run: writes its files under the two folders given and returns their paths.
+type _RunCheck = Callable[[RobustnessOptions, RobustnessDependencies, Path, Path], list[str]]
 
 
 @dataclass(slots=True, frozen=True)
@@ -28,6 +30,7 @@ class RobustnessDependencies:
     summarize_stability: Callable[[pd.DataFrame], pd.DataFrame]
     plot_stability: PlotRobustnessResult
     build_spillover: Callable[[Path], pd.DataFrame]
+    require_inputs: Callable[[Iterable[str], Path], None] = lambda tables, base_dir: None
 
 
 def _write(frame: pd.DataFrame, folder: Path, table: str) -> str:
@@ -45,9 +48,43 @@ def _publish(staged: Path, destinations: dict[Path, Path]) -> str:
 def run_robustness_checks(
     options: RobustnessOptions, dependencies: RobustnessDependencies
 ) -> dict[str, object]:
-    """Run the planned checks, replacing result files only once all of them have succeeded."""
+    """Run each planned check on its own and return the manifest of the run.
+
+    A check replaces its result files only once all of it has succeeded. A check that fails
+    leaves its earlier files as they were and does not stop the others: ``failed_checks``
+    maps its name to the error on one line, and ``files`` lists only what this run wrote.
+    """
+    settings = options.event_study_settings
     options.output_dir.mkdir(parents=True, exist_ok=True)
     options.figures_dir.mkdir(parents=True, exist_ok=True)
+    files: list[str] = []
+    failed_checks: dict[str, str] = {}
+    for check, (inputs, run) in _CHECKS.items():
+        if check not in options.planned_checks:
+            continue
+        try:
+            dependencies.require_inputs(inputs, options.base_dir)
+            _run_and_publish(run, options, dependencies, files)
+        except Exception as error:
+            failed_checks[check.value] = f"{type(error).__name__}: {' '.join(str(error).split())}"
+
+    return {
+        "checks": sorted(options.planned_checks),
+        "outcomes": list(options.outcomes),
+        "spillover_outcomes": list(options.spillover_outcomes),
+        "event_study_settings": asdict(settings),
+        "files": files,
+        "failed_checks": failed_checks,
+    }
+
+
+def _run_and_publish(
+    run: _RunCheck,
+    options: RobustnessOptions,
+    dependencies: RobustnessDependencies,
+    files: list[str],
+) -> None:
+    """Run one check in staging folders, then move its files into place, adding to ``files``."""
     # Each folder stages inside itself, so that publishing never crosses filesystems.
     with (
         TemporaryDirectory(prefix=".staging-", dir=options.output_dir) as temp,
@@ -57,117 +94,134 @@ def run_robustness_checks(
         staging.mkdir()
         figure_staging = Path(figure_temp)
         destinations = {staging: options.output_dir, figure_staging: options.figures_dir}
-        staged_files = _run_checks(options, dependencies, staging, figure_staging)
-        files = [_publish(Path(file), destinations) for file in staged_files]
-
-    return {
-        "checks": sorted(options.planned_checks),
-        "outcomes": list(options.outcomes),
-        "spillover_outcomes": list(options.spillover_outcomes),
-        "event_study_settings": asdict(options.event_study_settings),
-        "files": files,
-    }
+        for file in run(options, dependencies, staging, figure_staging):
+            files.append(_publish(Path(file), destinations))
 
 
-def _run_checks(
+def _run_parallel_trends(
+    options: RobustnessOptions,
+    dependencies: RobustnessDependencies,
+    output_dir: Path,
+    figures_dir: Path,
+) -> list[str]:
+    panel = dependencies.read_stacked(options.base_dir)
+    tables = []
+    for outcome in options.outcomes:
+        _, parallel, _ = dependencies.estimate_event(panel, outcome, options.event_study_settings)
+        tables.append(parallel)
+    table = pd.concat(tables, ignore_index=True)
+    return [_write(table, output_dir, "parallel_trends_joint_tests")]
+
+
+def _run_event_study(
+    options: RobustnessOptions,
+    dependencies: RobustnessDependencies,
+    output_dir: Path,
+    figures_dir: Path,
+) -> list[str]:
+    panel = dependencies.read_stacked(options.base_dir)
+    files: list[str] = []
+    tables = []
+    for outcome in options.outcomes:
+        coefficients, _, _ = dependencies.estimate_event(
+            panel, outcome, options.event_study_settings
+        )
+        tables.append(coefficients)
+        plot_path = figures_dir / f"event_study_{outcome}.png"
+        dependencies.plot_event(coefficients, plot_path, title=f"ULCC exit event study: {outcome}")
+        files.append(str(plot_path))
+    table = pd.concat(tables, ignore_index=True)
+    files.append(_write(table, output_dir, "event_study_coefficients"))
+    return files
+
+
+def _run_drop_event(
+    options: RobustnessOptions,
+    dependencies: RobustnessDependencies,
+    output_dir: Path,
+    figures_dir: Path,
+) -> list[str]:
+    panel = dependencies.read_stacked(options.base_dir)
+    tables = [
+        dependencies.estimate_drop_event(panel, outcome, options.event_study_settings)
+        for outcome in options.outcomes
+    ]
+    table = pd.concat(tables, ignore_index=True)
+    return [_write(table, output_dir, "drop_event_period_comparison")]
+
+
+def _run_specification_stability(
+    options: RobustnessOptions,
+    dependencies: RobustnessDependencies,
+    output_dir: Path,
+    figures_dir: Path,
+) -> list[str]:
+    panel = dependencies.read_stacked(options.base_dir)
+    files: list[str] = []
+    stability_dir = output_dir / "specification_stability"
+    stability_dir.mkdir(parents=True, exist_ok=True)
+    stability_figures_dir = figures_dir / "specification_stability"
+    stability_figures_dir.mkdir(parents=True, exist_ok=True)
+    stability_tables = []
+    for outcome in options.outcomes:
+        stability = dependencies.estimate_stability(panel, outcome, options.event_study_settings)
+        stability_tables.append(stability)
+        files.append(_write(stability, stability_dir, f"specification_stability_{outcome}"))
+        plot_path = stability_figures_dir / f"specification_stability_{outcome}.png"
+        dependencies.plot_stability(
+            stability,
+            plot_path,
+            title=f"ULCC exit specification stability: {outcome}",
+        )
+        files.append(str(plot_path))
+    summary = dependencies.summarize_stability(pd.concat(stability_tables, ignore_index=True))
+    files.append(_write(summary, stability_dir, "specification_stability_summary"))
+    return files
+
+
+def _run_spillover(
     options: RobustnessOptions,
     dependencies: RobustnessDependencies,
     output_dir: Path,
     figures_dir: Path,
 ) -> list[str]:
     settings = options.event_study_settings
-    planned = options.planned_checks
-    needs_direct_panel = bool(
-        planned.intersection(
-            {
-                RobustnessCheck.PARALLEL_TRENDS,
-                RobustnessCheck.EVENT_STUDY,
-                RobustnessCheck.DROP_EVENT,
-                RobustnessCheck.SPECIFICATION_STABILITY,
-            }
+    spillover_panel = dependencies.build_spillover(options.base_dir)
+    files = [_write(spillover_panel, output_dir, "spillover_event_study_panel")]
+    coefficient_tables = []
+    parallel_tables = []
+    post_tables = []
+    for outcome in options.spillover_outcomes:
+        coefficients, parallel, _ = dependencies.estimate_event(spillover_panel, outcome, settings)
+        coefficient_tables.append(coefficients)
+        parallel_tables.append(parallel)
+        post_tables.append(dependencies.estimate_drop_event(spillover_panel, outcome, settings))
+        plot_path = figures_dir / f"spillover_event_study_{outcome}.png"
+        dependencies.plot_event(
+            coefficients,
+            plot_path,
+            title=f"Neighbor-route spillover: {outcome}",
         )
-    )
-    direct_panel = (
-        dependencies.read_stacked(options.base_dir) if needs_direct_panel else pd.DataFrame()
-    )
-    files: list[str] = []
-
-    if planned.intersection({RobustnessCheck.PARALLEL_TRENDS, RobustnessCheck.EVENT_STUDY}):
-        coefficient_tables = []
-        parallel_tables = []
-        for outcome in options.outcomes:
-            coefficients, parallel, _ = dependencies.estimate_event(direct_panel, outcome, settings)
-            coefficient_tables.append(coefficients)
-            parallel_tables.append(parallel)
-            if RobustnessCheck.EVENT_STUDY in planned:
-                plot_path = figures_dir / f"event_study_{outcome}.png"
-                dependencies.plot_event(
-                    coefficients,
-                    plot_path,
-                    title=f"ULCC exit event study: {outcome}",
-                )
-                files.append(str(plot_path))
-        if RobustnessCheck.EVENT_STUDY in planned:
-            table = pd.concat(coefficient_tables, ignore_index=True)
-            files.append(_write(table, output_dir, "event_study_coefficients"))
-        if RobustnessCheck.PARALLEL_TRENDS in planned:
-            table = pd.concat(parallel_tables, ignore_index=True)
-            files.append(_write(table, output_dir, "parallel_trends_joint_tests"))
-
-    if RobustnessCheck.DROP_EVENT in planned:
-        tables = [
-            dependencies.estimate_drop_event(direct_panel, outcome, settings)
-            for outcome in options.outcomes
-        ]
+        files.append(str(plot_path))
+    for name, tables in (
+        ("spillover_event_study_coefficients", coefficient_tables),
+        ("spillover_parallel_trends_tests", parallel_tables),
+        ("spillover_post_effects", post_tables),
+    ):
         table = pd.concat(tables, ignore_index=True)
-        files.append(_write(table, output_dir, "drop_event_period_comparison"))
-
-    if RobustnessCheck.SPECIFICATION_STABILITY in planned:
-        stability_dir = output_dir / "specification_stability"
-        stability_dir.mkdir(parents=True, exist_ok=True)
-        stability_figures_dir = figures_dir / "specification_stability"
-        stability_figures_dir.mkdir(parents=True, exist_ok=True)
-        stability_tables = []
-        for outcome in options.outcomes:
-            stability = dependencies.estimate_stability(direct_panel, outcome, settings)
-            stability_tables.append(stability)
-            files.append(_write(stability, stability_dir, f"specification_stability_{outcome}"))
-            plot_path = stability_figures_dir / f"specification_stability_{outcome}.png"
-            dependencies.plot_stability(
-                stability,
-                plot_path,
-                title=f"ULCC exit specification stability: {outcome}",
-            )
-            files.append(str(plot_path))
-        summary = dependencies.summarize_stability(pd.concat(stability_tables, ignore_index=True))
-        files.append(_write(summary, stability_dir, "specification_stability_summary"))
-
-    if RobustnessCheck.SPILLOVER in planned:
-        spillover_panel = dependencies.build_spillover(options.base_dir)
-        files.append(_write(spillover_panel, output_dir, "spillover_event_study_panel"))
-        coefficient_tables = []
-        parallel_tables = []
-        post_tables = []
-        for outcome in options.spillover_outcomes:
-            coefficients, parallel, _ = dependencies.estimate_event(
-                spillover_panel, outcome, settings
-            )
-            coefficient_tables.append(coefficients)
-            parallel_tables.append(parallel)
-            post_tables.append(dependencies.estimate_drop_event(spillover_panel, outcome, settings))
-            plot_path = figures_dir / f"spillover_event_study_{outcome}.png"
-            dependencies.plot_event(
-                coefficients,
-                plot_path,
-                title=f"Neighbor-route spillover: {outcome}",
-            )
-            files.append(str(plot_path))
-        for name, tables in (
-            ("spillover_event_study_coefficients", coefficient_tables),
-            ("spillover_parallel_trends_tests", parallel_tables),
-            ("spillover_post_effects", post_tables),
-        ):
-            table = pd.concat(tables, ignore_index=True)
-            files.append(_write(table, output_dir, name))
-
+        files.append(_write(table, output_dir, name))
     return files
+
+
+# Each check's input tables and run function, in the order they run.
+_STACKED = ("stacked_event_study_panel",)
+_CHECKS: dict[RobustnessCheck, tuple[tuple[str, ...], _RunCheck]] = {
+    RobustnessCheck.PARALLEL_TRENDS: (_STACKED, _run_parallel_trends),
+    RobustnessCheck.EVENT_STUDY: (_STACKED, _run_event_study),
+    RobustnessCheck.DROP_EVENT: (_STACKED, _run_drop_event),
+    RobustnessCheck.SPECIFICATION_STABILITY: (_STACKED, _run_specification_stability),
+    RobustnessCheck.SPILLOVER: (
+        ("market_quarter_panel", "matched_control_pairs"),
+        _run_spillover,
+    ),
+}

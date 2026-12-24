@@ -132,24 +132,79 @@ def test_manifest_records_a_prospective_match(models):
     assert json.loads(path.read_text())["prospective_controls"] is True
 
 
+def files_under(*folders):
+    """Each result file's bytes, leaving the run manifest out."""
+    return {
+        path: path.read_bytes()
+        for folder in folders
+        for path in folder.rglob("*")
+        if path.is_file() and path.name != "run_manifest.json"
+    }
+
+
+STACKED_CHECKS = {"parallel-trends", "event-study", "drop-event", "specification-stability"}
+
+
 @pytest.mark.parametrize(
-    ("check", "table", "command"),
+    ("checks", "table", "command", "failed", "spillover_written"),
     [
-        ("event-study", "stacked_event_study_panel", "match_ulcc_controls.py"),
-        ("all", "stacked_event_study_panel", "match_ulcc_controls.py"),
-        ("spillover", "matched_control_pairs", "match_ulcc_controls.py"),
-        ("all", "market_quarter_panel", "expand_ulcc_dataset.py"),
+        (
+            ["event-study"],
+            "stacked_event_study_panel",
+            "match_ulcc_controls.py",
+            {"event-study"},
+            set(),
+        ),
+        (["all"], "stacked_event_study_panel", "match_ulcc_controls.py", STACKED_CHECKS, {True}),
+        (["all"], "matched_control_pairs", "match_ulcc_controls.py", {"spillover"}, {False}),
+        (["all"], "market_quarter_panel", "expand_ulcc_dataset.py", {"spillover"}, {False}),
     ],
 )
-def test_missing_table_says_which_stage_to_run(models, check, table, command):
-    (models / "ulcc" / f"{table}.parquet").unlink()
+def test_missing_table_fails_only_the_checks_that_need_it(
+    models, tmp_path, capsys, checks, table, command, failed, spillover_written
+):
+    missing = models / "ulcc" / f"{table}.parquet"
+    missing.unlink()
 
-    with pytest.raises(FileNotFoundError) as error:
-        robustness_cli.main(["--checks", check, *OPTIONS])
+    assert robustness_cli.main(["--checks", *checks, *OPTIONS]) == 2
 
-    assert str(models / "ulcc" / f"{table}.parquet") in str(error.value)
-    assert f"uv run python {command}" in str(error.value)
-    assert not (models / "ulcc" / "robustness_checks").exists()
+    output = models / "ulcc" / "robustness_checks"
+    figures = tmp_path / "outputs" / "ulcc" / "robustness_checks"
+    manifest = json.loads((output / "run_manifest.json").read_text())
+    assert set(manifest["failed_checks"]) == failed
+    for cause in manifest["failed_checks"].values():
+        assert cause.startswith("FileNotFoundError: ")
+        assert str(missing) in cause
+        assert f"uv run python {command}" in cause
+    written = files_under(output, figures)
+    assert sorted(manifest["files"]) == sorted(map(str, written))
+    # Whether each written file belongs to spillover: the checks left standing wrote files.
+    assert {path.name.startswith("spillover") for path in written} == spillover_written
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == manifest
+    for name in failed:
+        assert name in captured.err
+    assert f"uv run python {command}" in captured.err
+    assert "Traceback" not in captured.err
+
+
+def test_failed_check_keeps_its_earlier_files(models, tmp_path, capsys):
+    output = models / "ulcc" / "robustness_checks"
+    figures = tmp_path / "outputs" / "ulcc" / "robustness_checks"
+    assert robustness_cli.main(["--checks", "all", *OPTIONS]) == 0
+    assert json.loads((output / "run_manifest.json").read_text())["failed_checks"] == {}
+    assert "error:" not in capsys.readouterr().err
+    earlier = files_under(output, figures)
+    spillover = {path for path in earlier if path.name.startswith("spillover")}
+    (models / "ulcc" / "matched_control_pairs.parquet").unlink()
+
+    assert robustness_cli.main(["--checks", "all", *OPTIONS]) == 2
+
+    later = files_under(output, figures)
+    assert later.keys() == earlier.keys()
+    assert {path: later[path] for path in spillover} == {path: earlier[path] for path in spillover}
+    manifest = json.loads((output / "run_manifest.json").read_text())
+    assert sorted(manifest["files"]) == sorted(map(str, earlier.keys() - spillover))
 
 
 @pytest.mark.parametrize(
