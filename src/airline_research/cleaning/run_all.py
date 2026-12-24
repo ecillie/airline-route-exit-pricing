@@ -1,5 +1,6 @@
 """Run every topic cleaner in order, or one named topic."""
 
+import argparse
 from collections.abc import Callable
 from pathlib import Path
 
@@ -8,6 +9,18 @@ from .business_model import run_business_model
 from .flights import run_flights
 from .route_exits import run_route_exits
 from .ulcc import run_ulcc
+
+# Each topic's run function, given the raw folder and the output folder, in the order they run.
+_TOPICS: dict[str, Callable[[Path, Path | None], dict[str, Path]]] = {
+    "route_exits": lambda raw, base_dir: run_route_exits(
+        t100_folders=(raw / "t100",), marketing_folder=raw / "on_time", base_dir=base_dir
+    ),
+    "ulcc": lambda raw, base_dir: run_ulcc(
+        t100_folders=(raw / "t100",), db1b_folders=(raw / "db1b",), base_dir=base_dir
+    ),
+    "business_model": lambda raw, base_dir: run_business_model(raw_folder=raw, base_dir=base_dir),
+    "flights": lambda raw, base_dir: run_flights(raw_folder=raw, base_dir=base_dir),
+}
 
 
 class CleaningError(RuntimeError):
@@ -45,24 +58,14 @@ def run_all(
     run.
     """
     raw = raw_dir() if raw_folder is None else raw_folder
-    topics: dict[str, Callable[[], dict[str, Path]]] = {
-        "route_exits": lambda: run_route_exits(
-            t100_folders=(raw / "t100",), marketing_folder=raw / "on_time", base_dir=base_dir
-        ),
-        "ulcc": lambda: run_ulcc(
-            t100_folders=(raw / "t100",), db1b_folders=(raw / "db1b",), base_dir=base_dir
-        ),
-        "business_model": lambda: run_business_model(raw_folder=raw, base_dir=base_dir),
-        "flights": lambda: run_flights(raw_folder=raw, base_dir=base_dir),
-    }
-    if only is not None and only not in topics:
-        raise ValueError(f"Unknown topic {only!r}; expected one of {list(topics)}")
-    names = topics if only is None else [only]
+    if only is not None and only not in _TOPICS:
+        raise ValueError(f"Unknown topic {only!r}; expected one of {list(_TOPICS)}")
+    names = _TOPICS if only is None else [only]
     written: dict[str, dict[str, Path]] = {}
     failures: dict[str, Exception] = {}
     for name in names:
         try:
-            written[name] = topics[name]()
+            written[name] = _TOPICS[name](raw, base_dir)
         except Exception as exc:
             failures[name] = exc
             print(f"{name}: failed: {_describe(exc)}", flush=True)
@@ -72,3 +75,21 @@ def run_all(
         cause = ExceptionGroup("cleaning topic failures", list(failures.values()))
         raise CleaningError(failures, written) from cause
     return written
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Clean every topic, or the one named by ``--only``, from the command line.
+
+    A failed topic exits non-zero with ``CleaningError``'s message and no traceback.
+    """
+    parser = argparse.ArgumentParser(description="Clean the raw data into each topic's tables")
+    parser.add_argument("--only", choices=list(_TOPICS), help="clean only this topic")
+    args = parser.parse_args(argv)
+    try:
+        run_all(args.only)
+    except CleaningError as error:
+        raise SystemExit(str(error)) from None
+
+
+if __name__ == "__main__":
+    main()

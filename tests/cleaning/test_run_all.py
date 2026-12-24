@@ -1,4 +1,4 @@
-"""run_all runs the topic cleaners and reports their paths and failures together."""
+"""run_all and its command run the topic cleaners and report their failures together."""
 
 from pathlib import Path
 from unittest.mock import create_autospec
@@ -6,7 +6,7 @@ from unittest.mock import create_autospec
 import pytest
 
 from airline_research.cleaning import run_all as run_module
-from airline_research.cleaning.run_all import CleaningError, run_all
+from airline_research.cleaning.run_all import CleaningError, main, run_all
 
 TOPICS = ["route_exits", "ulcc", "business_model", "flights"]
 
@@ -124,3 +124,43 @@ def test_without_folders_every_topic_uses_the_usual_ones(tmp_path, calls):
 
     # A base_dir of None is each topic's own default, the cleaned folder.
     assert dict(calls) == folder_arguments(tmp_path / "usual_raw", None)
+
+
+def test_the_command_without_an_option_cleans_every_topic(calls):
+    main([])
+
+    assert [topic for topic, _ in calls] == TOPICS
+
+
+@pytest.mark.parametrize("topic", TOPICS)
+def test_the_command_cleans_only_the_named_topic(topic, calls):
+    main(["--only", topic])
+
+    assert [name for name, _ in calls] == [topic]
+
+
+@pytest.mark.parametrize("name", ["route-exits", ""])
+def test_the_command_refuses_an_unknown_topic_before_running(name, calls, capsys):
+    with pytest.raises(SystemExit) as raised:
+        main(["--only", name])
+
+    assert raised.value.code == 2
+    message = capsys.readouterr().err
+    assert all(topic in message for topic in TOPICS)
+    assert calls == []
+
+
+def test_the_command_exits_with_each_failed_topic_and_its_cause(calls, errors):
+    errors["route_exits"] = FileNotFoundError("no t100 manifest")
+    errors["business_model"] = ValueError("bad carrier year")
+
+    with pytest.raises(SystemExit) as raised:
+        main([])
+
+    assert [topic for topic, _ in calls] == TOPICS
+    # A string code is printed alone and exits with status 1.
+    assert raised.value.code == (
+        "Cleaning failed for route_exits (FileNotFoundError: no t100 manifest); "
+        "business_model (ValueError: bad carrier year)"
+    )
+    assert raised.value.__suppress_context__
