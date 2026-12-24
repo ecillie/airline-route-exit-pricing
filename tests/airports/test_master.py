@@ -151,7 +151,9 @@ def test_load_master_does_not_modify_the_recorded_file(master_folder):
 
 
 def test_load_master_without_a_recorded_file_names_the_download_command(tmp_path):
-    with pytest.raises(ValueError, match=r"not in the manifest.*download_master\(refresh=True\)"):
+    with pytest.raises(
+        ValueError, match=r"not in the manifest.*uv run airline-research ingest --only airports"
+    ):
         source_service.load_master_coordinate(tmp_path)
 
 

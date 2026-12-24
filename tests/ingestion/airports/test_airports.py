@@ -242,7 +242,9 @@ def test_read_keeps_missing_coordinates_as_nulls_and_empty_text_as_empty(tmp_pat
 
 
 def test_read_absent_master_names_the_download_command(tmp_path):
-    with pytest.raises(ValueError, match=r"not in the manifest.*download_master\(refresh=True\)"):
+    with pytest.raises(
+        ValueError, match=r"not in the manifest.*uv run airline-research ingest --only airports"
+    ):
         airports.read_master(tmp_path)
 
 

@@ -15,7 +15,7 @@ FORM_URL = "https://www.transtats.bts.gov/DL_SelectFields.aspx"
 PARAMS = {"gnoyr_VQ": "FLL", "QO_fu146_anzr": ""}
 USER_AGENT = "EconResearch-AirportLocations/1.0 (BTS public data)"
 PERIOD = "master"
-DOWNLOAD_COMMAND = "airline_research.ingestion.airports.download_master(refresh=True)"
+DOWNLOAD_COMMAND = "uv run airline-research ingest --only airports"
 
 
 def download_master(

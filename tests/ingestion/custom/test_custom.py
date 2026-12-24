@@ -89,7 +89,9 @@ def test_read_returns_only_requested_columns_in_schema_types(tmp_path):
 
 
 def test_read_refuses_when_not_ingested(tmp_path):
-    with pytest.raises(ValueError, match=r"not in the manifest.*ingest_custom"):
+    with pytest.raises(
+        ValueError, match=r"not in the manifest.*uv run airline-research ingest --only custom"
+    ):
         read_custom(tmp_path)
 
 
@@ -98,7 +100,10 @@ def test_read_refuses_when_csv_changed_since_ingest(tmp_path):
     ingest_custom(csv, tmp_path)
     write_csv(csv, rows=(ROW_A,))
 
-    with pytest.raises(ValueError, match=r"changed since it was ingested.*ingest_custom"):
+    with pytest.raises(
+        ValueError,
+        match=r"changed since it was ingested.*uv run airline-research ingest --only custom",
+    ):
         read_custom(tmp_path)
 
 
@@ -116,7 +121,9 @@ def test_read_refuses_when_csv_is_gone(tmp_path):
     ingest_custom(csv, tmp_path)
     csv.unlink()
 
-    with pytest.raises(ValueError, match=r"is missing.*ingest_custom"):
+    with pytest.raises(
+        ValueError, match=r"is missing.*uv run airline-research ingest --only custom"
+    ):
         read_custom(tmp_path)
 
 
