@@ -1,0 +1,249 @@
+"""The business_model run function writes the metrics table the command would compute."""
+
+import socket
+
+import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+
+from airline_research.business_model import cli
+from airline_research.business_model.domain import business_model_options_from_namespace
+from airline_research.business_model.use_cases import (
+    BusinessModelDependencies,
+    run_business_model_analysis,
+)
+from airline_research.cleaning import output
+from airline_research.cleaning.business_model import run as run_module
+from airline_research.cleaning.business_model import run_business_model
+from airline_research.cleaning.output import read_table
+from airline_research.ingestion.b43 import B43_SCHEMA
+from airline_research.ingestion.common.manifest import record_period
+from airline_research.ingestion.custom import ingest_custom
+from airline_research.ingestion.custom.schema import CBD_SCHEMA
+from airline_research.ingestion.db1b import DB1B_SCHEMA
+from airline_research.ingestion.on_time import ON_TIME_SCHEMA
+from airline_research.ingestion.p6 import P6_SCHEMA
+from airline_research.ingestion.p10 import P10_SCHEMA
+from airline_research.ingestion.p12 import P12_SCHEMA
+from airline_research.ingestion.t100 import T100_SCHEMA
+
+TABLE = "carrier_year_raw_metrics"
+YEARS = (2019, 2024)
+AIRPORTS = ("ATL", "BOS", "CLT", "DEN", "EWR")
+
+
+def write_periods(folder, schema, periods):
+    folder.mkdir(parents=True)
+    for period, rows in periods.items():
+        table = pa.table(
+            {f.name: pa.array([row.get(f.name) for row in rows], type=f.type) for f in schema},
+            schema=schema,
+        )
+        staged = folder / f".{period}.stage"
+        pq.write_table(table, staged)
+        record_period(
+            folder, period, staged, rows=len(rows), url="synthetic", downloaded_at="2024-01-01"
+        )
+    return folder
+
+
+def segments(year):
+    def leg(carrier, origin, departures):
+        return {
+            "YEAR": year,
+            "CLASS": "F",
+            "UNIQUE_CARRIER": carrier,
+            "UNIQUE_CARRIER_NAME": carrier,
+            "ORIGIN": origin,
+            "DEST": "ORD",
+            "DEPARTURES_PERFORMED": departures,
+            "SEATS": departures * 10,
+            "PASSENGERS": departures * 8,
+            "DISTANCE": 600.0,
+            "AIR_TIME": departures * 90,
+        }
+
+    # AA sits on the default departure minimum and DL just under it.
+    return [leg("AA", airport, 200.0) for airport in AIRPORTS] + [leg("DL", "ATL", 999.0)]
+
+
+def fare(year, quarter):
+    return {
+        "Year": year,
+        "Quarter": quarter,
+        "OriginCountry": "US",
+        "DestCountry": "US",
+        "TkCarrier": "AA",
+        "RPCarrier": "AA",
+        "OpCarrier": "AA",
+        "MktFare": 100.0 * quarter,
+        "Passengers": 1.0,
+    }
+
+
+def flight(year, month, marketing, late):
+    return {
+        "YEAR": year,
+        "MONTH": month,
+        "MKT_UNIQUE_CARRIER": marketing,
+        "OP_UNIQUE_CARRIER": "AA",
+        "DEP_DEL15": late,
+        "ARR_DEL15": late,
+        "CANCELLED": 0.0,
+        "DIVERTED": 0.0,
+    }
+
+
+def filing(year, quarter, **values):
+    return {
+        "YEAR": year,
+        "QUARTER": quarter,
+        "UNIQUE_CARRIER": "AA",
+        "UNIQUE_CARRIER_NAME": "AA",
+        "REGION": "D",
+        **values,
+    }
+
+
+def write_sources(raw):
+    """Every source for both years, with 2024 one quarter and one month short."""
+    write_periods(raw / "t100", T100_SCHEMA, {str(year): segments(year) for year in YEARS})
+    write_periods(
+        raw / "db1b",
+        DB1B_SCHEMA,
+        {
+            f"{year}Q{quarter}": [fare(year, quarter)]
+            for year, quarters in zip(YEARS, (4, 3), strict=True)
+            for quarter in range(1, quarters + 1)
+        },
+    )
+    write_periods(
+        raw / "on_time",
+        ON_TIME_SCHEMA,
+        {
+            # The late flight marketed by DL counts only on the operating basis.
+            f"{year}-{month:02}": [flight(year, month, "AA", 0.0), flight(year, month, "DL", 1.0)]
+            for year, months in zip(YEARS, (12, 11), strict=True)
+            for month in range(1, months + 1)
+        },
+    )
+    money = {"OP_EXPENSES": 100.0, "TRANS_REV_PAX": 50.0, "OP_REVENUES": 120.0}
+    for name, schema, values in (
+        ("p12", P12_SCHEMA, money | {"PROP_BAG": 5.0, "RES_CANCEL_FEES": 3.0}),
+        ("p6", P6_SCHEMA, {"SALARIES_BENEFITS": 10.0}),
+    ):
+        write_periods(
+            raw / name,
+            schema,
+            {str(year): [filing(year, q, **values) for q in range(1, 5)] for year in YEARS},
+        )
+    staff = {"TOTAL": 500, "PILOTS_COPILOTS": 30, "OTHER_FLT_PERS": 80}
+    write_periods(
+        raw / "p10",
+        P10_SCHEMA,
+        {
+            str(year): [
+                {"YEAR": year, "UNIQUE_CARRIER": "AA", "UNIQUE_CARRIER_NAME": "AA", "ENTITY": "D"}
+                | staff
+            ]
+            for year in YEARS
+        },
+    )
+    write_periods(
+        raw / "b43",
+        B43_SCHEMA,
+        {
+            str(year): [
+                {"YEAR": year, "UNIQUE_CARRIER": "AA", "TAIL_NUMBER": "N1", "MODEL": "B737-800"}
+            ]
+            for year in YEARS
+        },
+    )
+    custom = raw / "custom"
+    custom.mkdir()
+    lines = [",".join(CBD_SCHEMA.names)]
+    lines += [f"AA,,{year},{airport},1.0,10.0,7,,,," for year in YEARS for airport in AIRPORTS]
+    csv = custom / "airport_cbd_distances.csv"
+    csv.write_text("\n".join(lines) + "\n")
+    ingest_custom(csv, custom)
+
+
+def command_metrics():
+    """The preparation as the business_model command runs it with no options, from the cwd."""
+    options = business_model_options_from_namespace(cli.build_parser().parse_args([]))
+    dependencies = BusinessModelDependencies(
+        read_prepared=pd.read_csv,
+        default_ontime=cli._default_ontime_inputs,
+        build_raw=cli.build_raw_metrics,
+        publish_cbd_template=lambda top_airports, output_dir: None,
+        score=lambda raw_metrics, **kwargs: None,
+    )
+    return run_business_model_analysis(options, dependencies)[0]
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError("the run function opened a network connection")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(socket, "getaddrinfo", refuse)
+
+
+@pytest.fixture
+def raw(tmp_path, monkeypatch):
+    """The folder the command's relative defaults reach from ``tmp_path``."""
+    monkeypatch.chdir(tmp_path)
+    return tmp_path / "data" / "raw"
+
+
+def test_no_arguments_writes_the_command_default_metrics(tmp_path, raw, monkeypatch):
+    write_sources(raw)
+    cleaned = tmp_path / "cleaned"
+    monkeypatch.setattr(run_module, "raw_dir", lambda: raw)
+    monkeypatch.setattr(output, "cleaned_dir", lambda: cleaned)
+
+    paths = run_business_model()
+
+    assert paths == {TABLE: cleaned / "business_model" / f"{TABLE}.parquet"}
+    written = read_table("business_model", TABLE, base_dir=cleaned)
+    pd.testing.assert_frame_equal(written, command_metrics(), check_exact=True)
+    # Every source reached the table, and the default thresholds took effect.
+    assert written["carrier"].tolist() == ["AA", "AA"]
+    assert written.iloc[0].notna().all()
+    assert written["departure_punctuality_pct"].iloc[0] == 50.0
+    assert (
+        written[["average_fare_including_ancillary_usd", "departure_punctuality_pct"]]
+        .iloc[1]
+        .isna()
+        .all()
+    )
+
+
+def test_absent_optional_folders_are_treated_as_the_command_treats_them(tmp_path, raw):
+    write_periods(raw / "t100", T100_SCHEMA, {str(year): segments(year) for year in YEARS})
+
+    run_business_model(raw_folder=raw, base_dir=tmp_path / "out")
+
+    written = read_table("business_model", TABLE, base_dir=tmp_path / "out")
+    pd.testing.assert_frame_equal(written, command_metrics(), check_exact=True)
+
+
+def test_missing_t100_raises_and_writes_no_table(tmp_path):
+    with pytest.raises(FileNotFoundError, match="No T-100 files"):
+        run_business_model(raw_folder=tmp_path / "raw", base_dir=tmp_path / "out")
+
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_file_without_a_needed_column_raises_and_writes_no_table(tmp_path):
+    raw = tmp_path / "raw"
+    write_periods(raw / "t100", T100_SCHEMA, {"2019": segments(2019)})
+    without_fare = pa.schema([field for field in DB1B_SCHEMA if field.name != "MktFare"])
+    write_periods(raw / "db1b", without_fare, {"2019Q1": [fare(2019, 1)]})
+
+    with pytest.raises(pa.ArrowInvalid, match="MktFare"):
+        run_business_model(raw_folder=raw, base_dir=tmp_path / "out")
+
+    assert not (tmp_path / "out").exists()
