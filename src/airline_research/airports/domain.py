@@ -4,13 +4,15 @@ import argparse
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..util.paths import outputs_dir
+from ..util.paths import outputs_dir, raw_dir
 
 
 @dataclass(slots=True, frozen=True)
 class AirportLocationOptions:
-    inputs: tuple[Path, ...] = (Path("data/raw/t100"), Path("data/raw/db1b"))
-    master_folder: Path = Path("data/raw/airports")
+    inputs: tuple[Path, ...] = field(
+        default_factory=lambda: (raw_dir() / "t100", raw_dir() / "db1b")
+    )
+    master_folder: Path = field(default_factory=lambda: raw_dir() / "airports")
     output: Path = field(default_factory=lambda: outputs_dir() / "airport_locations.xlsx")
     diagnostics: Path = field(
         default_factory=lambda: outputs_dir() / "airport_locations_diagnostics.json"

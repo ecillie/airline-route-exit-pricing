@@ -72,12 +72,19 @@ def assert_reports(workbook, diagnostics_path):
     assert diagnostics["airport_rows"] == 2
 
 
-def test_no_options_reads_data_raw_and_writes_under_outputs(project_root, analyses):
+def test_no_options_reads_the_raw_folders_from_any_working_directory(
+    project_root, analyses, monkeypatch
+):
+    elsewhere = project_root / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
     main(AIRPORTS)
 
     (options,) = analyses
-    assert [str(folder) for folder in options.inputs] == ["data/raw/t100", "data/raw/db1b"]
-    assert str(options.master_folder) == "data/raw/airports"
+    raw = paths.raw_dir()
+    assert options.inputs == (raw / "t100", raw / "db1b")
+    assert options.master_folder == raw / "airports"
     assert options.chunksize == 250_000
     assert options.strict is False
     assert_reports(
