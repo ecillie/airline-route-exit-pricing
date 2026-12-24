@@ -1,4 +1,4 @@
-"""The business_model run function writes the metrics table the command would compute."""
+"""The business_model run function writes the command's metrics table and CBD template."""
 
 import socket
 
@@ -29,6 +29,7 @@ from airline_research.ingestion.p12 import P12_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
 
 TABLE = "carrier_year_raw_metrics"
+TEMPLATE = "airport_cbd_distance_template"
 YEARS = (2019, 2024)
 AIRPORTS = ("ATL", "BOS", "CLT", "DEN", "EWR")
 
@@ -206,7 +207,9 @@ def test_no_arguments_writes_the_command_default_metrics(tmp_path, raw, monkeypa
 
     paths = run_business_model()
 
-    assert paths == {TABLE: cleaned / "business_model" / f"{TABLE}.parquet"}
+    assert paths == {
+        name: cleaned / "business_model" / f"{name}.parquet" for name in (TABLE, TEMPLATE)
+    }
     written = read_table("business_model", TABLE, base_dir=cleaned)
     pd.testing.assert_frame_equal(written, command_metrics(), check_exact=True)
     # Every source reached the table, and the default thresholds took effect.
@@ -219,6 +222,45 @@ def test_no_arguments_writes_the_command_default_metrics(tmp_path, raw, monkeypa
         .isna()
         .all()
     )
+
+
+def test_the_template_lists_each_carrier_years_top_airports(tmp_path, raw):
+    write_sources(raw)
+
+    run_business_model(raw_folder=raw, base_dir=tmp_path / "out")
+
+    written = read_table("business_model", TEMPLATE, base_dir=tmp_path / "out")
+    assert written.columns.tolist() == [
+        "carrier",
+        "carrier_name",
+        "year",
+        "airport",
+        "airport_rank",
+        "departures",
+        "distance_to_cbd_miles",
+        "notes",
+    ]
+    assert written[["carrier", "year", "airport"]].values.tolist() == [
+        ["AA", year, airport] for year in YEARS for airport in AIRPORTS
+    ]
+    assert written["airport_rank"].tolist() == [1, 2, 3, 4, 5] * len(YEARS)
+    assert written["departures"].tolist() == [200.0] * len(written)
+    assert written["distance_to_cbd_miles"].isna().all()
+    assert written["notes"].tolist() == [""] * len(written)
+
+
+def test_a_failed_preparation_leaves_the_earlier_tables(tmp_path):
+    raw, out = tmp_path / "raw", tmp_path / "out"
+    write_periods(raw / "t100", T100_SCHEMA, {"2019": segments(2019)})
+    paths = run_business_model(raw_folder=raw, base_dir=out)
+    earlier = {name: path.read_bytes() for name, path in paths.items()}
+    without_fare = pa.schema([field for field in DB1B_SCHEMA if field.name != "MktFare"])
+    write_periods(raw / "db1b", without_fare, {"2019Q1": [fare(2019, 1)]})
+
+    with pytest.raises(pa.ArrowInvalid, match="MktFare"):
+        run_business_model(raw_folder=raw, base_dir=out)
+
+    assert {name: path.read_bytes() for name, path in paths.items()} == earlier
 
 
 def test_absent_optional_folders_are_treated_as_the_command_treats_them(tmp_path, raw):
