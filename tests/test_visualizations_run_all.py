@@ -135,7 +135,7 @@ def test_the_command_writes_every_report_from_the_saved_tables(project, capsys):
     ],
 )
 def test_a_report_that_cannot_be_built_is_named_after_the_others_are_written(
-    project, capsys, missing, report, others
+    project, missing, report, others
 ):
     shutil.rmtree(project / "data" / "models" / missing)
 
@@ -144,7 +144,6 @@ def test_a_report_that_cannot_be_built_is_named_after_the_others_are_written(
 
     # A string code is printed alone and exits with status 1.
     assert stopped.value.code.startswith(f"Reports failed for {report} (FileNotFoundError: ")
-    assert f"{report}: failed: FileNotFoundError: " in capsys.readouterr().out
     assert written_under(project / "outputs") == others
 
 

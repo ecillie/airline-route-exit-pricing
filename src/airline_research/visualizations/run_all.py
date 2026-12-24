@@ -88,7 +88,6 @@ def run_all(
             written[name] = _REPORTS[name](cleaned_base_dir, models_base_dir, output)
         except Exception as exc:
             failures[name] = exc
-            print(f"{name}: failed: {_describe(exc)}", flush=True)
         else:
             print(f"{name}: {len(written[name])} files written", flush=True)
     if failures:

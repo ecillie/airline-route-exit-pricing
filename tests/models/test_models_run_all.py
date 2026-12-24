@@ -110,7 +110,6 @@ def test_a_failure_skips_only_the_runs_that_need_it(failed, skipped, calls, erro
     assert raised.value.written == paths(*(run for run in ran if run != failed))
     assert f"{failed} (ValueError: bad input)" in str(raised.value)
     out = capsys.readouterr().out
-    assert f"{failed}: failed: ValueError: bad input\n" in out
     assert all(f"{run}: skipped: needs {needed}\n" in out for run, needed in skipped.items())
 
 

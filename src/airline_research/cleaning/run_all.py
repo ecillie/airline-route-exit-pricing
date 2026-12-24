@@ -68,7 +68,6 @@ def run_all(
             written[name] = _TOPICS[name](raw, base_dir)
         except Exception as exc:
             failures[name] = exc
-            print(f"{name}: failed: {_describe(exc)}", flush=True)
         else:
             print(f"{name}: {len(written[name])} tables written", flush=True)
     if failures:

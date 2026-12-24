@@ -98,7 +98,6 @@ def run_all(
             written[name] = _RUNS[name](cleaned_base_dir, base_dir)
         except Exception as exc:
             failures[name] = exc
-            print(f"{name}: failed: {_describe(exc)}", flush=True)
         else:
             print(f"{name}: {len(written[name])} files written", flush=True)
     if failures:
