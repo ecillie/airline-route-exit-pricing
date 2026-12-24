@@ -6,9 +6,8 @@ import pytest
 from ulcc import test_ulcc_robustness_command as command
 
 from airline_research.models.ulcc.event_study import DEFAULT_OUTCOMES
-from airline_research.robustness import run_all as robustness_run_all
 from airline_research.robustness.run_all import RobustnessError, main, run_all
-from airline_research.robustness.ulcc import cli
+from airline_research.robustness.ulcc import record
 
 CHECKS = {
     "parallel-trends",
@@ -18,13 +17,7 @@ CHECKS = {
     "specification-stability",
 }
 # The synthetic exits and matching tables the robustness command's tests run over.
-exits_and_matching = command.models
-
-
-@pytest.fixture
-def models(exits_and_matching, monkeypatch):
-    monkeypatch.setattr(robustness_run_all, "models_dir", lambda: exits_and_matching)
-    return exits_and_matching
+models = command.models
 
 
 def read_manifest(models):
@@ -110,7 +103,7 @@ def test_run_stopped_midway_leaves_no_earlier_manifest(models, monkeypatch):
     def stop(*args):
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(cli, "estimate_drop_event_period", stop)
+    monkeypatch.setattr(record, "estimate_drop_event_period", stop)
     with pytest.raises(KeyboardInterrupt):
         run_all("drop-event")
 
