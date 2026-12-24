@@ -6,45 +6,10 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-import pandas as pd
-
-from ..models.business_model import INDEX_NAMES, run_scoring_model
+from ..models.business_model import run_scoring_model
 from ..util.parquet_tables import read_table
-from ..util.paths import cleaned_dir
-from .config import METRIC_SPECS
-
-
-def _metric_definitions() -> pd.DataFrame:
-    return pd.DataFrame(
-        [
-            {
-                "index": metric.index,
-                "metric": metric.name,
-                "direction": "higher_to_fsnc" if metric.higher_is_fsnc else "higher_to_lcc",
-                "source": metric.source,
-                "description": metric.description,
-                "implementation_status": metric.implementation_status,
-            }
-            for metric in METRIC_SPECS
-        ]
-    )
-
-
-def _coverage(raw_metrics: pd.DataFrame) -> pd.DataFrame:
-    rows = []
-    total = len(raw_metrics)
-    for metric in METRIC_SPECS:
-        present = int(raw_metrics.get(metric.name, pd.Series(dtype=float)).notna().sum())
-        rows.append(
-            {
-                "index": metric.index,
-                "metric": metric.name,
-                "carrier_years_present": present,
-                "carrier_years_total": total,
-                "coverage_ratio": present / total if total else 0,
-            }
-        )
-    return pd.DataFrame(rows)
+from ..util.paths import cleaned_dir, outputs_dir
+from ..visualizations.scoring import OUTPUT_FOLDER, WORKBOOK_NAME, write_scoring_workbook
 
 
 def run(args: argparse.Namespace) -> dict[str, object]:
@@ -54,39 +19,17 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         strict=args.strict,
         cleaned_base_dir=source,
     )
-    raw_metrics = read_table("business_model", "carrier_year_raw_metrics", base_dir=source)
-    scores = {
-        name: read_table(path.parent.name, path.stem, base_dir=path.parent.parent)
-        for name, path in paths.items()
-    }
-    carrier_scores = scores["carrier_spectrum_scores"]
     output = args.output_dir.expanduser()
-    output.mkdir(parents=True, exist_ok=True)
-    coverage = _coverage(raw_metrics)
-    definitions = _metric_definitions()
-
-    raw_metrics.to_csv(output / "carrier_year_raw_metrics.csv", index=False)
-    scores["metric_scores"].to_csv(output / "carrier_year_metric_scores.csv", index=False)
-    scores["carrier_year_index_scores"].to_csv(
-        output / "carrier_year_index_scores.csv", index=False
+    write_scoring_workbook(
+        output / WORKBOOK_NAME,
+        cleaned_base_dir=source,
+        models_base_dir=paths["carrier_spectrum_scores"].parent.parent,
     )
-    carrier_scores.to_csv(output / "carrier_spectrum_scores.csv", index=False)
-    coverage.to_csv(output / "metric_coverage.csv", index=False)
-    definitions.to_csv(output / "metric_definitions.csv", index=False)
-
-    score_summary = carrier_scores[
-        [
-            "carrier",
-            "carrier_name",
-            "years_present",
-            *[f"{index}_index" for index in INDEX_NAMES],
-            "spectrum_score",
-            "index_standard_deviation",
-            "score_complete",
-            "spectrum_side",
-        ]
-    ]
-    score_summary.to_csv(output / "spectrum_summary.csv", index=False)
+    raw_metrics = read_table("business_model", "carrier_year_raw_metrics", base_dir=source)
+    scores_path = paths["carrier_spectrum_scores"]
+    carrier_scores = read_table(
+        scores_path.parent.name, scores_path.stem, base_dir=scores_path.parent.parent
+    )
 
     diagnostics: dict[str, object] = {
         "method": "Lohmann and Koo (2013) six-index airline business-model spectrum",
@@ -124,7 +67,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path("output/business_model_spectrum"),
+        default=outputs_dir() / OUTPUT_FOLDER,
     )
     return parser
 
