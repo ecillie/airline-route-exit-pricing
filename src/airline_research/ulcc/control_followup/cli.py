@@ -13,9 +13,13 @@ from ...models.ulcc.event_study import (
     estimate_drop_event_period,
     estimate_event_study,
 )
-from .censoring import build_followup_cells, summarize_event_time_cells
-from .domain import CensorMode, FollowupOptions
-from .weighting import select_followup_controls
+from ...models.ulcc.followup import (
+    CensorMode,
+    build_followup_cells,
+    select_followup_controls,
+    summarize_event_time_cells,
+)
+from .domain import FollowupOptions
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -80,9 +84,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     market_panel = pd.read_csv(options.input_dir / "market_quarter_analysis_panel.csv")[
         ["market", "quarter", "average_fare", "t100_passengers", "departures"]
     ]
-    chosen, balance = select_followup_controls(features, pairs, options)
+    chosen, balance = select_followup_controls(features, pairs, options.followup_settings)
     pseudo, audit, censoring = build_followup_cells(
-        chosen, pairs, carrier_market, market_panel, options
+        chosen, pairs, carrier_market, market_panel, options.followup_settings
     )
     event_time_counts = summarize_event_time_cells(audit)
     coefficients: list[pd.DataFrame] = []

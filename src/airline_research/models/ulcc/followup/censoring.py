@@ -6,7 +6,7 @@ from typing import Protocol, cast, runtime_checkable
 import numpy as np
 import pandas as pd
 
-from .domain import CensorMode, FollowupOptions
+from .domain import CensorMode, FollowupSettings
 
 
 @runtime_checkable
@@ -42,7 +42,7 @@ def build_followup_cells(
     pairs: pd.DataFrame,
     carrier_market: pd.DataFrame,
     market_panel: pd.DataFrame,
-    options: FollowupOptions,
+    options: FollowupSettings,
 ) -> tuple[dict[str, pd.DataFrame], pd.DataFrame, pd.DataFrame]:
     active = set(
         carrier_market.loc[carrier_market["active"], ["market", "carrier", "quarter"]].itertuples(
