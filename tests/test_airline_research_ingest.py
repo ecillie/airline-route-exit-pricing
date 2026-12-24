@@ -1,4 +1,5 @@
 import io
+import shutil
 import zipfile
 
 import pytest
@@ -234,10 +235,23 @@ def test_root_writes_the_raw_data_under_that_folder(raw, bts, tmp_path_factory):
     assert [path.name for path in raw.iterdir()] == ["custom"]
 
 
+def test_root_without_only_writes_every_source_under_that_folder(raw, bts, tmp_path_factory):
+    root = tmp_path_factory.mktemp("elsewhere")
+    shutil.copytree(raw / "custom", root / "custom")
+
+    main(["ingest", "--root", str(root)])
+
+    assert sorted(path.name for path in root.iterdir()) == sorted([*SCHEMAS, "custom"])
+    assert all(read_manifest(root / source) for source in SCHEMAS)
+    assert (root / "custom" / "airport_cbd_distances.parquet").is_file()
+    assert [path.relative_to(raw).as_posix() for path in sorted(raw.rglob("*"))] == [
+        "custom",
+        "custom/airport_cbd_distances.csv",
+    ]
+
+
 @pytest.mark.parametrize(
-    "option",
-    [["--start-year", "2022"], ["--end-year=2022"], ["--force"], ["--root", "elsewhere"]],
-    ids=str,
+    "option", [["--start-year", "2022"], ["--end-year=2022"], ["--force"]], ids=str
 )
 def test_option_without_only_is_rejected(option, raw, bts, capsys):
     with pytest.raises(SystemExit) as exit_info:

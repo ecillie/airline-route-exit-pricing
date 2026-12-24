@@ -1,6 +1,6 @@
 """Options of ``ingest``: which years to download, whether to download them again, and where to.
 
-They are accepted only together with ``--only``.
+All but ``--root`` are accepted only together with ``--only``.
 """
 
 import argparse
@@ -28,7 +28,6 @@ def run(args: argparse.Namespace) -> None:
             ("--start-year", args.start_year is not None),
             ("--end-year", args.end_year is not None),
             ("--force", args.force),
-            ("--root", args.root is not None),
         )
         if used
     ]
