@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from ..models.business_model import ScoreResults
 from .domain import BusinessModelOptions
-from .scoring import ScoreResults
 
 type RawMetricBuilder = Callable[..., tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]]
 

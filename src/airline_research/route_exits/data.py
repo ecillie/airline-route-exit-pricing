@@ -17,14 +17,6 @@ def _month_bound(value: str | None) -> pd.Period | None:
     return cast(pd.Period, pd.Period(value, freq="M")) if value else None
 
 
-def first_nonempty(values: pd.Series):
-    values = values.dropna()
-    if values.empty:
-        return pd.NA
-    nonempty = values[values.astype(str).str.len() > 0]
-    return nonempty.iloc[0] if len(nonempty) else pd.NA
-
-
 def load_monthly_routes(args: argparse.Namespace) -> tuple[pd.DataFrame, int]:
     return load_monthly_routes_with_options(
         MonthlyExitOptions(

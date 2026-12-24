@@ -2,12 +2,12 @@
 
 import pandas as pd
 
-from .analysis import identify_exit_episodes
+from ..models.route_exits import CarrierLevel, identify_exit_episodes
 from .data import (
     load_marketing_monthly_routes_with_options,
     load_monthly_routes_with_options,
 )
-from .domain import CarrierLevel, MonthlyExitOptions
+from .domain import MonthlyExitOptions
 from .download import ensure_marketing_data_with_options
 from .policy import MonthlyExitPolicy
 

@@ -15,10 +15,10 @@ from ..cleaning.business_model import (
     DEFAULT_ON_TIME_CARRIER_BASIS,
 )
 from ..ingestion.common.manifest import read_manifest
-from .config import INDEX_NAMES, METRIC_SPECS
+from ..models.business_model import INDEX_NAMES, score_business_models
+from .config import METRIC_SPECS
 from .data import build_raw_metrics
 from .domain import BusinessModelOptions, business_model_options_from_namespace
-from .scoring import score_business_models
 from .use_cases import BusinessModelDependencies, run_business_model_analysis
 
 

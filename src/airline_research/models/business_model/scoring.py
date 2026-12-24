@@ -6,7 +6,8 @@ from typing import cast
 import numpy as np
 import pandas as pd
 
-from .config import INDEX_NAMES, METRIC_SPECS, METRICS_BY_INDEX
+from ...cleaning.business_model import METRIC_SPECS
+from .spectrum import INDEX_NAMES, METRICS_BY_INDEX
 
 IDENTIFIER_COLUMNS = ("carrier", "carrier_name", "year")
 
