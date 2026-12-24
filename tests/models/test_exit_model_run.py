@@ -136,6 +136,24 @@ def test_default_events_match_the_command_and_read_back(sample, tmp_path, monkey
     ]
 
 
+@pytest.mark.parametrize("level", list(CarrierLevel))
+def test_level_given_as_a_string_matches_the_member(sample, tmp_path, level):
+    events = model_events(sample, tmp_path / "string", carrier_level=level.value)
+
+    assert_same_events(events, model_events(sample, tmp_path / "member", carrier_level=level))
+
+
+def test_unknown_level_reads_and_writes_nothing(tmp_path):
+    with pytest.raises(ValueError, match="regional"):
+        run_exit_model(
+            carrier_level="regional",
+            cleaned_base_dir=tmp_path / "cleaned",
+            base_dir=tmp_path / "out",
+        )
+
+    assert not (tmp_path / "out").exists()
+
+
 def test_defaults_are_marketing_carriers_under_the_data_folders(sample, tmp_path, monkeypatch):
     monkeypatch.setattr(run, "cleaned_dir", lambda: sample[2])
     monkeypatch.setattr(run, "models_dir", lambda: tmp_path)

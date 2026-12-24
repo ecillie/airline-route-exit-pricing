@@ -28,6 +28,7 @@ def run_exit_model(
     ``models_dir()``. A missing cleaned table raises ``FileNotFoundError`` and a threshold out
     of range raises ``ValueError``; neither writes anything.
     """
+    carrier_level = CarrierLevel(carrier_level)
     if min_absence_months < 1:
         raise ValueError("min_absence_months must be at least 1.")
     if not 1 <= min_active_months_before_exit <= 12:
