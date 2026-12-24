@@ -225,8 +225,19 @@ def test_failed_force_keeps_the_files_of_the_periods_not_yet_reached(raw, bts):
     assert kept == ["2021", "2023", "2024", "2025"]
 
 
+def test_root_writes_the_raw_data_under_that_folder(raw, bts, tmp_path_factory):
+    root = tmp_path_factory.mktemp("elsewhere")
+
+    main(["ingest", "--only", "p12", "--root", str(root)])
+
+    assert sorted(read_manifest(root / "p12")) == YEARS
+    assert [path.name for path in raw.iterdir()] == ["custom"]
+
+
 @pytest.mark.parametrize(
-    "option", [["--start-year", "2022"], ["--end-year=2022"], ["--force"]], ids=str
+    "option",
+    [["--start-year", "2022"], ["--end-year=2022"], ["--force"], ["--root", "elsewhere"]],
+    ids=str,
 )
 def test_option_without_only_is_rejected(option, raw, bts, capsys):
     with pytest.raises(SystemExit) as exit_info:
