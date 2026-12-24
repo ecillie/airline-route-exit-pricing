@@ -6,6 +6,7 @@ year and carrier selections. Dropped rows carry loud values.
 
 AA 2021 is complete in every source. DL 2021 falls below each source's threshold. AA 2022 is in
 T-100 only. DL 2022 sits exactly at the default departure minimum and has a zero employee total.
+B6 2022 is in P-1.2 only, so the join onto the T-100 carrier-years has to drop it.
 """
 
 import pytest
@@ -121,7 +122,10 @@ P12_FIRST = {
     ],
 }
 # AA and DL both repeat quarter 3, so a row count would differ from a quarter count.
-P12_SECOND = {"2021": [p12("AA", 3, 4.0), p12("AA", 4, 10.0), p12("DL", 3, 1.0), p12("DL", 3, 1.0)]}
+P12_SECOND = {
+    "2021": [p12("AA", 3, 4.0), p12("AA", 4, 10.0), p12("DL", 3, 1.0), p12("DL", 3, 1.0)],
+    "2022": [p12("B6", 1, 900.0, 2022)],
+}
 P6_FIRST = {
     **outside_form41(lambda year: p6("AA", 1, 900.0, year)),
     "2021": [
@@ -431,7 +435,7 @@ T100_COUNTS = {"t100_files": 4, "t100_rows_read": 20, "t100_rows_kept": 19}
 EVERY_COUNT = T100_COUNTS | {
     "db1b_rows_read": 14,
     "ontime_rows_read": 28,
-    "p12_rows_read": 10,
+    "p12_rows_read": 11,
     "p6_rows_read": 12,
     "p10_rows_read": 5,
     "b43_rows_read": 11,
