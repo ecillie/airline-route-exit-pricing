@@ -6,11 +6,12 @@ import pandas as pd
 import pytest
 
 from airline_research.cleaning.business_model import METRIC_SPECS
+from airline_research.cli import main
 from airline_research.models.business_model import run_scoring_model, scoring
 from airline_research.models.route_exits import run_exit_model
 from airline_research.util import paths
 from airline_research.util.parquet_tables import write_table
-from airline_research.visualizations.run_all import ReportError, main, run_all
+from airline_research.visualizations.run_all import ReportError, run_all
 
 ROUTE_EXIT_FILES = ("airline_route_exits.txt", "route_exit_summary_tables.xlsx")
 WORKBOOK = "business_model_spectrum/business_model_spectrum.xlsx"
@@ -119,7 +120,7 @@ def written_under(folder):
 
 
 def test_the_command_writes_every_report_from_the_saved_tables(project, capsys):
-    main([])
+    main(["visualize"])
 
     assert written_under(project / "outputs") == {*ROUTE_EXIT_FILES, *SCORING_FILES, *FIGURES}
     assert capsys.readouterr().out == (
@@ -142,10 +143,12 @@ def test_a_report_that_cannot_be_built_is_named_after_the_others_are_written(
     shutil.rmtree(project / "data" / "models" / missing)
 
     with pytest.raises(SystemExit) as stopped:
-        main([])
+        main(["visualize"])
 
     # A string code is printed alone and exits with status 1.
-    assert stopped.value.code.startswith(f"Reports failed for {report} (FileNotFoundError: ")
+    assert stopped.value.code.startswith(
+        f"ReportError: Reports failed for {report} (FileNotFoundError: "
+    )
     assert written_under(project / "outputs") == others
 
 
@@ -163,7 +166,7 @@ def test_an_unreadable_figure_table_fails_only_the_figures(project):
 def test_missing_figure_tables_are_listed_and_the_command_succeeds(project, capsys):
     shutil.rmtree(project / "data" / "models" / "ulcc")
 
-    main([])
+    main(["visualize"])
 
     out = capsys.readouterr().out
     for table in (

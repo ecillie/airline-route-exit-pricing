@@ -1,6 +1,5 @@
 """Run every model in order, skipping the ones a failed run feeds, or one named model."""
 
-import argparse
 from collections.abc import Callable
 from pathlib import Path
 
@@ -104,21 +103,3 @@ def run_all(
         cause = ExceptionGroup("model run failures", list(failures.values()))
         raise ModelError(failures, skipped, written) from cause
     return written
-
-
-def main(argv: list[str] | None = None) -> None:
-    """Run every model, or the one named by ``--only``, from the command line.
-
-    A failed model exits non-zero with ``ModelError``'s message and no traceback.
-    """
-    parser = argparse.ArgumentParser(description="Run the models over the cleaned tables")
-    parser.add_argument("--only", choices=list(_RUNS), help="run only this model")
-    args = parser.parse_args(argv)
-    try:
-        run_all(args.only)
-    except ModelError as error:
-        raise SystemExit(str(error)) from None
-
-
-if __name__ == "__main__":
-    main()

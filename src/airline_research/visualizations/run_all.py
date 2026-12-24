@@ -3,7 +3,6 @@
 The airport locations report reads raw data and is built only when named.
 """
 
-import argparse
 from collections.abc import Callable
 from pathlib import Path
 
@@ -115,21 +114,3 @@ def run_all(
         cause = ExceptionGroup("report failures", list(failures.values()))
         raise ReportError(failures, written) from cause
     return written
-
-
-def main(argv: list[str] | None = None) -> None:
-    """Build every report but ``airports``, or the one named by ``--only``, from the command line.
-
-    A failed report exits non-zero with ``ReportError``'s message and no traceback.
-    """
-    parser = argparse.ArgumentParser(description="Redraw the reports from the saved tables")
-    parser.add_argument("--only", choices=list(_REPORTS), help="build only this report")
-    args = parser.parse_args(argv)
-    try:
-        run_all(args.only)
-    except ReportError as error:
-        raise SystemExit(str(error)) from None
-
-
-if __name__ == "__main__":
-    main()

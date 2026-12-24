@@ -1,11 +1,8 @@
 import ast
 import importlib
-import importlib.util
 import pkgutil
 from collections.abc import Iterator
 from pathlib import Path
-
-import pytest
 
 import airline_research
 from airline_research.dataset_builder import (
@@ -35,13 +32,8 @@ def test_every_package_module_imports() -> None:
         importlib.import_module(name)
 
 
-@pytest.mark.parametrize("script", sorted(path.name for path in REPO_ROOT.glob("*.py")))
-def test_every_root_script_imports(script: str) -> None:
-    spec = importlib.util.spec_from_file_location(f"root_script_{script[:-3]}", REPO_ROOT / script)
-    assert spec is not None
-    assert spec.loader is not None
-
-    spec.loader.exec_module(importlib.util.module_from_spec(spec))
+def test_the_repo_root_holds_no_python_scripts() -> None:
+    assert sorted(path.name for path in REPO_ROOT.glob("*.py")) == []
 
 
 def test_repo_root_is_the_directory_holding_pyproject() -> None:

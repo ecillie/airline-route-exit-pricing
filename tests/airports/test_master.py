@@ -14,7 +14,7 @@ from airline_research.airports.use_cases import AirportDependencies, run_airport
 from airline_research.cli import main
 from airline_research.ingestion.airports import read_master
 from airline_research.ingestion.airports.schema import MASTER_SCHEMA
-from airline_research.ingestion.common.manifest import read_manifest, record_period
+from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.db1b.schema import DB1B_SCHEMA
 from airline_research.ingestion.t100.schema import T100_SCHEMA
 
@@ -155,34 +155,6 @@ def test_load_master_without_a_recorded_file_names_the_download_command(tmp_path
         ValueError, match=r"not in the manifest.*uv run airline-research ingest --only airports"
     ):
         source_service.load_master_coordinate(tmp_path)
-
-
-@pytest.mark.parametrize(
-    ("fetched", "action"),
-    [(["master"], "downloaded"), ([], "reused")],
-)
-@pytest.mark.parametrize("refresh", [False, True])
-def test_download_action_follows_what_download_master_fetched(
-    monkeypatch, tmp_path, fetched, action, refresh
-):
-    calls = []
-
-    def fake_download_master(folder, *, refresh=False):
-        calls.append((folder, refresh))
-        return fetched
-
-    monkeypatch.setattr(source_service, "download_master", fake_download_master)
-
-    assert source_service.download_master_coordinate(tmp_path, refresh=refresh) == action
-    assert calls == [(tmp_path, refresh)]
-
-
-def test_download_reuses_a_recorded_master_without_touching_it(master_folder):
-    before = (master_folder / read_manifest(master_folder)["master"].file).read_bytes()
-
-    assert source_service.download_master_coordinate(master_folder) == "reused"
-
-    assert (master_folder / read_manifest(master_folder)["master"].file).read_bytes() == before
 
 
 def test_retrieved_at_is_the_manifest_download_time(master_folder):

@@ -1,6 +1,5 @@
 """Run every robustness check, or one named check, over the model tables."""
 
-import argparse
 from typing import TypedDict, Unpack
 
 from ..util.paths import models_dir
@@ -42,21 +41,3 @@ def run_all(only: str | None = None, **settings: Unpack[CheckSettings]) -> dict[
     if failure:
         raise RobustnessError(failure) from ExceptionGroup("robustness check failures", errors)
     return manifest
-
-
-def main(argv: list[str] | None = None) -> None:
-    """Run every check, or the one named by ``--only``, from the command line.
-
-    A failed check exits non-zero with ``RobustnessError``'s message and no traceback.
-    """
-    parser = argparse.ArgumentParser(description="Run the robustness checks over the model tables")
-    parser.add_argument("--only", choices=_CHECK_NAMES, help="run only this check")
-    args = parser.parse_args(argv)
-    try:
-        run_all(args.only)
-    except RobustnessError as error:
-        raise SystemExit(str(error)) from None
-
-
-if __name__ == "__main__":
-    main()
