@@ -1,4 +1,4 @@
-"""The ulcc exits run over cleaned tables, and the command that wraps it."""
+"""The ulcc exits run over cleaned tables, and ``model --only ulcc_exits``."""
 
 import json
 
@@ -6,13 +6,14 @@ import pandas as pd
 import pytest
 
 from airline_research.cleaning.output import write_table
+from airline_research.cli import main
 from airline_research.models.ulcc import ExitRules, run, run_ulcc_exit_model
-from airline_research.ulcc import cli
 from airline_research.util.parquet_tables import read_table
 
 QUARTERS = pd.period_range("2019Q1", "2021Q2", freq="Q")
 KEYS = {"market": "ATL-ORD", "airport_1": "ATL", "airport_2": "ORD"}
 TABLES = ("carrier_market_quarters", "exit_events", "market_quarter_panel")
+COMMAND = ["model", "--only", "ulcc_exits"]
 
 
 def write_cleaned(base_dir):
@@ -106,11 +107,13 @@ def test_command_missing_cleaned_table_names_it_and_writes_nothing(
     monkeypatch.setattr(run, "cleaned_dir", lambda: cleaned)
     monkeypatch.setattr(run, "models_dir", lambda: tmp_path / "out")
 
-    with pytest.raises(FileNotFoundError) as error:
-        cli.main([])
+    with pytest.raises(SystemExit) as error:
+        main(COMMAND)
 
-    assert str(cleaned / "ulcc" / f"{missing}.parquet") in str(error.value)
-    assert "python -m airline_research.cleaning.run_all --only ulcc" in str(error.value)
+    message = str(error.value)
+    assert message.startswith("FileNotFoundError: ")
+    assert str(cleaned / "ulcc" / f"{missing}.parquet") in message
+    assert "python -m airline_research.cleaning.run_all --only ulcc" in message
     assert not (tmp_path / "out").exists()
 
 
@@ -120,8 +123,8 @@ def test_command_without_fares_in_range_says_so_and_writes_nothing(cleaned, tmp_
     monkeypatch.setattr(run, "cleaned_dir", lambda: cleaned)
     monkeypatch.setattr(run, "models_dir", lambda: tmp_path / "out")
 
-    with pytest.raises(ValueError, match="No cleaned DB1B fare rows from 2019Q2 to the last"):
-        cli.main(["--start-quarter", "2019Q2"])
+    with pytest.raises(SystemExit, match="No cleaned DB1B fare rows from 2019Q2 to the last"):
+        main([*COMMAND, "--start-quarter", "2019Q2"])
 
     assert not (tmp_path / "out").exists()
 
@@ -140,23 +143,43 @@ def test_command_rejected_settings_write_nothing(cleaned, tmp_path, monkeypatch,
     monkeypatch.setattr(run, "cleaned_dir", lambda: cleaned)
     monkeypatch.setattr(run, "models_dir", lambda: tmp_path / "out")
 
-    with pytest.raises(ValueError, match=message):
-        cli.main(options)
+    with pytest.raises(SystemExit, match=message):
+        main([*COMMAND, *options])
 
     assert not (tmp_path / "out").exists()
 
 
-def test_command_passes_its_options_and_prints_the_diagnostics(
+def test_command_passes_every_option_and_prints_the_diagnostics(
     cleaned, tmp_path, monkeypatch, capsys
 ):
     monkeypatch.setattr(run, "cleaned_dir", lambda: cleaned)
     monkeypatch.setattr(run, "models_dir", lambda: tmp_path)
+    options = {
+        "--ulcc": " nk ",
+        "--start-quarter": "2019Q2",
+        "--end-quarter": "2021Q1",
+        "--min-pre-quarters": "3",
+        "--min-post-quarters": "4",
+        "--min-pre-active-quarters": "2",
+        "--min-pre-departures": "7.5",
+        "--max-gap-quarters": "1",
+        "--require-other-service-quarters": "0",
+    }
 
-    assert cli.main(["--ulcc", " nk ", "--end-quarter", "2021Q1"]) == 0
+    main([*COMMAND, *(word for option in options.items() for word in option)])
 
     text = (tmp_path / "ulcc" / "diagnostics.json").read_text()
-    assert json.loads(text)["ulcc_codes"] == ["NK"]
-    assert json.loads(text)["last_quarter"] == "2021Q1"
+    summary = json.loads(text)
+    assert summary["ulcc_codes"] == ["NK"]
+    assert (summary["first_quarter"], summary["last_quarter"]) == ("2019Q2", "2021Q1")
+    assert summary["exit_rules"] == {
+        "min_pre_quarters": 3,
+        "min_post_quarters": 4,
+        "min_pre_departures": 7.5,
+        "min_pre_active_quarters": 2,
+        "max_gap_quarters": 1,
+        "require_other_service_quarters": 0,
+    }
     assert capsys.readouterr().out.startswith(text)
 
 
@@ -164,7 +187,8 @@ def test_command_passes_its_options_and_prints_the_diagnostics(
     "option", ["--t100", "--db1b", "--download", "--fare-min", "--fare-max", "--output-dir"]
 )
 def test_command_rejects_removed_options(option, capsys):
-    with pytest.raises(SystemExit):
-        cli.parse_args([option, "1"])
+    with pytest.raises(SystemExit) as exit_info:
+        main([*COMMAND, option, "1"])
 
-    assert "unrecognized arguments" in capsys.readouterr().err
+    assert exit_info.value.code == 2
+    assert option in capsys.readouterr().err
