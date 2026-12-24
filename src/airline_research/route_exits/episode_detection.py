@@ -5,7 +5,7 @@ from typing import cast
 
 import pandas as pd
 
-from .config import KNOWN_CARRIER_NAMES
+from ..cleaning.route_exits import KNOWN_CARRIER_NAMES
 from .data import first_nonempty
 from .domain import ContinuingService, EpisodeWindow
 from .policy import EpisodeEligibilityPolicy
