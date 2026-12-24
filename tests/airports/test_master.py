@@ -327,7 +327,7 @@ def test_root_script_runs_end_to_end_on_synthetic_folders(master_folder, tmp_pat
             }
         ],
     )
-    output = tmp_path / "out" / "airports.csv"
+    output = tmp_path / "out" / "airports.xlsx"
     diagnostics_path = tmp_path / "out" / "diagnostics.json"
 
     status = load_root_script().main(
@@ -345,7 +345,7 @@ def test_root_script_runs_end_to_end_on_synthetic_folders(master_folder, tmp_pat
     )
 
     assert status == 0
-    airports = pd.read_csv(output)
+    airports = pd.read_excel(output)
     assert sorted(airports["bts_airport_id"]) == [11298, 12892]
     dfw = airports[airports["bts_airport_id"].eq(11298)].iloc[0]
     assert dfw["airport_code"] == "DFW"
