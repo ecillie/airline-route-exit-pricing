@@ -67,6 +67,7 @@ def _storable(flights: pd.DataFrame) -> pd.DataFrame:
     """Return the panel with quarters as text and one kind of missing value per text column.
 
     Parquet holds one kind of null per column, and the joins leave both ``None`` and NaN.
+    The exit table marks a blank with ``""``, which is stored as null too.
     """
     flights = flights.copy()
     for column in _QUARTER_COLUMNS:
@@ -76,5 +77,7 @@ def _storable(flights: pd.DataFrame) -> pd.DataFrame:
             dtype=object,
         )
     for column in flights.select_dtypes(include=object).columns:
-        flights[column] = flights[column].where(flights[column].notna(), None)
+        flights[column] = flights[column].where(
+            flights[column].notna() & flights[column].ne(""), None
+        )
     return flights

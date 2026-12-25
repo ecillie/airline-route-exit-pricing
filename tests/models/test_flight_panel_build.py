@@ -309,6 +309,21 @@ def test_no_affected_rows_still_writes_every_file(root):
     assert list(affected.columns) == list(panel.columns)
 
 
+def test_blank_exit_fields_are_written_as_null(root):
+    # AA leaves for good. DL starts two years later, so no other airline served at the exit.
+    write_cleaned(root / "data" / "cleaned", {"AA": MONTHS[:24], "DL": MONTHS[48:]})
+
+    written = build_flight_panel()
+
+    panel = read_panel(written["flight_panel"])
+    folder = root / "outputs" / "flight_panel"
+    affected = read_table("flight_panel", "affected_observations", base_dir=folder.parent)
+    blanks = ["return_month", "continuous_other_airline_service_through"]
+    for table in (panel.loc[panel["carrier"].eq("AA")], affected):
+        assert not table.empty
+        assert table[blanks].isna().all().all()
+
+
 def test_a_run_of_every_model_leaves_the_panel_out(monkeypatch):
     ran = []
     for name in run_module._RUNS:
