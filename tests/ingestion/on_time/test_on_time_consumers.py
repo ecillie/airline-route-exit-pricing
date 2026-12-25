@@ -6,7 +6,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from airline_research.business_model import data as business_data
-from airline_research.dataset_builder import flights_pipeline
+from airline_research.cleaning import flights
 from airline_research.ingestion.common.manifest import read_manifest
 from airline_research.ingestion.on_time import ON_TIME_SCHEMA, download_on_time
 from airline_research.ingestion.run_all import run_all
@@ -349,7 +349,7 @@ def test_business_model_loader_returns_empty_for_a_folder_without_months(tmp_pat
     ]
 
 
-def test_dataset_builder_reads_the_sixty_months_with_integer_keys(tmp_path):
+def test_flights_cleaning_reads_the_sixty_months_with_integer_keys(tmp_path):
     folder = tmp_path / "on_time"
     rows = [
         {},
@@ -360,9 +360,7 @@ def test_dataset_builder_reads_the_sixty_months_with_integer_keys(tmp_path):
     rows_by_month = {(year, month): rows for year in range(2021, 2026) for month in range(1, 13)}
     fetch(folder, rows_by_month, "2021-01", "2025-12")
 
-    marketing, crosswalk = flights_pipeline.build_ontime_route_quarters(
-        tmp_path, return_crosswalk=True
-    )
+    marketing, crosswalk = flights.build_ontime_route_quarters(tmp_path, return_crosswalk=True)
 
     assert len(marketing) == 2 * 5 * 4
     q1 = marketing[(marketing["year"] == 2021) & (marketing["quarter"] == 1)]
@@ -388,8 +386,8 @@ def test_dataset_builder_reads_the_sixty_months_with_integer_keys(tmp_path):
     assert mq["attribution_share"].tolist() == [1.0]
 
 
-def test_dataset_builder_names_a_month_missing_from_the_manifest(tmp_path):
+def test_flights_cleaning_names_a_month_missing_from_the_manifest(tmp_path):
     fetch(tmp_path / "on_time", {}, "2021-01", "2021-01")
 
     with pytest.raises(ValueError, match="2021-02"):
-        flights_pipeline.build_ontime_route_quarters(tmp_path)
+        flights.build_ontime_route_quarters(tmp_path)

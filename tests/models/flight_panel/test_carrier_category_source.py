@@ -1,4 +1,4 @@
-"""The panel builder takes carrier categories from the saved scoring model table."""
+"""The flight panel takes carrier categories from the saved scoring model table."""
 
 from pathlib import Path
 
@@ -6,9 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from airline_research.dataset_builder import final_pipeline
-from airline_research.dataset_builder.assign_carrier_category import add_carrier_type
-from airline_research.dataset_builder.commands import domain
+from airline_research.models.flight_panel import add_carrier_type, carrier_type
 from airline_research.util import paths
 from airline_research.util.parquet_tables import write_table
 
@@ -60,15 +58,11 @@ def test_default_categories_come_from_the_model_table(tmp_path, monkeypatch):
     )
 
 
-def test_every_default_score_path_is_the_model_table(tmp_path, monkeypatch):
+def test_the_default_score_path_is_the_model_table(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "default_project_root", lambda: tmp_path)
-    monkeypatch.setattr(final_pipeline, "default_project_root", lambda: tmp_path)
     table = write_scores(tmp_path / "data" / "models")
 
-    assert domain.default_score_path() == table
-    assert domain.FinalBuildOptions().score_path == table
-    assert final_pipeline.default_score_path(tmp_path) == table
-    assert final_pipeline.build_parser().parse_args([]).score_path == table
+    assert carrier_type.default_score_path() == table
 
 
 def test_score_path_selects_another_models_folder(tmp_path):

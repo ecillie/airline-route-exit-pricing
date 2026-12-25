@@ -64,7 +64,7 @@ def test_layer_does_not_import_the_packages_built_on_it(layer, least_sources):
         "import airline_research.ulcc",
         "import airline_research.route_exits.data as data",
         "from airline_research import business_model",
-        "from airline_research.dataset_builder.flights_pipeline import flight_pipeline",
+        "from airline_research.dataset_builder.final_pipeline import final_pipeline",
         "from ...ulcc import analysis",
         "from ... import route_exits",
         "def load():\n    from ...business_model.domain import x",

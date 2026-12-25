@@ -1,41 +1,15 @@
-"""Build the research-ready flight, exit, and carrier-type panel."""
+"""Coverage, merge and affected-row diagnostics of the flight panel."""
 
-import argparse
 import json
-from collections.abc import Sequence
-from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
 
-from ..cleaning.flights import MERGE_KEYS, flight_pipeline
-from ..util.paths import default_project_root, resolve_legacy_default_path
-from .assign_carrier_category import add_carrier_type
-from .commands.domain import (
-    FinalBuildOptions,
-    default_diagnostics_dir,
-    default_final_output_path,
-    default_raw_data_dir,
-)
-from .commands.use_cases import (
-    FinalBuildDependencies,
-    run_final_build,
-)
-from .identify_exits import match_flights_exit
+from ...cleaning.flights import MERGE_KEYS
+from ...util.parquet_tables import write_table
 
-PROJECT_ROOT = Path(__file__).absolute().parents[3]
-DEFAULT_OUTPUT_PATH = PROJECT_ROOT / "outputs" / "initial_flights.xlsx"
-DEFAULT_DIAGNOSTICS_DIR = PROJECT_ROOT / "outputs" / "dataset_builder"
-EXIT_SOURCE_NOTE = (
-    "Exits come from data/cleaned/route_exits, not from --raw-data-dir "
-    "(refresh it with uv run airline-research clean --only route_exits)."
-)
 # Excel's sheet limit, header row included.
 EXCEL_MAX_ROWS = 1_048_576
-
-
-def default_score_path(root: Path) -> Path:
-    return root / "data" / "models" / "business_model" / "carrier_spectrum_scores.parquet"
 
 
 def _coverage_table(flights: pd.DataFrame, group_columns: list[str]) -> pd.DataFrame:
@@ -72,18 +46,17 @@ def _write_coverage_workbook(path: Path, sheets: dict[str, pd.DataFrame]) -> Non
     temporary_path.replace(path)
 
 
-def write_diagnostics(
-    flights: pd.DataFrame,
-    diagnostics_dir: str | Path = DEFAULT_DIAGNOSTICS_DIR,
-) -> dict[str, object]:
-    diagnostics_dir = resolve_legacy_default_path(
-        diagnostics_dir, DEFAULT_DIAGNOSTICS_DIR, "outputs", "dataset_builder"
-    )
+def write_diagnostics(flights: pd.DataFrame, diagnostics_dir: Path) -> dict[str, Path]:
+    """Write the panel's diagnostics under ``diagnostics_dir`` and return their paths.
+
+    Duplicate merge keys raise ``ValueError`` after the files are written, so they can be
+    inspected.
+    """
     diagnostics_dir.mkdir(parents=True, exist_ok=True)
 
     by_carrier = _coverage_table(flights, ["carrier"])
     by_quarter = _coverage_table(flights, ["year", "quarter"])
-    affected = flights.loc[flights["affected"].eq(1)].copy()
+    affected = flights.loc[flights["affected"].eq(1)].reset_index(drop=True)
     event_keys = [
         "route",
         "carrier",
@@ -119,14 +92,17 @@ def write_diagnostics(
             affected_departures=("departures", "sum"),
             affected_db1b_passengers=("db1b_passengers", "sum"),
         )
+    workbook_path = diagnostics_dir / "coverage_diagnostics.xlsx"
     _write_coverage_workbook(
-        diagnostics_dir / "coverage_diagnostics.xlsx",
+        workbook_path,
         {
             "merge_coverage_by_carrier": by_carrier,
             "merge_coverage_by_quarter": by_quarter,
-            "affected_observations": affected,
             "affected_event_summary": event_summary,
         },
+    )
+    affected_path = write_table(
+        affected, diagnostics_dir.name, "affected_observations", base_dir=diagnostics_dir.parent
     )
 
     duplicate_keys = int(flights.duplicated(list(MERGE_KEYS)).sum())
@@ -165,104 +141,15 @@ def write_diagnostics(
             .items()
         },
     }
-    with (diagnostics_dir / "diagnostics.json").open("w") as handle:
+    diagnostics_path = diagnostics_dir / "diagnostics.json"
+    with diagnostics_path.open("w") as handle:
         json.dump(diagnostics, handle, indent=2)
         handle.write("\n")
 
     if duplicate_keys:
         raise ValueError(f"Final panel has {duplicate_keys} duplicate merge keys")
-    return diagnostics
-
-
-def final_pipeline(
-    output_path: str | Path = DEFAULT_OUTPUT_PATH,
-    diagnostics_dir: str | Path = DEFAULT_DIAGNOSTICS_DIR,
-) -> pd.DataFrame:
-    return final_pipeline_with_options(
-        FinalBuildOptions(
-            output_path=resolve_legacy_default_path(
-                output_path, DEFAULT_OUTPUT_PATH, "outputs", "initial_flights.xlsx"
-            ),
-            diagnostics_dir=resolve_legacy_default_path(
-                diagnostics_dir, DEFAULT_DIAGNOSTICS_DIR, "outputs", "dataset_builder"
-            ),
-        )
-    )
-
-
-def final_pipeline_with_options(options: FinalBuildOptions) -> pd.DataFrame:
-    output_path = options.output_path
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    flights = flight_pipeline(options.raw_data_dir)
-    print(EXIT_SOURCE_NOTE)
-    flights = match_flights_exit(flights)
-    flights = add_carrier_type(flights, score_path=options.score_path)
-    write_diagnostics(flights, options.diagnostics_dir)
-
-    temporary_path = output_path.with_name(f".{output_path.stem}.tmp.xlsx")
-    flights.to_excel(temporary_path, index=False)
-    temporary_path.replace(output_path)
-    return flights
-
-
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Build the final research panel")
-    parser.add_argument(
-        "--raw-data-dir",
-        type=Path,
-        default=default_raw_data_dir(),
-        help=f"Raw data folder; applies to flights only. {EXIT_SOURCE_NOTE}",
-    )
-    parser.add_argument(
-        "--score-path",
-        type=Path,
-        default=default_score_path(default_project_root()),
-    )
-    parser.add_argument("--output-path", type=Path, default=default_final_output_path())
-    parser.add_argument("--diagnostics-dir", type=Path, default=default_diagnostics_dir())
-    return parser
-
-
-@dataclass(slots=True, frozen=True)
-class FinalPanelBuilder:
-    raw_data_dir: Path
-    score_path: Path
-
-    def __call__(self, output_path: str | Path, diagnostics_dir: str | Path) -> pd.DataFrame:
-        return final_pipeline_with_options(
-            FinalBuildOptions(
-                raw_data_dir=self.raw_data_dir,
-                score_path=self.score_path,
-                output_path=Path(output_path),
-                diagnostics_dir=Path(diagnostics_dir),
-            )
-        )
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    options = FinalBuildOptions(
-        raw_data_dir=args.raw_data_dir,
-        score_path=args.score_path,
-        output_path=args.output_path,
-        diagnostics_dir=args.diagnostics_dir,
-    )
-    build = (
-        final_pipeline
-        if options.raw_data_dir == PROJECT_ROOT / "data" / "raw"
-        and options.score_path == default_score_path(PROJECT_ROOT)
-        else FinalPanelBuilder(
-            raw_data_dir=options.raw_data_dir,
-            score_path=options.score_path,
-        )
-    )
-    run_final_build(
-        options,
-        FinalBuildDependencies(build=build),
-    )
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+    return {
+        "diagnostics": diagnostics_path,
+        "coverage_diagnostics": workbook_path,
+        "affected_observations": affected_path,
+    }

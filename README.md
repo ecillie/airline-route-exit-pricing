@@ -32,6 +32,8 @@ uv run airline-research all
 
 - `all` runs `clean`, `model`, `robustness` and `visualize`. It does not
   download, and it stops at the first stage that fails.
+- The combined flight panel (`flight_panel`) is built only when named:
+  `uv run airline-research model --only flight_panel`.
 - Without the CSV, `ingest` reports a failure for `custom` and exits with an
   error. The other sources still download, and distance measures stay blank.
 - The `ulcc_thesis_adaptation` model stops unless its inputs hold 87 exits and
@@ -60,7 +62,7 @@ Add `--help` to any `uv run airline-research` stage for its options.
 | Models and exit rules | [Models](src/airline_research/models/README.md) |
 | Robustness checks | [Robustness](src/airline_research/robustness/README.md) |
 | Reports and figures | [Reports](src/airline_research/visualizations/README.md) |
-| Combined flight panel | [Dataset-builder methodology](docs/dataset-builder-methodology.md) |
+| Combined flight panel | [Flight panel methodology](docs/dataset-builder-methodology.md) |
 | ULCC control designs and results | [Control designs](docs/ulcc-control-designs.md) |
 | ULCC follow-up comparison | [Follow-up](docs/ulcc-followup.md) |
 | ULCC checks on the thesis | [Thesis checks](docs/ulcc-thesis-checks.md) |

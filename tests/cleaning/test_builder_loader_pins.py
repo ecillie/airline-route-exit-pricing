@@ -1,4 +1,4 @@
-"""Pin the exact frames the dataset builder's loaders return.
+"""Pin the exact frames the flights cleaning loaders return.
 
 Fixtures are typed Parquet written through the real ingestion schemas and manifest, with messy
 values (null, blank, padded, lowercase) and one row for each filter to drop. Dropped rows carry
@@ -13,7 +13,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from airline_research.dataset_builder import flights_pipeline
+from airline_research.cleaning import flights
 from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.common.periods import expand
 from airline_research.ingestion.db1b import DB1B_SCHEMA
@@ -100,7 +100,7 @@ def test_load_t100_pins_rows(tmp_path):
         ],
     )
 
-    frame = flights_pipeline.build_t100_route_quarters(tmp_path)
+    frame = flights.build_t100_route_quarters(tmp_path)
 
     dtypes = {
         "route": "object",
@@ -152,7 +152,7 @@ def test_load_t100_pins_nulls_that_raise(tmp_path, row, error, message):
     write_t100(tmp_path, [row])
 
     with pytest.raises(error, match=message):
-        flights_pipeline.build_t100_route_quarters(tmp_path)
+        flights.build_t100_route_quarters(tmp_path)
 
 
 # ------------------------------------------------------------------------------------- DB1B
@@ -218,7 +218,7 @@ def test_load_db1b_pins_rows(tmp_path):
         ],
     )
 
-    frame = flights_pipeline.build_db1b_route_quarters(tmp_path)
+    frame = flights.build_db1b_route_quarters(tmp_path)
 
     dtypes = {
         "route": "object",
@@ -272,7 +272,7 @@ def test_load_db1b_pins_nulls_that_raise(tmp_path, row, error, message):
     write_db1b(tmp_path, [row])
 
     with pytest.raises(error, match=message):
-        flights_pipeline.build_db1b_route_quarters(tmp_path)
+        flights.build_db1b_route_quarters(tmp_path)
 
 
 # ---------------------------------------------------------------------------------- On-time
@@ -374,15 +374,13 @@ def expected_marketing():
 
 
 def test_load_ontime_pins_rows(on_time_raw):
-    frame = flights_pipeline.build_ontime_route_quarters(on_time_raw)
+    frame = flights.build_ontime_route_quarters(on_time_raw)
 
     assert_pinned(frame, expected_marketing())
 
 
 def test_load_ontime_pins_rows_and_carrier_crosswalk(on_time_raw):
-    frame, crosswalk = flights_pipeline.build_ontime_route_quarters(
-        on_time_raw, return_crosswalk=True
-    )
+    frame, crosswalk = flights.build_ontime_route_quarters(on_time_raw, return_crosswalk=True)
 
     assert_pinned(frame, expected_marketing())
     filler = [("AAA-BBB", "AAA", "BBB", *when, "ZZ", "ZZ", 1.0) for when in QUARTERS]
@@ -420,4 +418,4 @@ def test_load_ontime_pins_nulls_that_raise(tmp_path, row, error, message):
     write_on_time(tmp_path, [row])
 
     with pytest.raises(error, match=message):
-        flights_pipeline.build_ontime_route_quarters(tmp_path)
+        flights.build_ontime_route_quarters(tmp_path)

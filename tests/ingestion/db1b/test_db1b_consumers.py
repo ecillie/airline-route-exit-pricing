@@ -6,7 +6,7 @@ import pyarrow as pa
 import pytest
 
 from airline_research.business_model import data as business_data
-from airline_research.dataset_builder import flights_pipeline
+from airline_research.cleaning import flights
 from airline_research.ingestion.common.manifest import read_manifest
 from airline_research.ingestion.db1b.schema import DB1B_SCHEMA, HEADER
 from airline_research.ingestion.run_all import run_all
@@ -228,7 +228,7 @@ def test_business_model_loader_skips_a_missing_folder(tmp_path):
     assert result.empty
 
 
-def test_dataset_builder_reads_the_published_quarters_with_integer_keys(tmp_path):
+def test_flights_cleaning_reads_the_published_quarters_with_integer_keys(tmp_path):
     folder = tmp_path / "db1b"
     rows = [
         {"MktFare": "100.00", "Passengers": "3.00"},
@@ -242,7 +242,7 @@ def test_dataset_builder_reads_the_published_quarters_with_integer_keys(tmp_path
         "2025Q2",
     )
 
-    result = flights_pipeline.build_db1b_route_quarters(tmp_path)
+    result = flights.build_db1b_route_quarters(tmp_path)
 
     assert len(result) == 18
     assert result["year"].dtype == "int64"
@@ -255,8 +255,8 @@ def test_dataset_builder_reads_the_published_quarters_with_integer_keys(tmp_path
     assert result["route"].eq("JFK-LAX").all()
 
 
-def test_dataset_builder_names_a_quarter_missing_from_the_manifest(tmp_path):
+def test_flights_cleaning_names_a_quarter_missing_from_the_manifest(tmp_path):
     fetch(tmp_path / "db1b", {}, "2021Q1", "2021Q1")
 
     with pytest.raises(ValueError, match="2021Q2"):
-        flights_pipeline.build_db1b_route_quarters(tmp_path)
+        flights.build_db1b_route_quarters(tmp_path)

@@ -21,7 +21,7 @@ from test_builder_loader_pins import (
     write_t100,
 )
 
-from airline_research.dataset_builder.flights_pipeline import flight_pipeline
+from airline_research.cleaning.flights import flight_pipeline
 
 NAN = float("nan")
 NA = pd.NA

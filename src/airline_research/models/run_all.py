@@ -1,9 +1,10 @@
-"""Run every model in order, skipping the ones a failed run feeds, or one named model."""
+"""Run the models in order, skipping the ones a failed run feeds, or one named model."""
 
 from collections.abc import Callable
 from pathlib import Path
 
 from .business_model import run_scoring_model
+from .flight_panel import build_flight_panel
 from .route_exits import run_exit_model
 from .ulcc import run_ulcc_exit_model
 from .ulcc.followup import run_ulcc_followup
@@ -26,7 +27,13 @@ _RUNS: dict[str, Callable[[Path | None, Path | None], dict[str, Path]]] = {
     "ulcc_thesis_adaptation": lambda cleaned, base_dir: run_ulcc_thesis_adaptation(
         base_dir=base_dir
     ),
+    "flight_panel": lambda cleaned, base_dir: build_flight_panel(
+        cleaned_base_dir=cleaned, base_dir=base_dir
+    ),
 }
+
+# Runs made only when named, so a run of every model leaves them out.
+_NAMED_ONLY = frozenset({"flight_panel"})
 
 # The run whose output each dependent run reads.
 _NEEDS = {
@@ -73,6 +80,8 @@ def run_all(
 ) -> dict[str, dict[str, Path]]:
     """Run model ``only``, or every model when it is None; return the written paths by run.
 
+    ``flight_panel`` runs only when named; its diagnostics go under ``outputs_dir()``.
+
     Each model runs with its own default settings. The cleaned tables are read under
     ``cleaned_base_dir``, which defaults to ``cleaned_dir()``, and the results are read and
     written under ``base_dir``, which defaults to ``models_dir()``. An unknown ``only``
@@ -83,7 +92,7 @@ def run_all(
     """
     if only is not None and only not in _RUNS:
         raise ValueError(f"Unknown model {only!r}; expected one of {list(_RUNS)}")
-    names = _RUNS if only is None else [only]
+    names = [name for name in _RUNS if name not in _NAMED_ONLY] if only is None else [only]
     written: dict[str, dict[str, Path]] = {}
     failures: dict[str, Exception] = {}
     skipped: dict[str, str] = {}

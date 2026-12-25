@@ -5,10 +5,10 @@ from types import MappingProxyType
 
 import pandas as pd
 
-from ..util.parquet_tables import read_table
-from .commands.domain import default_score_path
+from ...util.parquet_tables import read_table
+from ...util.paths import models_dir
 
-PROJECT_ROOT = Path(__file__).absolute().parents[3]
+PROJECT_ROOT = Path(__file__).absolute().parents[4]
 
 CARRIER_TYPE_BY_SPECTRUM_SIDE = MappingProxyType(
     {
@@ -18,6 +18,10 @@ CARRIER_TYPE_BY_SPECTRUM_SIDE = MappingProxyType(
         "partial_closer_to_fsnc": "hybrid",
     }
 )
+
+
+def default_score_path() -> Path:
+    return models_dir() / "business_model" / "carrier_spectrum_scores.parquet"
 
 
 def add_carrier_type(
