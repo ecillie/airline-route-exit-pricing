@@ -62,8 +62,9 @@ below do not justify replacing the primary specification.
 
 Estimand: event-quarter average of treated log outcome minus a convex
 combination of markets eligible before that exit that still have the matched
-ULCC, weights renormalized over survivors. The stacked fixed-effects post
-coefficient pools +0 to +4: a changing survivor-control comparison.
+ULCC, weights chosen before each treated exit, then renormalized over surviving
+controls. The stacked fixed-effects post coefficient pools +0 to +4: a changing
+survivor-control comparison.
 
 ## Results
 
@@ -118,8 +119,9 @@ outcome cells. Passenger and departure usable controls coincide.
 ## Limits
 
 - Informative control exits and missing-fare follow-up remain possible.
-- Complete-set censoring loses most later cells (27 fare cells at +4, failing
-  retention); operating estimates are sensitive to the censoring rule.
+- Stricter censoring loses most later cells: the complete-set rule has only 27
+  fare cells at +4 and fails the retention screen; operating estimates are
+  sensitive to the censoring rule.
 - The two-quarter rule (69 fare cells at +4) leaves a control untreated for
   a quarter its ULCC is absent: a contamination stress test, not a recommended
   rule.
@@ -139,5 +141,6 @@ outcome cells. Passenger and departure usable controls coincide.
 
 ## Provenance
 
-Review of 20 October 2026: 2021Q1 to 2025Q4, fares to 2025Q2, 87 events (61
-Frontier, 16 Spirit, 10 Allegiant), run with the code before the restructure.
+Review of 20 October 2026: 2021Q1 to 2025Q4, fares to 2025Q2, operating
+outcomes to 2025Q4, 87 events (61 Frontier, 16 Spirit, 10 Allegiant), run with
+the code before the restructure.

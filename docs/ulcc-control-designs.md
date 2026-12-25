@@ -2,12 +2,14 @@
 
 Control designs for the ULCC exit study.
 
-Review of 20 October 2026: 2021Q1 to 2025Q4, fares to 2025Q2, 87 events (61
-Frontier, 16 Spirit, 10 Allegiant), run with the
+Review of 20 October 2026: 2021Q1 to 2025Q4, fares to 2025Q2, operating
+outcomes to 2025Q4, 87 events (61 Frontier, 16 Spirit, 10 Allegiant), run with
+the
 [code before the restructure](https://github.com/ecillie/airline-route-exit-pricing/blob/pre-restructure/ULCC_CONTROL_DESIGN_REVIEW.md).
 See [follow-up](ulcc-followup.md), [reproduction](ulcc-reproduction.md).
 A default-match replay at review time reproduced Phase 6 primary pair and
-covariate-balance files byte for byte; not repeated for current Parquet.
+covariate-balance files (CSV) byte for byte; not repeated for the current
+Parquet outputs.
 
 ## Recommendation
 
@@ -23,7 +25,7 @@ unqualified causal estimate.**
 
 ## Screens before post-exit estimates
 
-- Retain at least 85 of 87 events; four quarters of pre-fares.
+- Target: retain at least 85 of 87 events. Four quarters of pre-fares.
 - Scale and fare-path absolute SMD at most 0.10, preferably 0.05.
 - Match distance, control reuse, post-exit information in eligibility.
 - Joint leads: diagnostic only, neither matching objective nor proof of parallel
@@ -110,5 +112,6 @@ Mean coefficients, +0 to +4: log fare, log1p T-100 passengers and departures.
   Causality also assumes no unmeasured differences in demand, capacity, airport
   substitution or simultaneous carrier decisions, and a well-defined untreated
   trajectory.
-- High pretrend p-values cannot verify this; choosing the largest resolves
-  neither filter nor control-exit threats.
+- A high pretrend p-value cannot verify these assumptions. The historical filter
+  and prospective control exits are distinct threats; picking the design with
+  the largest p-value resolves neither.
