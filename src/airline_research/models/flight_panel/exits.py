@@ -102,7 +102,11 @@ def year_month_to_year_quarter(
     return result
 
 
-def exits_pipeline() -> pd.DataFrame:
+def exits_pipeline(
+    *,
+    cleaned_base_dir: Path | None = None,
+    base_dir: Path | None = None,
+) -> pd.DataFrame:
     """Run the exit model on the cleaned tables and read back the events it wrote."""
-    (path,) = run_exit_model().values()
+    (path,) = run_exit_model(cleaned_base_dir=cleaned_base_dir, base_dir=base_dir).values()
     return read_table(path.parent.name, path.stem, base_dir=path.parent.parent)
