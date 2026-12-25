@@ -235,6 +235,7 @@ def test_named_run_writes_the_panel_and_diagnostics_at_the_defaults(root, capsys
     assert len(read_table("route_exits", "exit_events_marketing", base_dir=events.parent)) == 2
 
     folder = root / "outputs" / "flight_panel"
+    assert not (root / "output").exists()
     assert sorted(path.name for path in folder.iterdir()) == [
         "affected_observations.parquet",
         "coverage_diagnostics.xlsx",

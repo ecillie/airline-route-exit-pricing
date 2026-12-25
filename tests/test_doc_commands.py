@@ -229,10 +229,10 @@ def test_extraction_finds_the_known_hard_cases() -> None:
         "model --only ulcc_matching --no-prospective-controls"
         " --max-control-reuse 2 --balance-tolerance 0.1",
         "model --only ulcc_followup",
-        # A placeholder, a comment to strip and a module command.
+        # A placeholder, a comment to strip and a named-only topic.
         "model --only TOPIC --help",
         "ingest --only on_time",
-        "-m airline_research.dataset_builder.final_pipeline",
+        "model --only flight_panel",
     }
 
 
@@ -285,7 +285,7 @@ uv run airline-research ingest --only t100 --force   # don't skip
 uv run airline-research model --only ulcc_exits \\
   --start-quarter 2021Q1 && mkdir -p out
 uv run python -m pytest
-uv run python -m airline_research.dataset_builder.final_pipeline
+uv run python -m json.tool
 ```
 Any {RUN.strip()}` stage, {RUN}--help`, {RUN}robustness --only NAME --help`.
 [a](#a-b-heading) [b]({repo}/README.md#quick-start) [c](https://x.invalid/#y)

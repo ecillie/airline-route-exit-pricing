@@ -228,7 +228,7 @@ def test_business_model_loader_skips_a_missing_folder(tmp_path):
     assert result.empty
 
 
-def test_dataset_builder_reads_the_published_quarters_with_integer_keys(tmp_path):
+def test_flights_cleaning_reads_the_published_quarters_with_integer_keys(tmp_path):
     folder = tmp_path / "db1b"
     rows = [
         {"MktFare": "100.00", "Passengers": "3.00"},
@@ -255,7 +255,7 @@ def test_dataset_builder_reads_the_published_quarters_with_integer_keys(tmp_path
     assert result["route"].eq("JFK-LAX").all()
 
 
-def test_dataset_builder_names_a_quarter_missing_from_the_manifest(tmp_path):
+def test_flights_cleaning_names_a_quarter_missing_from_the_manifest(tmp_path):
     fetch(tmp_path / "db1b", {}, "2021Q1", "2021Q1")
 
     with pytest.raises(ValueError, match="2021Q2"):

@@ -1,13 +1,16 @@
-"""The dataset builder flags flights against the exit model's events on cleaned tables."""
+"""The flight panel flags flights against the exit model's events on cleaned tables."""
 
 import pandas as pd
 import pytest
 
-from airline_research.dataset_builder import final_pipeline
-from airline_research.dataset_builder.commands.domain import FinalBuildOptions
-from airline_research.models.flight_panel import match_flights_exit
+from airline_research.models.flight_panel import (
+    EXIT_SOURCE_NOTE,
+    build,
+    build_flight_panel,
+    match_flights_exit,
+)
 from airline_research.models.route_exits import run
-from airline_research.util.parquet_tables import write_table
+from airline_research.util.parquet_tables import read_table, write_table
 
 MONTHS = pd.period_range("2018-01", "2020-12", freq="M")
 
@@ -76,24 +79,16 @@ def test_flights_are_flagged_against_events_read_back_from_parquet(models):
     assert matched["affected"].tolist() == EXPECTED
 
 
-def test_final_build_takes_its_exits_from_the_model(models, tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(final_pipeline, "flight_pipeline", lambda raw_data_dir: flight_rows())
-    monkeypatch.setattr(final_pipeline, "add_carrier_type", lambda flights, score_path: flights)
-    monkeypatch.setattr(final_pipeline, "write_diagnostics", lambda flights, folder: {})
+def test_panel_build_takes_its_exits_from_the_model(models, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(build, "flight_pipeline", lambda raw_data_dir: flight_rows())
+    monkeypatch.setattr(build, "add_carrier_type", lambda flights, score_path: flights)
+    monkeypatch.setattr(build, "write_diagnostics", lambda flights, folder: {})
 
-    flights = final_pipeline.final_pipeline_with_options(
-        FinalBuildOptions(output_path=tmp_path / "panel.xlsx")
-    )
+    build_flight_panel(output_path=tmp_path / "panel.parquet", diagnostics_dir=tmp_path)
 
-    assert flights["affected"].tolist() == EXPECTED
-    assert final_pipeline.EXIT_SOURCE_NOTE in capsys.readouterr().out
-
-
-def test_final_build_help_says_where_exits_come_from():
-    text = " ".join(final_pipeline.build_parser().format_help().split())
-
-    assert "applies to flights only" in text
-    assert "Exits come from data/cleaned/route_exits" in text
+    panel = read_table(tmp_path.name, "panel", base_dir=tmp_path.parent)
+    assert panel["affected"].tolist() == EXPECTED
+    assert EXIT_SOURCE_NOTE in capsys.readouterr().out
 
 
 def test_missing_cleaned_table_names_the_cleaning_command(tmp_path, monkeypatch):

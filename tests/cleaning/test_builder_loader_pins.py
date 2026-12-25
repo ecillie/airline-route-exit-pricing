@@ -1,4 +1,4 @@
-"""Pin the exact frames the dataset builder's loaders return.
+"""Pin the exact frames the flights cleaning loaders return.
 
 Fixtures are typed Parquet written through the real ingestion schemas and manifest, with messy
 values (null, blank, padded, lowercase) and one row for each filter to drop. Dropped rows carry

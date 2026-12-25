@@ -7,6 +7,7 @@ settings or diagnostics, under `data/models/`. Run
 ```bash
 uv run airline-research model
 uv run airline-research model --only ulcc_exits
+uv run airline-research model --only flight_panel
 ```
 
 ## Topics
@@ -19,6 +20,11 @@ uv run airline-research model --only ulcc_exits
 | `ulcc_matching` | `ulcc_exits` tables | `ulcc/`: matched controls and stacked panel |
 | `ulcc_followup` | `ulcc_exits` and `ulcc_matching` tables | `ulcc/followup/`: weighted controls, censoring and estimates |
 | `ulcc_thesis_adaptation` | `ulcc_exits`, `ulcc_matching` and `ulcc_followup` tables | `ulcc/thesis_adaptation/`: fare and airport demand checks |
+| `flight_panel` | `data/raw/`, `data/cleaned/route_exits/` and `business_model` scores | `flight_panel/`: flight, exit and carrier-type panel |
+
+`flight_panel` runs only when named, so a plain `model` run leaves it out. It
+reruns `route_exits` and writes diagnostics under `outputs/flight_panel/`. See
+the [methodology](../../../docs/dataset-builder-methodology.md).
 
 ## Run order
 

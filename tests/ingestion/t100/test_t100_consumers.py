@@ -266,7 +266,7 @@ def test_business_model_loader_reports_a_folder_without_years(tmp_path):
         )
 
 
-def test_dataset_builder_reads_the_five_years_with_integer_keys(tmp_path):
+def test_flights_cleaning_reads_the_five_years_with_integer_keys(tmp_path):
     folder = tmp_path / "t100"
     rows = [
         {"QUARTER": "1", "DEPARTURES_PERFORMED": "10.00", "DISTANCE": "2400.00"},
@@ -291,7 +291,7 @@ def test_dataset_builder_reads_the_five_years_with_integer_keys(tmp_path):
     assert result["route"].eq("JFK-LAX").all()
 
 
-def test_dataset_builder_names_a_year_missing_from_the_manifest(tmp_path):
+def test_flights_cleaning_names_a_year_missing_from_the_manifest(tmp_path):
     fetch(tmp_path / "t100", {}, "2021", "2021")
 
     with pytest.raises(ValueError, match="2022"):
