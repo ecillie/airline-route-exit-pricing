@@ -2,8 +2,9 @@
 
 Thesis checks on selected ULCC exits. Coefficients are log points.
 
-Review of 20 October 2026: 2021Q1 to 2025Q4, fares to 2025Q2, 87 eligible
-events (61 Frontier, 16 Spirit, 10 Allegiant), pre-restructure code.
+Review of 20 October 2026: 2021Q1 to 2025Q4, fares to 2025Q2, operating outcomes
+to 2025Q4, 87 eligible events (61 Frontier, 16 Spirit, 10 Allegiant),
+pre-restructure code.
 
 ## Protocol (set before the new estimates)
 
@@ -22,12 +23,12 @@ route–carrier–quarter data around Frontier's 2022Q4 Albany exit.
 
 | Thesis element | Adapted definition and identification difference |
 | --- | --- |
-| Unit | Thesis: route × reporting carrier × quarter. Here: treated market–quarter minus weighted selected controls, by exit event. DB1B outcome is market aggregated: no carrier fare heterogeneity. |
+| Unit | Thesis: route × reporting carrier × quarter. Here: treated market–quarter minus weighted selected controls, by exit event. The DB1B outcome is market aggregated, so carrier fare heterogeneity is unavailable. |
 | Treatment and post | Thesis: Albany routes after Frontier's 2022Q4 exit. Here: first qualifying Frontier, Spirit or Allegiant market exit; cohort-specific +0 to +4, pre-exit -4 to -1. |
 | Outcome | Log of market-quarter mean DB1B fare, like the thesis's log of a mean fare; not mean log ticket fare. |
 | Fixed effects | Pooled differences, then exit-stack effects, then calendar-quarter effects. No carrier effects from market fares; stack effects absorb route distance. |
 | Controls | log1p T-100 passenger and seat differences. They are contemporaneous capacity/demand outcomes, so these columns are descriptive robustness checks, not preferred total-effect estimates. GDP growth and jet-fuel prices are not repository inputs; see [Macro series](#macro-series). |
-| Standard errors | Thesis clusters by route. Here: by exit stack, the repeated treated unit. Control reuse across stacks may leave dependence understated; the two structures differ. |
+| Standard errors | Thesis clusters by route. Here: cluster-robust by exit stack, the repeated treated unit. Some controls are reused across stacks, so stack-only clustering may still understate dependence; the two structures differ. |
 | Estimand | Weighted mean within-event fare change from pre-exit, against surviving selected controls; adjustments vary by column. A changing survivor comparison, not the thesis's Albany-versus-Syracuse effect or automatically a causal ATT. |
 
 ### Checks
@@ -35,15 +36,16 @@ route–carrier–quarter data around Frontier's 2022Q4 Albany exit.
 | Check | Rule |
 | --- | --- |
 | 1. Fare paths | Plot or tabulate mean log fares by event time, treated and surviving weighted controls, normalized to -1. Estimate -4 to +4 coefficients (reference -1, 95% CI). Matching balanced the pre path, so lead tests are descriptive. |
-| 2. Airport demand | Compare T-100 passenger trends at treated-route endpoint airports, survivor-weighted control endpoints and the national total, indexed to -1. Also compare other routes sharing either endpoint, excluding the anchor. That detects substitution at the *same airport* only. Controls are not generally nearby, so neither tests Albany-to-Syracuse or other cross-airport substitution. |
+| 2. Airport demand | Compare T-100 passenger trends at treated-route endpoint airports, survivor-weighted control endpoints and the national total, indexed to -1. Also compare other routes sharing either endpoint, excluding the anchor. That can detect substitution to other routes at the *same airport*. Controls are not generally nearby, so neither tests Albany-to-Syracuse or other cross-airport substitution. |
 | 3. No exit quarter | Fit the same post model without event quarter 0. |
 | 4. Buildup | On a common complete-cell sample, fit pooled post, then add stack effects, calendar-quarter effects, and contemporaneous passenger and seat differences. Repeat without quarter 0. Report route-distance and national macro columns as unavailable, not as arbitrary coefficients. |
 
 No check changes the match. Calendar quarter is cohort plus event time, so
 event-time indicators, stack effects and full calendar effects are exactly
 linearly dependent. The event study therefore uses stack effects without full
-calendar effects; the full set is nonidentified (rank deficient). The buildup's
-post-only indicator remains estimable with calendar effects.
+calendar effects; the full set is marked nonidentified, not reported from a
+rank-deficient fit. The buildup's post-only indicator remains estimable with
+calendar effects.
 
 ### Macro series
 
