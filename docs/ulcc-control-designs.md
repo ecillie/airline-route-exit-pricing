@@ -1,63 +1,35 @@
 # ULCC exit control designs
 
-Which control-market designs were compared for the ULCC exit study, what the
-evidence showed and what it cannot identify.
+Control designs for the ULCC exit study.
 
-Provenance: review of 20 October 2026 on the Phase 6 default panel and matching
-exports, 2021Q1 to 2025Q4, run with the
-[pre-restructure code](https://github.com/ecillie/airline-route-exit-pricing/blob/pre-restructure/ULCC_CONTROL_DESIGN_REVIEW.md).
-
-- It used the retained Phase 6 default outputs, not the older 87-versus-76-event
-  snapshots.
-- All 87 first-treated events are eligible (61 Frontier, 16 Spirit, 10
-  Allegiant).
-- DB1B fares end in 2025Q2; operating outcomes continue through 2025Q4.
-- [Follow-up evaluation](ulcc-followup.md) covers the later designs.
-  [Reproduction](ulcc-reproduction.md) covers how to run them.
+Review of 20 October 2026: 2021Q1 to 2025Q4, fares to 2025Q2, 87 events (61
+Frontier, 16 Spirit, 10 Allegiant), run with the
+[code before the restructure](https://github.com/ecillie/airline-route-exit-pricing/blob/pre-restructure/ULCC_CONTROL_DESIGN_REVIEW.md).
+See [follow-up](ulcc-followup.md), [reproduction](ulcc-reproduction.md).
+A default-match replay at review time reproduced Phase 6 primary pair and
+covariate-balance files byte for byte; not repeated for current Parquet.
 
 ## Recommendation
 
-**Retain the globally balanced one-control result as the historical benchmark,
-not as an unqualified causal estimate.**
+**Keep the globally balanced 1:1 result as historical benchmark, not an
+unqualified causal estimate.**
 
-Why it is the benchmark:
+- All events, no reuse, best pretreatment balance.
+- Caliper: little balance gain for lost exits. Reuse cap: slightly shorter
+  distance, worse balance. Neither clearly better.
+- Equal-weight three/five: serious scale and fare-path imbalance.
+- Prospective (`--prospective-controls`, now default): pretrend and balance
+  diagnostics do not support replacing the primary.
 
-- It retains 87 events, avoids control reuse and has the strongest observed
-  pretreatment balance.
-- The 1.5 distance caliper drops two exits for little balance gain.
-- Reuse capped at two modestly reduces distance but worsens balance.
-- Neither clearly improves the primary.
-- Equal-weight three- and five-control matches have serious scale and fare-path
-  imbalance.
+## Screens before post-exit estimates
 
-Why it is not a causal estimate:
-
-- It keeps only controls that stay active after the exit, which is a post-exit
-  selection condition.
-- Prospective selection removes that filter. Its pretrend and balance
-  diagnostics do not support replacing the primary. It is now the matching
-  default (`--prospective-controls`).
-- A stronger causal specification still needs pre-exit selection together with a
-  principled way to handle controls that later lose ULCC service.
-
-## Screening criteria
-
-Post-exit estimates were compared only after these:
-
-- Retention, with a target of at least 85 of 87 events.
-- Four-quarter pre-fare availability.
-- Market-scale and fare-path balance: absolute SMD at most 0.10 as a screening
-  benchmark, 0.05 preferred.
-- Match distance and control reuse.
-- Whether eligibility uses information observed after the exit.
-
-Joint leads are a diagnostic, not a matching objective or proof of parallel
-trends.
+- Retain at least 85 of 87 events; four quarters of pre-fares.
+- Scale and fare-path absolute SMD at most 0.10, preferably 0.05.
+- Match distance, control reuse, post-exit information in eligibility.
+- Joint leads: diagnostic only, neither matching objective nor proof of parallel
+  trends.
 
 ## Balance and lead tests
-
-The historical designs use the same 87 treated events, except the caliper
-design.
 
 | Design | Events / pairs | Unique controls; max reuse | Mean distance | Max abs SMD | Passenger SMD | Last fare-change SMD | Fare lead p |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -70,13 +42,14 @@ design.
 | Pre-exit-only nearest 1:1 | 87 / 87 | 75; 5 | 0.524* | 0.287 | -0.173 | 0.225 | 0.0010 |
 | Pre-exit-only nearest 3, equal weight | 87 / 261 | 186; 7 | 0.593* | 0.302 | -0.302 | 0.236 | 0.0002 |
 
-- Distances marked * use a different, larger prospective risk set and its own
-  standardization. Compare distances only within the historical risk set.
-- SMD uses each design's selected controls and event weights.
-- The joint fare test tests the three leads at -4, -3 and -2 against zero, with
-  -1 as reference.
+- \* Larger prospective risk set, own standardization; compare distances only
+  within the historical set.
+- SMD: each design's selected controls and event weights.
+- Fare lead test: -4, -3, -2 jointly zero, reference -1.
 
 ## Post-exit effects
+
+Mean coefficients, +0 to +4: log fare, log1p T-100 passengers and departures.
 
 | Design | Fare | Passengers | Departures |
 | --- | ---: | ---: | ---: |
@@ -89,97 +62,53 @@ design.
 | Pre-exit-only 1 | +0.095 | -0.341 | -0.145 |
 | Pre-exit-only 3 | +0.103 | -0.373 | -0.147 |
 
-- Effects are average coefficients from the event quarter through +4, in log
-  fare, log1p T-100 passengers and log1p departures.
-- Primary fare estimate: about +14.3% (95% log-point interval 0.102 to 0.165).
-- Pre-exit-only one-control fare estimate: about +10.0% (interval 0.063 to
-  0.128).
-- A positive fare association survives the comparisons. Its size and the
-  operating effects depend on control construction.
+- Fare, primary: about +14.3% (95% log-point interval 0.102 to 0.165);
+  pre-exit-only 1:1: about +10.0% (0.063 to 0.128).
+- Positive fare association survives; its size and operating effects depend on
+  control construction.
 
 ## Evidence
 
-Scale and composition:
+- Mean log pre-passengers: treated 11.014, eligible controls 11.806 (much
+  larger markets), primary 11.066, three 11.552, five 11.569.
+- Independent matching picks larger routes despite shorter distances:
+  composition, not different treated events.
 
-- The eligible continuing-control pool is much larger than the treated markets:
-  mean log pre-passengers 11.806 versus 11.014.
-- Independent matching selects larger routes despite shorter individual
-  distances. Mean log pre-passengers is 11.552 with three controls (SMD -0.545)
-  and 11.569 with five (SMD -0.566).
-- The primary selects 11.066 (SMD -0.051).
-- This is a selection/composition issue, not a change in treated events.
+| Fare measure | Treated | Primary | Three | Five |
+| --- | ---: | ---: | ---: | ---: |
+| Mean log-fare change, -2 to -1 | 0.105 | 0.099 | 0.069 | 0.067 |
+| Difference from -1, at -4 | | -0.011 | -0.038 | -0.041 |
+| At -3 | | -0.006 | -0.032 | -0.036 |
+| At -2 | | -0.007 | -0.036 | -0.039 |
 
-Fare path:
-
-- Mean log-fare change from quarter -2 to -1: treated markets 0.105, primary
-  controls 0.099, three-control 0.069, five-control 0.067. SMDs are 0.052
-  (primary), 0.291 (three) and 0.312 (five).
-- Average fare differences relative to quarter -1, at quarters -4, -3, -2:
-
-| Controls | -4 | -3 | -2 |
-| --- | ---: | ---: | ---: |
-| Primary | -0.011 | -0.006 | -0.007 |
-| Three | -0.038 | -0.032 | -0.036 |
-| Five | -0.041 | -0.036 | -0.039 |
-
-- Added controls get equal weights although mean distance for ranks two through
-  five rises from 0.751 to 0.885 (rank one: 0.660).
-- Independent one-control matching already fails the joint fare test (p=0.0065),
-  so equal weighting alone is not the cause.
-
-The shift is broad, not due to a single event:
-
-- 63 of 87 three-control event-level mean lead gaps are negative.
-- The mean remains -0.024 log point after excluding the five largest absolute
-  gaps.
-- Frontier, Spirit and Allegiant each have negative mean gaps.
-- Some events are influential (for example ORD-SJU Frontier 2022Q3), but
-  removing a few does not remove the pattern.
-
-Missing fares:
-
-- All selected treated and control markets have four observed pre-exit fares.
-- The 28 missing fare cells in the 87-event nine-quarter study occur only at
-  event times +3 and +4, because of DB1B coverage.
-- The fare regression uses 755 rather than 783 matched cells in every
-  full-retention historical design.
+- Mean distance: rank one 0.660; ranks two to five 0.751 to 0.885, yet equal
+  weights. Independent 1:1 already fails the joint fare test, so equal weighting alone
+  is not the cause.
+- Broad: 63 of 87 three-control lead gaps negative; mean -0.024 log point even
+  without the five largest absolute gaps; every carrier's mean negative.
+  Some events are
+  influential (ORD-SJU Frontier 2022Q3); removing a few keeps the pattern.
+- All selected markets have four pre-fares. The 28 missing cells (87-event,
+  nine-quarter study) are at +3/+4 (DB1B coverage): 755 of 783 matched cells in
+  every full-retention historical design.
 
 ## Identification limits
 
-Historical rule:
-
-- Each control ULCC and another carrier must remain active for five quarters
-  after treatment, with a complete nine-quarter market panel.
-- That is a post-exit selection condition.
-
-Prospective mode:
-
-- Selects on same-carrier four-quarter pre-exit activity, minimum departures, no
-  **prior** recorded market treatment, complete pre-fares and pre-exit distance
-  features. Later service is not an eligibility filter.
-- Its one-control match selects 30 of 87 controls whose matched ULCC is inactive
-  in at least one follow-up quarter, including nine inactive at event quarter
-  zero.
-- Every selected market still has a nine-quarter panel because other carriers
-  serve it. Missing market rows therefore do not expose this competing exit, and
-  the estimate can be contaminated by control treatment.
-- Its lead failures show that removing the future filter alone does not
-  establish exchangeability.
-
-What neither design can show:
-
-- The two designs answer different conditional questions.
-- The statistical evidence is the measured imbalance, lead tests and estimate
-  variation above.
-- Causal interpretation also assumes no unmeasured differences in market demand,
-  capacity changes, airport substitution or simultaneous carrier decisions, and
-  a well-defined untreated comparison trajectory.
-- A high pretrend p-value cannot verify those assumptions.
-- The historical filter and prospective control exits are distinct threats.
-  Neither is resolved by picking the specification with the largest p-value.
-
-## Replay check
-
-A default-match replay at the time of the review produced primary pair and
-covariate-balance files identical to the Phase 6 archive byte for byte. That
-comparison has not been repeated for the current Parquet outputs.
+- Historical: control ULCC and another carrier stay active five quarters after
+  treatment, complete nine-quarter panel. Post-exit selection.
+- Prospective: same-carrier four-quarter pre-exit activity, minimum departures,
+  no **prior** recorded market treatment, complete pre-fares, pre-exit distance
+  features; later service not filtered.
+- Prospective 1:1: 30 of 87 controls' ULCC inactive in some follow-up quarter,
+  nine at quarter zero. Other carriers keep panels complete, hiding this;
+  control treatment can contaminate estimates.
+- Its lead failures: removing the future filter alone does not establish
+  exchangeability. Stronger causal design needs pre-exit selection and
+  principled handling of later ULCC loss.
+- The designs answer different conditional questions.
+- Statistical evidence: measured imbalance, lead tests, estimate variation.
+  Causality also assumes no unmeasured differences in demand, capacity, airport
+  substitution or simultaneous carrier decisions, and a well-defined untreated
+  trajectory.
+- High pretrend p-values cannot verify this; choosing the largest resolves
+  neither filter nor control-exit threats.
