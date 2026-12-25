@@ -1,0 +1,61 @@
+# Ingestion
+
+Downloads the raw BTS data and converts it to Parquet, one folder per source
+under `data/raw/`. Only this stage downloads; `all` does not run it.
+
+## Download
+
+```bash
+uv run airline-research ingest                  # every source
+uv run airline-research ingest --only on_time   # one source
+uv run airline-research ingest --only t100 --start-year 2023 --end-year 2024
+uv run airline-research ingest --only db1b --force   # download again
+```
+
+| Source | Data | Default range |
+| --- | --- | --- |
+| `on_time` | Marketing Carrier On-Time | 2021-01 to 2025-12 |
+| `t100` | T-100 Domestic Segment | 2021 to 2025 |
+| `db1b` | DB1B Market | 2021Q1 to 2025Q2 |
+| `p12`, `p6`, `p10`, `b43` | Form 41 schedules P-12, P-6, P-10, B-43 | 2021 to 2025 |
+| `airports` | BTS airports master coordinate table | one file |
+| `custom` | Airport-to-city distances, from your CSV | one file |
+
+- `--start-year`, `--end-year` and `--force` need `--only`. The year options
+  work only on sources with a range.
+- A year you leave out keeps its default. For `db1b`, `--end-year 2025` asks for
+  all four quarters, past the default end of 2025Q2.
+- A network or bad-response error is tried three times. A failed source does not
+  stop the later ones, and the command exits with an error at the end.
+
+## Airport-to-city distances
+
+This CSV is maintained by hand; nothing downloads it. Put it at
+`data/raw/custom/airport_cbd_distances.csv`, then ingest it:
+
+```bash
+uv run airline-research ingest --only custom
+```
+
+- The header must be exactly these columns, in this order: `carrier`,
+  `carrier_name`, `year`, `airport`, `airport_rank`, `departures`,
+  `distance_to_cbd_miles`, `notes`, `cbd_name`, `distance_method`,
+  `source_url`.
+- Ingest again after every edit. Reading the distances fails if the CSV is
+  missing or has changed since it was ingested.
+- A rejected CSV leaves the previous Parquet and manifest as they were.
+- A run of every source reports a failure for `custom` when the CSV is absent.
+
+## Storage rules
+
+- Each source folder has a `manifest.json` with each period's file, row count,
+  SHA-256, source URL and download time.
+- A downloaded period is skipped only when it is in the manifest and its file
+  matches the recorded SHA-256. `custom` is converted on every run.
+- A period file is built under a temporary name and moved into place when it is
+  complete. It is recorded only after conversion succeeds.
+- The manifest is replaced in one step. If that write fails, the previous period
+  file and manifest are kept.
+- `--force` removes each period's file just before downloading it again, so a
+  failed download leaves that period missing until the next run. For
+  `airports`, the old file stays until the new one is ready.
