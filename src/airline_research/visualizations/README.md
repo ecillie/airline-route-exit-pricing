@@ -10,9 +10,9 @@ uv run airline-research visualize --only scoring
 
 ## Reports
 
-All but `airports` need cleaned data and model results first.
-`robustness_figures` also needs the
-[robustness checks](../robustness/README.md).
+`route_exits` needs only saved model results, `robustness_figures` only the
+saved [robustness check](../robustness/README.md) tables, and `scoring` both
+cleaned data and model results.
 
 | `--only` | Reads | Writes under `outputs/` |
 | --- | --- | --- |
