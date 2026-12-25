@@ -71,8 +71,9 @@ command. What you type differs:
 
 - Prospective matching is now the default, so the six historical designs need
   `--no-prospective-controls`.
-- `prospective_1` and `prospective_3` drop `--disable-global-balance` and
-  `--allow-unlimited-control-reuse`, which do not affect prospective matching.
+- `prospective_1` drops `--disable-global-balance` and
+  `--allow-unlimited-control-reuse`; `prospective_3` drops only the second.
+  Neither flag affects prospective matching.
 - `robustness` takes `--outcomes` only with `--only`, so the three checks are
   three commands.
 - Tables are Parquet.
