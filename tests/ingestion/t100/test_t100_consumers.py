@@ -8,7 +8,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from airline_research.business_model import data as business_data
-from airline_research.dataset_builder import flights_pipeline
+from airline_research.cleaning import flights
 from airline_research.ingestion.common.manifest import read_manifest
 from airline_research.ingestion.run_all import run_all
 from airline_research.ingestion.t100 import T100_SCHEMA, download_t100
@@ -275,7 +275,7 @@ def test_dataset_builder_reads_the_five_years_with_integer_keys(tmp_path):
     ]
     fetch(folder, {year: rows for year in range(2021, 2026)}, "2021", "2025")
 
-    result = flights_pipeline.build_t100_route_quarters(tmp_path)
+    result = flights.build_t100_route_quarters(tmp_path)
 
     assert len(result) == 10
     assert result["year"].dtype == "int64"
@@ -295,7 +295,7 @@ def test_dataset_builder_names_a_year_missing_from_the_manifest(tmp_path):
     fetch(tmp_path / "t100", {}, "2021", "2021")
 
     with pytest.raises(ValueError, match="2022"):
-        flights_pipeline.build_t100_route_quarters(tmp_path)
+        flights.build_t100_route_quarters(tmp_path)
 
 
 def test_route_exits_loader_builds_monthly_routes_from_the_manifest_years(folder):

@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import airline_research
-from airline_research.dataset_builder import final_pipeline, flights_pipeline
+from airline_research.dataset_builder import final_pipeline
 from airline_research.dataset_builder.commands import domain
 from airline_research.models.flight_panel import carrier_type, exits
 from airline_research.util import paths
@@ -38,7 +38,6 @@ def test_repo_root_is_the_directory_holding_pyproject() -> None:
     resolved = {
         "flight_panel.exits": exits.PROJECT_ROOT,
         "flight_panel.carrier_type": carrier_type.PROJECT_ROOT,
-        "flights_pipeline": flights_pipeline.PROJECT_ROOT,
         "final_pipeline": final_pipeline.PROJECT_ROOT,
         "commands.domain": domain.PROJECT_ROOT,
         "util.paths": paths.default_project_root(),

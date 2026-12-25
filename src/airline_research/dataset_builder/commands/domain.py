@@ -13,22 +13,12 @@ def default_raw_data_dir() -> Path:
     return default_project_root().joinpath("data", "raw")
 
 
-def default_combined_output_path() -> Path:
-    return outputs_dir() / "combined_flight_data.xlsx"
-
-
 def default_final_output_path() -> Path:
     return outputs_dir() / "initial_flights.xlsx"
 
 
 def default_diagnostics_dir() -> Path:
     return outputs_dir() / "dataset_builder"
-
-
-@dataclass(slots=True, frozen=True)
-class FlightBuildOptions:
-    raw_data_dir: Path = field(default_factory=default_raw_data_dir)
-    output_path: Path = field(default_factory=default_combined_output_path)
 
 
 @dataclass(slots=True, frozen=True)
