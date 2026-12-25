@@ -1,0 +1,54 @@
+# Cleaning
+
+Turns the raw data under `data/raw/` into each topic's Parquet tables under
+`data/cleaned/TOPIC/`. It downloads nothing.
+
+```bash
+uv run airline-research clean
+uv run airline-research clean --only route_exits
+```
+
+## Topics
+
+| Topic | Reads under `data/raw/` | Writes under `data/cleaned/` |
+| --- | --- | --- |
+| `route_exits` | `t100`, `on_time` | `route_exits/`: `operator_monthly_routes`, `marketing_monthly_routes`, `marketing_operator_detail` |
+| `ulcc` | `t100`, `db1b` | `ulcc/`: `t100_carrier_market_quarters`, `db1b_market_quarters` |
+| `business_model` | `t100`, `db1b`, `on_time`, `p12`, `p6`, `p10`, `b43`, `custom` | `business_model/`: `carrier_year_raw_metrics`, `airport_cbd_distance_template` |
+| `flights` | `on_time`, `t100`, `db1b` | `flights/`: `route_quarters` |
+
+## Defaults
+
+| Topic | Default |
+| --- | --- |
+| `route_exits` | Undirected airport pairs; T-100 service class `F`; a month is active with at least 1 departure (operator tables also need seats) |
+| `ulcc` | Keeps DB1B fares from 20 to 5,000 USD |
+| `business_model` | Keeps carrier-years with at least 1,000 departures |
+| `business_model` | Leaves the fare blank below 4 DB1B quarters |
+| `business_model` | Leaves punctuality blank below 12 On-Time months, counted by operating carrier |
+| `flights` | On-Time and T-100 for 2021 to 2025, DB1B for 2021Q1 to 2025Q2 |
+
+`route_exits`, `ulcc` and `business_model` read every downloaded period.
+
+## Rules
+
+- A run replaces the tables it writes.
+- A failed topic does not stop the others. The command then exits with an error.
+- `business_model` needs only `t100`. Measures from an absent source folder stay
+  blank.
+
+## CBD distances
+
+`business_model` uses hand-entered distances from each carrier-year's busiest
+airports to the city center.
+
+1. Run cleaning. `airport_cbd_distance_template` lists the airports to fill in.
+2. Put the distances in `data/raw/custom/airport_cbd_distances.csv`.
+3. Convert the file and clean again:
+
+```bash
+uv run airline-research ingest --only custom
+uv run airline-research clean --only business_model
+```
+
+A carrier-year's average distance stays blank unless all five airports have one.
