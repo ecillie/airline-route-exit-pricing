@@ -1,24 +1,13 @@
 """Match route-quarter flight observations to monthly route-exit events."""
 
-import argparse
-from collections.abc import Sequence
 from pathlib import Path
 
 import pandas as pd
 
-from ..models.route_exits import run_exit_model
-from ..util.parquet_tables import read_table
-from .commands.domain import (
-    ExitMatchOptions,
-    default_combined_output_path,
-    default_exit_output_path,
-)
-from .commands.use_cases import (
-    ExitMatchDependencies,
-    run_exit_match,
-)
+from ...util.parquet_tables import read_table
+from ..route_exits import run_exit_model
 
-PROJECT_ROOT = Path(__file__).absolute().parents[3]
+PROJECT_ROOT = Path(__file__).absolute().parents[4]
 
 EXIT_DETAIL_COLUMNS = (
     "airline",
@@ -117,42 +106,3 @@ def exits_pipeline() -> pd.DataFrame:
     """Run the exit model on the cleaned tables and read back the events it wrote."""
     (path,) = run_exit_model().values()
     return read_table(path.parent.name, path.stem, base_dir=path.parent.parent)
-
-
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Match flight rows to route exits")
-    parser.add_argument(
-        "--input-path",
-        type=Path,
-        default=default_combined_output_path(),
-    )
-    parser.add_argument(
-        "--output-path",
-        type=Path,
-        default=default_exit_output_path(),
-    )
-    return parser
-
-
-def read_flights_workbook(path: Path) -> pd.DataFrame:
-    return pd.read_excel(path)
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    options = ExitMatchOptions(
-        input_path=args.input_path,
-        output_path=args.output_path,
-    )
-    run_exit_match(
-        options,
-        ExitMatchDependencies(
-            read_workbook=read_flights_workbook,
-            match=match_flights_exit,
-        ),
-    )
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

@@ -9,8 +9,8 @@ from pathlib import Path
 import pandas as pd
 
 from ..cleaning.flights import MERGE_KEYS, flight_pipeline
+from ..models.flight_panel import add_carrier_type, match_flights_exit
 from ..util.paths import default_project_root, resolve_legacy_default_path
-from .assign_carrier_category import add_carrier_type
 from .commands.domain import (
     FinalBuildOptions,
     default_diagnostics_dir,
@@ -21,7 +21,6 @@ from .commands.use_cases import (
     FinalBuildDependencies,
     run_final_build,
 )
-from .identify_exits import match_flights_exit
 
 PROJECT_ROOT = Path(__file__).absolute().parents[3]
 DEFAULT_OUTPUT_PATH = PROJECT_ROOT / "outputs" / "initial_flights.xlsx"

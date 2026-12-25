@@ -7,8 +7,8 @@ import pandas as pd
 import pytest
 
 from airline_research.dataset_builder import final_pipeline
-from airline_research.dataset_builder.assign_carrier_category import add_carrier_type
 from airline_research.dataset_builder.commands import domain
+from airline_research.models.flight_panel import add_carrier_type
 from airline_research.util import paths
 from airline_research.util.parquet_tables import write_table
 

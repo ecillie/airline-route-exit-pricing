@@ -1,9 +1,10 @@
-"""Paths for the three dataset-builder module commands."""
+"""Paths for the dataset-builder module commands."""
 
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ...util.paths import default_project_root, models_dir, outputs_dir
+from ...models.flight_panel.carrier_type import default_score_path
+from ...util.paths import default_project_root, outputs_dir
 
 PROJECT_ROOT = Path(__file__).absolute().parents[4]
 
@@ -16,20 +17,12 @@ def default_combined_output_path() -> Path:
     return outputs_dir() / "combined_flight_data.xlsx"
 
 
-def default_score_path() -> Path:
-    return models_dir() / "business_model" / "carrier_spectrum_scores.parquet"
-
-
 def default_final_output_path() -> Path:
     return outputs_dir() / "initial_flights.xlsx"
 
 
 def default_diagnostics_dir() -> Path:
     return outputs_dir() / "dataset_builder"
-
-
-def default_exit_output_path() -> Path:
-    return outputs_dir() / "flights_with_exits.xlsx"
 
 
 @dataclass(slots=True, frozen=True)
@@ -44,9 +37,3 @@ class FinalBuildOptions:
     score_path: Path = field(default_factory=default_score_path)
     output_path: Path = field(default_factory=default_final_output_path)
     diagnostics_dir: Path = field(default_factory=default_diagnostics_dir)
-
-
-@dataclass(slots=True, frozen=True)
-class ExitMatchOptions:
-    input_path: Path = field(default_factory=default_combined_output_path)
-    output_path: Path = field(default_factory=default_exit_output_path)

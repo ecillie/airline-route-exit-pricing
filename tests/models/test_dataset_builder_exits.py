@@ -3,8 +3,9 @@
 import pandas as pd
 import pytest
 
-from airline_research.dataset_builder import final_pipeline, identify_exits
+from airline_research.dataset_builder import final_pipeline
 from airline_research.dataset_builder.commands.domain import FinalBuildOptions
+from airline_research.models.flight_panel import match_flights_exit
 from airline_research.models.route_exits import run
 from airline_research.util.parquet_tables import write_table
 
@@ -69,7 +70,7 @@ def models(tmp_path, monkeypatch):
 
 
 def test_flights_are_flagged_against_events_read_back_from_parquet(models):
-    matched = identify_exits.match_flights_exit(flight_rows())
+    matched = match_flights_exit(flight_rows())
 
     assert (models / "route_exits" / "exit_events_marketing.parquet").is_file()
     assert matched["affected"].tolist() == EXPECTED
@@ -95,29 +96,8 @@ def test_final_build_help_says_where_exits_come_from():
     assert "Exits come from data/cleaned/route_exits" in text
 
 
-def test_command_writes_the_flagged_flights(models, tmp_path):
-    flight_rows().to_excel(tmp_path / "flights.xlsx", index=False)
-
-    identify_exits.main(
-        [
-            "--input-path",
-            str(tmp_path / "flights.xlsx"),
-            "--output-path",
-            str(tmp_path / "matched.xlsx"),
-        ]
-    )
-
-    assert pd.read_excel(tmp_path / "matched.xlsx")["affected"].tolist() == EXPECTED
-
-
-@pytest.mark.parametrize("option", ["--raw-data-dir", "--download-marketing-data"])
-def test_command_has_no_raw_data_or_download_option(option):
-    with pytest.raises(SystemExit):
-        identify_exits.build_parser().parse_args([option, "x"])
-
-
 def test_missing_cleaned_table_names_the_cleaning_command(tmp_path, monkeypatch):
     monkeypatch.setattr(run, "cleaned_dir", lambda: tmp_path)
 
     with pytest.raises(FileNotFoundError, match="uv run airline-research clean --only route_exits"):
-        identify_exits.match_flights_exit(flight_rows())
+        match_flights_exit(flight_rows())

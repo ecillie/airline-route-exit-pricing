@@ -5,13 +5,9 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import airline_research
-from airline_research.dataset_builder import (
-    assign_carrier_category,
-    final_pipeline,
-    flights_pipeline,
-    identify_exits,
-)
+from airline_research.dataset_builder import final_pipeline, flights_pipeline
 from airline_research.dataset_builder.commands import domain
+from airline_research.models.flight_panel import carrier_type, exits
 from airline_research.util import paths
 
 REPO_ROOT = next(
@@ -40,8 +36,8 @@ def test_repo_root_is_the_directory_holding_pyproject() -> None:
     assert (REPO_ROOT / "pyproject.toml").is_file()
     assert REPO_ROOT / "src" / "airline_research" == Path(airline_research.__file__).parent
     resolved = {
-        "identify_exits": identify_exits.PROJECT_ROOT,
-        "assign_carrier_category": assign_carrier_category.PROJECT_ROOT,
+        "flight_panel.exits": exits.PROJECT_ROOT,
+        "flight_panel.carrier_type": carrier_type.PROJECT_ROOT,
         "flights_pipeline": flights_pipeline.PROJECT_ROOT,
         "final_pipeline": final_pipeline.PROJECT_ROOT,
         "commands.domain": domain.PROJECT_ROOT,
