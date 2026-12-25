@@ -20,7 +20,7 @@ distances into it
 
 ```bash
 mkdir -p data/raw/custom
-cp /path/to/airport_cbd_distances.csv data/raw/custom/
+cp /path/to/your-distances.csv data/raw/custom/airport_cbd_distances.csv
 ```
 
 Then download the BTS data and run the pipeline:
