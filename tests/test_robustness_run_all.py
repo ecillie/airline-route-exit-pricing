@@ -7,6 +7,7 @@ from ulcc import test_ulcc_robustness_command as command
 
 from airline_research.cli import main
 from airline_research.models.ulcc.event_study import DEFAULT_OUTCOMES
+from airline_research.robustness import run_all as run_all_module
 from airline_research.robustness.run_all import RobustnessError, run_all
 from airline_research.robustness.ulcc import record
 
@@ -62,6 +63,28 @@ def test_only_runs_one_check_and_the_manifest_describes_that_run(models):
     assert manifest["failed_checks"] == {}
 
 
+def test_the_thesis_checks_run_only_when_named(models, monkeypatch, capsys):
+    calls = []
+
+    def thesis_checks():
+        calls.append("thesis")
+        return {"event_study": models / "event_study.parquet"}
+
+    monkeypatch.setattr(run_all_module, "run_thesis_construction_checks", thesis_checks)
+
+    main(["robustness"])
+    assert calls == []
+    assert set(read_manifest(models)["checks"]) == CHECKS
+    capsys.readouterr()
+
+    main(["robustness", "--only", "thesis_construction"])
+
+    assert calls == ["thesis"]
+    assert capsys.readouterr().out == "thesis_construction: 1 files written\n"
+    with pytest.raises(ValueError, match="takes no settings"):
+        run_all("thesis_construction", min_event_time=-2)
+
+
 def test_error_carries_each_failed_checks_exception_and_traceback(models):
     (models / "ulcc" / "matched_control_pairs.parquet").unlink()
 
@@ -89,7 +112,7 @@ def test_run_stopped_midway_leaves_no_earlier_manifest(models, monkeypatch):
 
 
 @pytest.mark.parametrize("name", ["all", "placebo"])
-def test_only_accepts_the_five_check_names(name, capsys):
+def test_only_accepts_the_listed_check_names(name, capsys):
     with pytest.raises(ValueError, match="Unknown check"):
         run_all(name)
     with pytest.raises(SystemExit):

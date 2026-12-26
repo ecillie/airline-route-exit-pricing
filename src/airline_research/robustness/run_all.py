@@ -3,10 +3,17 @@
 from typing import TypedDict, Unpack
 
 from ..util.paths import models_dir
+from .thesis_construction import run_thesis_construction_checks
 from .ulcc.domain import RobustnessCheck, RobustnessOptions
 from .ulcc.record import run_and_record
 
-_CHECK_NAMES = [check.value for check in RobustnessCheck if check != RobustnessCheck.ALL]
+# Runs only when named, over the cleaned thesis table rather than the ULCC model tables.
+_THESIS = "thesis_construction"
+
+_CHECK_NAMES = [
+    *(check.value for check in RobustnessCheck if check != RobustnessCheck.ALL),
+    _THESIS,
+]
 
 
 class RobustnessError(RuntimeError):
@@ -30,11 +37,20 @@ def run_all(only: str | None = None, **settings: Unpack[CheckSettings]) -> dict[
     default outcomes and event window. The manifest is also printed and written beside the
     result tables, and describes this run alone. An unknown ``only`` raises ``ValueError``.
 
+    ``thesis_construction`` runs only when named. It takes no ``settings``, writes no
+    manifest and returns the written paths by name.
+
     A failed check does not stop the others; ``RobustnessError`` is raised once the rest
     have run, from an ``ExceptionGroup`` of the failed checks' exceptions.
     """
     if only is not None and only not in _CHECK_NAMES:
         raise ValueError(f"Unknown check {only!r}; expected one of {_CHECK_NAMES}")
+    if only == _THESIS:
+        if settings:
+            raise ValueError(f"{_THESIS} takes no settings, got {sorted(settings)}")
+        paths = run_thesis_construction_checks()
+        print(f"{_THESIS}: {len(paths)} files written", flush=True)
+        return dict(paths)
     check = RobustnessCheck.ALL if only is None else RobustnessCheck(only)
     options = RobustnessOptions(checks=(check,), base_dir=models_dir(), **settings)
     manifest, failure, errors = run_and_record(options)
