@@ -72,7 +72,11 @@ def write_sources(raw, *, gdp_dates=GDP_DATES, fuel_dates=FUEL_DATES):
             segment(year, quarter, origin, dest, carrier)
             for when, quarter in QUARTERS
             if when == year
-            for origin, dest, carrier in [("ALB", "DEN", "F9"), ("MCO", "SYR", "DL")]
+            for origin, dest, carrier in [
+                ("ALB", "DEN", "F9"),
+                ("MCO", "SYR", "DL"),
+                ("BOS", "LAX", "DL"),
+            ]
         ]
         save(raw / "t100_mark", str(year), T100_MARK_SCHEMA, segments)
     # Each quarter's GDP is 1% above the one before.
@@ -138,16 +142,16 @@ def test_macro_values_are_joined_by_quarter(tables):
     assert by_quarter.loc[(2022, 1)] == 2.0
 
 
-def test_passengers_are_totalled_before_the_airport_filter(tables):
+def test_airports_total_sample_db1b_rows_and_national_totals_all_t100_rows(tables):
     totals = tables["passengers_by_quarter"]
 
     assert list(totals.columns) == ["year", "quarter", "group", "passengers"]
     assert len(totals) == 3 * len(QUARTERS)
     first = totals[(totals["year"] == 2021) & (totals["quarter"] == 4)]
     assert dict(zip(first["group"], first["passengers"], strict=True)) == {
-        "ALB": 7.0,
-        "SYR": 8.0,
-        "National": 20.0,
+        "ALB": 2.0,
+        "SYR": 3.0,
+        "National": 27.0,
     }
 
 

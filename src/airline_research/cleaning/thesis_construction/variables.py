@@ -71,21 +71,29 @@ def add_variables(joined: pd.DataFrame, macro: pd.DataFrame) -> pd.DataFrame:
     return rows[_COLUMNS]
 
 
-def passenger_totals(tickets: pd.DataFrame) -> pd.DataFrame:
+def national_totals(traffic: pd.DataFrame) -> pd.DataFrame:
+    """Return ``year``, ``quarter`` and ``t100_passengers`` summed over every route."""
+    return traffic.groupby(["year", "quarter"], as_index=False)["t100_passengers"].sum()
+
+
+def passenger_totals(rows: pd.DataFrame, national: pd.DataFrame) -> pd.DataFrame:
     """Return ``year``, ``quarter``, ``group`` and ``passengers`` for ALB, SYR and National.
 
-    An airport counts the tickets with it as origin or destination; National counts all.
+    ALB sums ``db1b_passengers`` over the table rows with ALB as origin or destination, and
+    SYR over the other rows. National is the T-100 total of the quarters in the table.
     """
-    passengers = tickets["passengers"]
-    origin, dest = tickets["origin"], tickets["dest"]
-    groups = {
-        airport: passengers.where((origin == airport) | (dest == airport), 0.0)
-        for airport in ("ALB", "SYR")
-    }
-    groups["National"] = passengers
-    totals = tickets[["year", "quarter"]].assign(**groups)
-    totals = totals.groupby(["year", "quarter"], as_index=False).sum()
-    return totals.melt(["year", "quarter"], var_name="group", value_name="passengers")
+    keys = ["year", "quarter"]
+    alb = (rows["origin"] == "ALB") | (rows["dest"] == "ALB")
+    local = (
+        rows[keys]
+        .assign(group=np.where(alb, "ALB", "SYR"), passengers=rows["db1b_passengers"])
+        .groupby([*keys, "group"], as_index=False)["passengers"]
+        .sum()
+    )
+    total = national.merge(rows[keys].drop_duplicates(), on=keys).rename(
+        columns={"t100_passengers": "passengers"}
+    )
+    return pd.concat([local, total.assign(group="National")[local.columns]], ignore_index=True)
 
 
 def _complete(series: pd.DataFrame, column: str, periods: pd.PeriodIndex) -> pd.Series:

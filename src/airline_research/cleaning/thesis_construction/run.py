@@ -9,7 +9,7 @@ from ...ingestion.jet_fuel import read_jet_fuel
 from ...util.paths import raw_dir
 from ..output import write_table
 from .join import build_joined_rows
-from .variables import add_variables, passenger_totals, quarterly_macro
+from .variables import add_variables, national_totals, passenger_totals, quarterly_macro
 
 _TOPIC = "thesis_construction"
 
@@ -27,13 +27,14 @@ def run_thesis_construction(
     raw = raw_dir() if raw_folder is None else raw_folder
     # Before DB1B, so that a gap in the small series fails without reading the large one.
     macro = quarterly_macro(read_gdp(raw / "gdp"), read_jet_fuel(raw / "jet_fuel"))
-    totals: list[pd.DataFrame] = []
+    national: list[pd.DataFrame] = []
     joined = build_joined_rows(
-        raw, on_tickets=lambda tickets: totals.append(passenger_totals(tickets))
+        raw, on_traffic=lambda traffic: national.append(national_totals(traffic))
     )
+    rows = add_variables(joined, macro)
     tables = {
-        "route_carrier_quarters": add_variables(joined, macro),
-        "passengers_by_quarter": pd.concat(totals, ignore_index=True),
+        "route_carrier_quarters": rows,
+        "passengers_by_quarter": passenger_totals(rows, national[0]),
     }
     return {
         name: write_table(frame, _TOPIC, name, base_dir=base_dir) for name, frame in tables.items()

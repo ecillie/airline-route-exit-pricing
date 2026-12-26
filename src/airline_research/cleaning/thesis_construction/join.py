@@ -38,35 +38,28 @@ _T100_NAMES = {
 
 
 def build_joined_rows(
-    raw_folder: Path, *, on_tickets: Callable[[pd.DataFrame], object] | None = None
+    raw_folder: Path, *, on_traffic: Callable[[pd.DataFrame], object] | None = None
 ) -> pd.DataFrame:
     """Return one row per quarter, directed route and carrier found in both sources.
 
     Reads ``raw_folder/db1b`` for 2021Q4 to 2023Q4 and ``raw_folder/t100_mark`` for the years
     covering it. ``log_average_fare`` is the log of fare paid per ticket over non-bulk fares.
     ``distance``, like the other T-100 columns, is summed over every row of the key.
-    ``on_tickets`` is called once per quarter with that quarter's non-bulk DB1B rows of every
-    route, so that a caller can total them without reading DB1B again.
+    ``on_traffic`` is called once with the T-100 rows of every route and every quarter of the
+    years read, so that a caller can total them without reading T-100 again.
     """
     fares = pd.concat(
-        [
-            _fares(raw_folder / "db1b", period, on_tickets)
-            for period in expand("quarter", "2021Q4", "2023Q4")
-        ],
+        [_fares(raw_folder / "db1b", period) for period in expand("quarter", "2021Q4", "2023Q4")],
         ignore_index=True,
     )
-    traffic = _traffic(raw_folder / "t100_mark")
+    traffic = _traffic(raw_folder / "t100_mark", on_traffic)
     joined = fares.merge(traffic, on=_KEYS, how="inner", validate="one_to_one")
     return joined.sort_values(_KEYS, ignore_index=True)
 
 
-def _fares(
-    folder: Path, period: str, on_tickets: Callable[[pd.DataFrame], object] | None
-) -> pd.DataFrame:
+def _fares(folder: Path, period: str) -> pd.DataFrame:
     tickets = load_db1b(folder, period, columns=_DB1B_COLUMNS)
     tickets = tickets[tickets["bulk_fare"] == 0]
-    if on_tickets is not None:
-        on_tickets(tickets)
     tickets = _thesis_routes(tickets)
     tickets = tickets.rename(columns={"reporting_carrier": "carrier"})
     tickets["revenue"] = tickets["mkt_fare"] * tickets["passengers"]
@@ -80,9 +73,12 @@ def _fares(
     return rows
 
 
-def _traffic(folder: Path) -> pd.DataFrame:
+def _traffic(folder: Path, on_traffic: Callable[[pd.DataFrame], object] | None) -> pd.DataFrame:
     rows = read_t100_mark(folder, expand("year", "2021", "2023"), list(_T100_NAMES))
-    rows = _thesis_routes(rows.rename(columns=_T100_NAMES))
+    rows = rows.rename(columns=_T100_NAMES)
+    if on_traffic is not None:
+        on_traffic(rows)
+    rows = _thesis_routes(rows)
     return rows.groupby(_KEYS, as_index=False)[
         ["t100_passengers", "distance", "freight", "mail"]
     ].sum()
