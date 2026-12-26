@@ -333,7 +333,8 @@ def test_a_run_of_every_model_leaves_the_panel_out(monkeypatch):
 
     main(["model"])
 
-    assert ran == [name for name in run_module._RUNS if name != "flight_panel"]
+    assert "flight_panel" not in ran
+    assert ran == [name for name in run_module._RUNS if name not in run_module._NAMED_ONLY]
 
 
 def test_help_says_raw_data_is_for_flights_and_where_exits_come_from(capsys):
