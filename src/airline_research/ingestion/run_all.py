@@ -1,5 +1,6 @@
 """Run every ingestion source in order, or one named source."""
 
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -8,6 +9,7 @@ from pathlib import Path
 
 import requests
 
+from ..util.log import log_context
 from ..util.paths import raw_dir
 from . import (
     airports,
@@ -35,6 +37,8 @@ from .p12.download import DEFAULT_RANGE as P12_RANGE
 from .t100.download import DEFAULT_RANGE as T100_RANGE
 from .t100_mark.download import DEFAULT_RANGE as T100_MARK_RANGE
 from .thesis_construction.download import INPUTS, RETRYABLE
+
+logger = logging.getLogger(__name__)
 
 CBD_CSV_NAME = "airport_cbd_distances.csv"
 ATTEMPTS = 3
@@ -188,7 +192,7 @@ def _ingest_source(
     *,
     session: requests.Session | None,
 ) -> list[str]:
-    """Run one source, retrying network and bad-response errors; print and return the result."""
+    """Run one source, retrying network and bad-response errors; log and return the result."""
     before = _recorded(name, folder)
     for attempt in range(1, ATTEMPTS + 1):
         try:
@@ -197,14 +201,19 @@ def _ingest_source(
         except RETRYABLE as exc:
             if attempt == ATTEMPTS:
                 raise
-            print(f"{name}: attempt {attempt} failed ({_describe(exc)}); retrying ...", flush=True)
+            logger.info("attempt %d failed (%s); retrying ...", attempt, _describe(exc))
             time.sleep(2**attempt)
     after = _recorded(name, folder)
     # A retry skips what a failed attempt already saved, so its return alone is incomplete.
     saved = {period for period, state in after.items() if before.get(period) != state}
     fetched = sorted(saved.union(returned))
     reused = len(after.keys() - set(fetched))
-    print(f"{name}: {len(fetched)} downloaded, {reused} reused", flush=True)
+    logger.info(
+        "%d downloaded, %d reused",
+        len(fetched),
+        reused,
+        extra={"downloaded": len(fetched), "reused": reused},
+    )
     return fetched
 
 
@@ -245,11 +254,14 @@ def run_all(
     fetched: dict[str, list[str]] = {}
     failures: dict[str, Exception] = {}
     for name in names:
-        try:
-            ingest = _downloader(name, start_year=start_year, end_year=end_year, force=force)
-            fetched[name] = _ingest_source(name, ingest, root / name, session=session)
-        except Exception as exc:
-            failures[name] = exc
+        with log_context(service="ingestion", service_type=name):
+            try:
+                ingest = _downloader(name, start_year=start_year, end_year=end_year, force=force)
+                fetched[name] = _ingest_source(name, ingest, root / name, session=session)
+            except Exception as exc:
+                # Debug, because the raised IngestError already shows the failure.
+                logger.debug("failed: %s", _describe(exc), exc_info=True)
+                failures[name] = exc
     if failures:
         cause = ExceptionGroup("ingestion source failures", list(failures.values()))
         raise IngestError(failures, fetched) from cause

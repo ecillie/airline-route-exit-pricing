@@ -1,6 +1,7 @@
 """Download official BTS inputs used by the quarterly ULCC pipeline."""
 
 import argparse
+import logging
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -11,7 +12,10 @@ import requests
 
 from ..ingestion import db1b as db1b_ingestion
 from ..ingestion import t100 as t100_ingestion
+from ..util.log import log_context
 from .domain import QuarterlyExitOptions
+
+logger = logging.getLogger(__name__)
 
 DB1B_LAST_QUARTER = cast(pd.Period, pd.Period("2025Q2", freq="Q"))
 
@@ -60,19 +64,20 @@ def download_db1b(
             "Quarterly DB1B is only available through 2025Q2. "
             "Use a start quarter no later than 2025Q2."
         )
-    if end.ordinal > DB1B_LAST_QUARTER.ordinal:
-        print(
-            "Note: DB1B ended after 2025Q2; fare outcomes will stop there. "
-            "Later T-100 operating quarters can still be included."
+    with log_context(service="ingestion", service_type="db1b"):
+        if end.ordinal > DB1B_LAST_QUARTER.ordinal:
+            logger.info(
+                "Note: DB1B ended after 2025Q2; fare outcomes will stop there. "
+                "Later T-100 operating quarters can still be included."
+            )
+        logger.info("Downloading DB1B %s to %s ...", start, available_end)
+        db1b_ingestion.download_db1b(
+            directory, start=str(start), end=str(available_end), session=session
         )
-    print(f"Downloading DB1B {start} to {available_end} ...", flush=True)
-    db1b_ingestion.download_db1b(
-        directory, start=str(start), end=str(available_end), session=session
-    )
 
 
 def download_t100_year(session: requests.Session, directory: Path, year: int) -> None:
-    print(f"Downloading T-100 {year} ...", flush=True)
+    logger.info("Downloading T-100 %d ...", year)
     t100_ingestion.download_t100(directory, start=str(year), end=str(year), session=session)
 
 
@@ -95,16 +100,19 @@ def download_inputs_with_options(
     db1b_directory = first_directory(options.db1b, "DB1B")
     session = requests.Session()
     session.headers.update({"User-Agent": "EconResearch-ULCCExit/1.0 (BTS public-data download)"})
-    for year in range(start.year, end.year + 1):
-        for attempt in range(1, 4):
-            try:
-                download_t100_year(session, t100_directory, year)
-                break
-            except (requests.RequestException, RuntimeError) as exc:
-                if attempt == 3:
-                    raise RuntimeError(
-                        f"Could not download T-100 {year} after 3 attempts: {exc}"
-                    ) from exc
-                print(f"T-100 {year} attempt {attempt} failed; retrying ...")
-                time.sleep(2**attempt)
+    with log_context(service="ingestion", service_type="t100"):
+        for year in range(start.year, end.year + 1):
+            for attempt in range(1, 4):
+                try:
+                    download_t100_year(session, t100_directory, year)
+                    break
+                except (requests.RequestException, RuntimeError) as exc:
+                    if attempt == 3:
+                        # Debug, because the raised error already shows the failure.
+                        logger.debug("T-100 %d failed: %s", year, exc, exc_info=True)
+                        raise RuntimeError(
+                            f"Could not download T-100 {year} after 3 attempts: {exc}"
+                        ) from exc
+                    logger.info("T-100 %d attempt %d failed (%s); retrying ...", year, attempt, exc)
+                    time.sleep(2**attempt)
     download_db1b(session, db1b_directory, start, end)
