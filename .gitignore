@@ -2,6 +2,7 @@
 /output/
 /outputs/
 /planning/
+/.logs/
 
 .env
 .env.*
