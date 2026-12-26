@@ -9,7 +9,8 @@ from airline_research.cleaning import run_all as run_module
 from airline_research.cleaning.run_all import CleaningError, run_all
 from airline_research.cli import main
 
-TOPICS = ["route_exits", "ulcc", "business_model", "flights"]
+PLAIN = ["route_exits", "ulcc", "business_model", "flights"]
+TOPICS = [*PLAIN, "thesis_construction"]
 
 
 @pytest.fixture
@@ -60,14 +61,15 @@ def folder_arguments(raw, base_dir):
         },
         "business_model": {"raw_folder": raw, "base_dir": base_dir},
         "flights": {"raw_folder": raw, "base_dir": base_dir},
+        "thesis_construction": {"raw_folder": raw, "base_dir": base_dir},
     }
 
 
-def test_no_topic_runs_all_four_in_order_and_returns_their_paths(calls):
+def test_no_topic_runs_all_but_the_named_only_one_in_order(calls):
     result = run_all()
 
-    assert [topic for topic, _ in calls] == TOPICS
-    assert result == paths(*TOPICS)
+    assert [topic for topic, _ in calls] == PLAIN
+    assert result == paths(*PLAIN)
 
 
 @pytest.mark.parametrize("topic", TOPICS)
@@ -94,7 +96,7 @@ def test_failed_topics_do_not_stop_the_others_and_are_reported_together(calls, e
     with pytest.raises(CleaningError) as raised:
         run_all()
 
-    assert [topic for topic, _ in calls] == TOPICS
+    assert [topic for topic, _ in calls] == PLAIN
     assert raised.value.failures == errors
     assert raised.value.written == paths("ulcc", "flights")
     message = str(raised.value)
@@ -112,19 +114,21 @@ def test_a_failed_named_topic_raises_the_same_error(errors):
     assert raised.value.written == {}
 
 
-def test_given_folders_reach_every_topic(tmp_path, calls):
+@pytest.mark.parametrize("topic", TOPICS)
+def test_given_folders_reach_the_topic(topic, tmp_path, calls):
     raw, cleaned = tmp_path / "raw", tmp_path / "cleaned"
 
-    run_all(raw_folder=raw, base_dir=cleaned)
+    run_all(topic, raw_folder=raw, base_dir=cleaned)
 
-    assert dict(calls) == folder_arguments(raw, cleaned)
+    assert calls == [(topic, folder_arguments(raw, cleaned)[topic])]
 
 
-def test_without_folders_every_topic_uses_the_usual_ones(tmp_path, calls):
-    run_all()
+@pytest.mark.parametrize("topic", TOPICS)
+def test_without_folders_the_topic_uses_the_usual_ones(topic, tmp_path, calls):
+    run_all(topic)
 
     # A base_dir of None is each topic's own default, the cleaned folder.
-    assert dict(calls) == folder_arguments(tmp_path / "usual_raw", None)
+    assert calls == [(topic, folder_arguments(tmp_path / "usual_raw", None)[topic])]
 
 
 @pytest.mark.parametrize("name", ["route-exits", ""])
@@ -145,7 +149,7 @@ def test_the_command_exits_with_each_failed_topic_and_its_cause(calls, errors):
     with pytest.raises(SystemExit) as raised:
         main(["clean"])
 
-    assert [topic for topic, _ in calls] == TOPICS
+    assert [topic for topic, _ in calls] == PLAIN
     # A string code is printed alone and exits with status 1.
     assert raised.value.code == (
         "CleaningError: Cleaning failed for route_exits (FileNotFoundError: no t100 manifest); "

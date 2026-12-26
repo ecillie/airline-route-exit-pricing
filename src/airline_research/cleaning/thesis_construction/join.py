@@ -1,5 +1,6 @@
 """Join DB1B fares to T-100 Market traffic by route, carrier and quarter."""
 
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -36,15 +37,22 @@ _T100_NAMES = {
 }
 
 
-def build_joined_rows(raw_folder: Path) -> pd.DataFrame:
+def build_joined_rows(
+    raw_folder: Path, *, on_tickets: Callable[[pd.DataFrame], object] | None = None
+) -> pd.DataFrame:
     """Return one row per quarter, directed route and carrier found in both sources.
 
     Reads ``raw_folder/db1b`` for 2021Q4 to 2023Q4 and ``raw_folder/t100_mark`` for the years
     covering it. ``log_average_fare`` is the log of fare paid per ticket over non-bulk fares.
     ``distance``, like the other T-100 columns, is summed over every row of the key.
+    ``on_tickets`` is called once per quarter with that quarter's non-bulk DB1B rows of every
+    route, so that a caller can total them without reading DB1B again.
     """
     fares = pd.concat(
-        [_fares(raw_folder / "db1b", period) for period in expand("quarter", "2021Q4", "2023Q4")],
+        [
+            _fares(raw_folder / "db1b", period, on_tickets)
+            for period in expand("quarter", "2021Q4", "2023Q4")
+        ],
         ignore_index=True,
     )
     traffic = _traffic(raw_folder / "t100_mark")
@@ -52,9 +60,14 @@ def build_joined_rows(raw_folder: Path) -> pd.DataFrame:
     return joined.sort_values(_KEYS, ignore_index=True)
 
 
-def _fares(folder: Path, period: str) -> pd.DataFrame:
+def _fares(
+    folder: Path, period: str, on_tickets: Callable[[pd.DataFrame], object] | None
+) -> pd.DataFrame:
     tickets = load_db1b(folder, period, columns=_DB1B_COLUMNS)
-    tickets = _thesis_routes(tickets[tickets["bulk_fare"] == 0])
+    tickets = tickets[tickets["bulk_fare"] == 0]
+    if on_tickets is not None:
+        on_tickets(tickets)
+    tickets = _thesis_routes(tickets)
     tickets = tickets.rename(columns={"reporting_carrier": "carrier"})
     tickets["revenue"] = tickets["mkt_fare"] * tickets["passengers"]
     rows = tickets.groupby(_KEYS, as_index=False).agg(

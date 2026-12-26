@@ -1,4 +1,4 @@
-"""Run every topic cleaner in order, or one named topic."""
+"""Run the topic cleaners in order, or one named topic."""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -7,6 +7,7 @@ from ..util.paths import raw_dir
 from .business_model import run_business_model
 from .flights import run_flights
 from .route_exits import run_route_exits
+from .thesis_construction import run_thesis_construction
 from .ulcc import run_ulcc
 
 # Each topic's run function, given the raw folder and the output folder, in the order they run.
@@ -19,7 +20,13 @@ _TOPICS: dict[str, Callable[[Path, Path | None], dict[str, Path]]] = {
     ),
     "business_model": lambda raw, base_dir: run_business_model(raw_folder=raw, base_dir=base_dir),
     "flights": lambda raw, base_dir: run_flights(raw_folder=raw, base_dir=base_dir),
+    "thesis_construction": lambda raw, base_dir: run_thesis_construction(
+        raw_folder=raw, base_dir=base_dir
+    ),
 }
+
+# Topics run only when named, so a run of every topic leaves them out.
+_NAMED_ONLY = frozenset({"thesis_construction"})
 
 
 class CleaningError(RuntimeError):
@@ -49,6 +56,8 @@ def run_all(
 ) -> dict[str, dict[str, Path]]:
     """Run topic ``only``, or every topic when it is None; return the table paths by topic.
 
+    ``thesis_construction`` runs only when named.
+
     The sources are read from ``raw_folder``, which defaults to ``raw_dir()``, and the tables
     are written under ``base_dir``, which defaults to ``cleaned_dir()``. An unknown ``only``
     raises ``ValueError``.
@@ -59,7 +68,7 @@ def run_all(
     raw = raw_dir() if raw_folder is None else raw_folder
     if only is not None and only not in _TOPICS:
         raise ValueError(f"Unknown topic {only!r}; expected one of {list(_TOPICS)}")
-    names = _TOPICS if only is None else [only]
+    names = [name for name in _TOPICS if name not in _NAMED_ONLY] if only is None else [only]
     written: dict[str, dict[str, Path]] = {}
     failures: dict[str, Exception] = {}
     for name in names:

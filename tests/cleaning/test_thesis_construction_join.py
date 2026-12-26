@@ -148,3 +148,18 @@ def test_covers_the_nine_quarters_and_nothing_outside(tmp_path):
     )
 
     assert list(zip(result["year"], result["quarter"], strict=True)) == QUARTERS
+
+
+def test_hands_over_each_quarters_non_bulk_tickets_of_every_route(tmp_path):
+    seen = []
+    build(
+        tmp_path,
+        [ticket(2022, 3, "BOS", "LAX"), ticket(2022, 3, BulkFare=1.0), ticket(2022, 3)],
+        [segment(2022, 3)],
+    )
+
+    build_joined_rows(tmp_path, on_tickets=seen.append)
+
+    assert len(seen) == len(QUARTERS)
+    handed = [pair for frame in seen for pair in zip(frame["origin"], frame["dest"], strict=True)]
+    assert handed == [("BOS", "LAX"), ("ALB", "DEN")]
