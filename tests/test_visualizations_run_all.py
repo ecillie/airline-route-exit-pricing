@@ -115,6 +115,24 @@ def project(tmp_path, monkeypatch):
     return tmp_path
 
 
+def save_thesis_tables(root):
+    rows = pd.DataFrame(
+        {"year": 2022, "quarter": 3, "treatment": [0, 1], "log_average_fare": [5.0, 5.5]}
+    )
+    passengers = pd.DataFrame(
+        {"year": 2022, "quarter": 3, "group": ["ALB", "SYR", "National"], "passengers": 100}
+    )
+    event_study = pd.DataFrame(
+        {"event_time": [-1.0], "coefficient": [0.1], "ci_lower": [0.0], "ci_upper": [0.2]}
+    )
+    cleaned = root / "data" / "cleaned"
+    write_table(rows, "thesis_construction", "route_carrier_quarters", base_dir=cleaned)
+    write_table(passengers, "thesis_construction", "passengers_by_quarter", base_dir=cleaned)
+    write_table(
+        event_study, "thesis_construction", "event_study", base_dir=root / "data" / "models"
+    )
+
+
 def written_under(folder):
     return {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()}
 
@@ -128,6 +146,20 @@ def test_the_command_writes_every_report_from_the_saved_tables(project, capsys):
         "scoring: 2 files written\n"
         "robustness_figures: 3 files written\n"
     )
+
+
+def test_the_thesis_figures_are_drawn_only_when_named(project):
+    save_thesis_tables(project)
+
+    main(["visualize"])
+    assert not (project / "outputs" / "thesis_construction").exists()
+
+    main(["visualize", "--only", "thesis_construction"])
+    assert written_under(project / "outputs" / "thesis_construction") == {
+        "parallel_trends.png",
+        "passengers_by_quarter.png",
+        "event_study.png",
+    }
 
 
 @pytest.mark.parametrize(

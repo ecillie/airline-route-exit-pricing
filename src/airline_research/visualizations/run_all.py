@@ -1,6 +1,7 @@
 """Redraw every report from the saved tables, or one named report, without running a model.
 
-The airport locations report reads raw data and is built only when named.
+The airport locations report reads raw data and the thesis figures need the thesis tables, so
+both are built only when named.
 """
 
 from collections.abc import Callable
@@ -12,6 +13,7 @@ from .airports import write_airport_reports
 from .robustness_figures import redraw_robustness_figures
 from .route_exits.rebuild import rebuild_route_exit_reports
 from .scoring import OUTPUT_FOLDER, write_scoring_reports
+from .thesis_construction import write_thesis_figures
 
 
 def _route_exits(cleaned: Path | None, models: Path | None, output: Path) -> tuple[Path, ...]:
@@ -35,6 +37,14 @@ def _robustness_figures(
     return figures.written
 
 
+def _thesis_construction(
+    cleaned: Path | None, models: Path | None, output: Path
+) -> tuple[Path, ...]:
+    return write_thesis_figures(
+        output / "thesis_construction", cleaned_base_dir=cleaned, models_base_dir=models
+    )
+
+
 def _airports(cleaned: Path | None, models: Path | None, output: Path) -> tuple[Path, ...]:
     defaults = AirportLocationOptions()
     return write_airport_reports(
@@ -51,10 +61,11 @@ _REPORTS: dict[str, Callable[[Path | None, Path | None, Path], tuple[Path, ...]]
     "scoring": _scoring,
     "robustness_figures": _robustness_figures,
     "airports": _airports,
+    "thesis_construction": _thesis_construction,
 }
 
 # Reports left out when no report is named.
-_NAMED_ONLY = frozenset({"airports"})
+_NAMED_ONLY = frozenset({"airports", "thesis_construction"})
 
 
 class ReportError(RuntimeError):
@@ -85,7 +96,8 @@ def run_all(
     models_base_dir: Path | None = None,
     output_dir: Path | None = None,
 ) -> dict[str, tuple[Path, ...]]:
-    """Build report ``only``, or every report but ``airports`` when it is None.
+    """Build report ``only``, or every report but ``airports`` and
+    ``thesis_construction`` when it is None.
 
     Returns the written paths by report.
 
