@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import re
 import warnings
 from datetime import datetime
@@ -18,7 +19,7 @@ def entries(path: Path | None) -> list[dict]:
 
 
 def test_a_message_reaches_the_terminal_as_text_and_the_file_as_json(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     path = log.configure()
 
@@ -28,7 +29,8 @@ def test_a_message_reaches_the_terminal_as_text_and_the_file_as_json(
     out, err = capsys.readouterr()
     assert out == ""
     assert re.fullmatch(r"\d\d:\d\d:\d\d INFO ingestion/db1b  downloaded 3 files\n", err)
-    assert path == tmp_path / f"airline-research-{datetime.now():%Y-%m-%d}.log"
+    directory = Path(os.environ[log.LOG_DIR_VARIABLE])
+    assert path == directory / f"airline-research-{datetime.now():%Y-%m-%d}.log"
     [entry] = entries(path)
     assert datetime.fromisoformat(entry.pop("time")).utcoffset() is not None
     assert entry.pop("run_id")

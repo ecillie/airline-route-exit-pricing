@@ -1,4 +1,5 @@
 import importlib
+import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -253,7 +254,9 @@ def test_failing_topic_is_named_on_one_line_across_both_streams(
     captured = capsys.readouterr()
     # The interpreter writes a string exit code to stderr.
     lines = f"{captured.out}{captured.err}{exit_info.value.code}\n".splitlines()
-    assert sum(topic in line for line in lines) == 1
+    # INFO log lines report progress, so they do not state the failure.
+    statements = [line for line in lines if not re.match(r"\d\d:\d\d:\d\d INFO ", line)]
+    assert sum(topic in line for line in statements) == 1
 
 
 @pytest.mark.usefixtures("failing_clean_topic")
