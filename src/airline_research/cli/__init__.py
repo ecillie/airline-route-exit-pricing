@@ -1,4 +1,4 @@
-"""The ``airline-research`` command: one subcommand per pipeline stage, and ``all``."""
+"""The ``airline-research`` command: one subcommand per stage, ``all`` and ``thesis``."""
 
 import argparse
 import importlib
@@ -56,6 +56,10 @@ _STAGES = {
 # The stages ``all`` runs, in order. None of them downloads.
 _ALL_STAGES = ("clean", "model", "robustness", "visualize")
 
+# The stages ``thesis`` runs for the thesis topic alone, the download included.
+_THESIS_STAGES = ("ingest", *_ALL_STAGES)
+_THESIS_TOPIC = "thesis_construction"
+
 
 def _find_module(name: str) -> ModuleType | None:
     """The module ``name`` under ``topics``, or None when there is none."""
@@ -110,6 +114,13 @@ def _build_parser(
     all_parser.set_defaults(only=None)
     _add_stage_debug(all_parser)
     stage_parsers["all"] = all_parser
+    summary = f"download the thesis data, then {', '.join(_ALL_STAGES)} the thesis topic"
+    thesis_parser = subparsers.add_parser(
+        "thesis", help=summary, description=summary, add_help=add_help, allow_abbrev=False
+    )
+    thesis_parser.set_defaults(only=None)
+    _add_stage_debug(thesis_parser)
+    stage_parsers["thesis"] = thesis_parser
     return parser, stage_parsers
 
 
@@ -140,7 +151,7 @@ def _reject(parser: argparse.ArgumentParser, stage_name: str, unknown: list[str]
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Run one stage, one topic of it, or ``all`` the stages, from the command line.
+    """Run one stage, one topic of it, ``all`` the stages or the ``thesis``, from the command line.
 
     A failure exits non-zero with a one-line message, or propagates with ``--debug``.
     """
@@ -162,6 +173,11 @@ def main(argv: list[str] | None = None) -> None:
     if args.stage == "all":
         for stage_name in _ALL_STAGES:
             main([stage_name, "--debug"] if args.debug else [stage_name])
+        return
+    if args.stage == "thesis":
+        for stage_name in _THESIS_STAGES:
+            command = [stage_name, "--only", _THESIS_TOPIC]
+            main([*command, "--debug"] if args.debug else command)
         return
 
     module = topic or shared

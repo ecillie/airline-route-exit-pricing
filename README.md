@@ -32,6 +32,8 @@ uv run airline-research all
 
 - `all` runs `clean`, `model`, `robustness` and `visualize`. It does not
   download, and it stops at the first stage that fails.
+- The thesis rebuild runs, downloads included, with
+  `uv run airline-research thesis`. See [the run guide](docs/thesis-construction.md).
 - The combined flight panel (`flight_panel`) is built only when named:
   `uv run airline-research model --only flight_panel`.
 - Without the CSV, `ingest` reports a failure for `custom` and exits with an
