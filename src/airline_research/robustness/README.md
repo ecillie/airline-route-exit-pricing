@@ -1,7 +1,8 @@
 # Robustness checks
 
 Five checks on the matched ULCC-exit event study. Run the models first: the
-checks read the tables in `data/models/ulcc/`.
+checks read the tables in `data/models/ulcc/`. The separate
+[thesis checks](#thesis-checks) run only when named.
 
 ```bash
 uv run airline-research robustness
@@ -20,6 +21,20 @@ Tables are written to `data/models/ulcc/robustness_checks/`, figures (PNG) to
 | `drop-event` | Post-exit effect with and without the exit quarter | `stacked_event_study_panel` | `drop_event_period_comparison.parquet` |
 | `specification-stability` | The effect under six regression specifications | `stacked_event_study_panel` | `specification_stability/`: a table per outcome and a summary; a figure per outcome in the matching figures folder |
 | `spillover` | Effect on neighbouring routes, those sharing an endpoint airport | `market_quarter_panel`, `matched_control_pairs` | `spillover_event_study_panel.parquet`, `spillover_event_study_coefficients.parquet`, `spillover_parallel_trends_tests.parquet`, `spillover_post_effects.parquet`; a figure per outcome |
+
+## Thesis checks
+
+`thesis_construction` runs the thesis's event study and its nine model columns
+without 2022Q4. It reads `route_carrier_quarters` in
+`data/cleaned/thesis_construction/`, writes `event_study` and
+`model_columns_without_2022q4` to `data/models/thesis_construction/`, and LaTeX
+tables to `outputs/thesis_construction/`. A plain `robustness` run leaves it
+out. It takes no options and writes no manifest. See the
+[run guide](../../../docs/thesis-construction.md).
+
+```bash
+uv run airline-research robustness --only thesis_construction
+```
 
 ## Options
 

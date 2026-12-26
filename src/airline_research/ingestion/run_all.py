@@ -1,7 +1,6 @@
 """Run every ingestion source in order, or one named source."""
 
 import time
-import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
@@ -10,7 +9,21 @@ from pathlib import Path
 import requests
 
 from ..util.paths import raw_dir
-from . import airports, b43, custom, db1b, on_time, p6, p10, p12, t100
+from . import (
+    airports,
+    b43,
+    custom,
+    db1b,
+    gdp,
+    jet_fuel,
+    on_time,
+    p6,
+    p10,
+    p12,
+    t100,
+    t100_mark,
+    thesis_construction,
+)
 from .b43.download import DEFAULT_RANGE as B43_RANGE
 from .common.manifest import read_manifest
 from .common.periods import Kind, resolve
@@ -20,9 +33,15 @@ from .p6.download import DEFAULT_RANGE as P6_RANGE
 from .p10.download import DEFAULT_RANGE as P10_RANGE
 from .p12.download import DEFAULT_RANGE as P12_RANGE
 from .t100.download import DEFAULT_RANGE as T100_RANGE
+from .t100_mark.download import DEFAULT_RANGE as T100_MARK_RANGE
+from .thesis_construction.download import INPUTS, RETRYABLE
 
 CBD_CSV_NAME = "airport_cbd_distances.csv"
 ATTEMPTS = 3
+# Downloads the inputs of other sources, so it runs only when named.
+RUNNER = "thesis_construction"
+# Sources that keep one file and have no option to download it again.
+SINGLE_FILE = ("gdp", "jet_fuel")
 
 
 class IngestError(RuntimeError):
@@ -54,13 +73,17 @@ def _ingest_custom(folder: Path, *, session: requests.Session | None) -> list[st
 _SOURCES: dict[str, Callable[..., list[str]]] = {
     "on_time": on_time.download_on_time,
     "t100": t100.download_t100,
+    "t100_mark": t100_mark.download_t100_mark,
     "db1b": db1b.download_db1b,
     "p12": p12.download_p12,
     "p6": p6.download_p6,
     "p10": p10.download_p10,
     "b43": b43.download_b43,
     "airports": airports.download_master,
+    "gdp": gdp.download_gdp,
+    "jet_fuel": jet_fuel.download_jet_fuel,
     "custom": _ingest_custom,
+    RUNNER: thesis_construction.download_thesis_construction,
 }
 
 
@@ -77,6 +100,7 @@ class _Periods:
 _PERIODS = {
     "on_time": _Periods("month", ON_TIME_RANGE, "{}-01", "{}-12"),
     "t100": _Periods("year", T100_RANGE),
+    "t100_mark": _Periods("year", T100_MARK_RANGE),
     "db1b": _Periods("quarter", DB1B_RANGE, "{}Q1", "{}Q4"),
     "p12": _Periods("year", P12_RANGE),
     "p6": _Periods("year", P6_RANGE),
@@ -103,6 +127,16 @@ def _refetch(download: Callable[..., list[str]], periods: list[str]) -> Callable
     return ingest
 
 
+def _replace(name: str, download: Callable[..., list[str]]) -> Callable[..., list[str]]:
+    """Remove the source's one saved file, then download it."""
+
+    def ingest(folder: Path, *, session: requests.Session | None) -> list[str]:
+        (folder / f"{name}.parquet").unlink(missing_ok=True)
+        return download(folder, session=session)
+
+    return ingest
+
+
 def _downloader(
     name: str, *, start_year: int | None, end_year: int | None, force: bool
 ) -> Callable[..., list[str]]:
@@ -110,6 +144,8 @@ def _downloader(
     download = _SOURCES[name]
     if name == "airports" and force:
         return partial(download, refresh=True)
+    if name in SINGLE_FILE and force:
+        return _replace(name, download)
     periods = _PERIODS.get(name)
     if periods is None:
         return download
@@ -121,8 +157,23 @@ def _downloader(
     return _refetch(download, resolve(periods.kind, periods.default, wanted))
 
 
-def _recorded(folder: Path) -> dict[str, tuple[object, int | None]]:
-    """Each recorded period with its file's modification time, so that a rewrite shows."""
+def _recorded(name: str, folder: Path) -> dict[str, tuple[object, int | None]]:
+    """The source's recorded periods, so that a rewrite shows.
+
+    The runner keeps nothing itself, so its periods are the ones it needs from its inputs.
+    """
+    if name != RUNNER:
+        return _folder_state(folder)
+    return {
+        f"{source}/{period}": state
+        for source, periods in INPUTS.items()
+        for period, state in _folder_state(folder.parent / source).items()
+        if period in periods
+    }
+
+
+def _folder_state(folder: Path) -> dict[str, tuple[object, int | None]]:
+    """Each recorded period of ``folder`` with its file's modification time."""
     state = {}
     for period, record in read_manifest(folder).items():
         path = folder / record.file
@@ -138,17 +189,17 @@ def _ingest_source(
     session: requests.Session | None,
 ) -> list[str]:
     """Run one source, retrying network and bad-response errors; print and return the result."""
-    before = _recorded(folder)
+    before = _recorded(name, folder)
     for attempt in range(1, ATTEMPTS + 1):
         try:
             returned = ingest(folder, session=session)
             break
-        except (requests.RequestException, RuntimeError, zipfile.BadZipFile) as exc:
+        except RETRYABLE as exc:
             if attempt == ATTEMPTS:
                 raise
             print(f"{name}: attempt {attempt} failed ({_describe(exc)}); retrying ...", flush=True)
             time.sleep(2**attempt)
-    after = _recorded(folder)
+    after = _recorded(name, folder)
     # A retry skips what a failed attempt already saved, so its return alone is incomplete.
     saved = {period for period, state in after.items() if before.get(period) != state}
     fetched = sorted(saved.union(returned))
@@ -168,7 +219,10 @@ def run_all(
 ) -> dict[str, list[str]]:
     """Ingest ``source``, or every source when it is None; return the periods fetched by source.
 
-    Each source writes to ``raw_folder / name``. The custom source reads its CSV from its own
+    ``thesis_construction`` runs only when named: it writes to the folders of its inputs and
+    returns its periods as ``source/period``. It does not take ``force``.
+
+    Every other source writes to ``raw_folder / name``. The custom source reads its CSV from its own
     folder and reconverts it on every run. An unknown ``source`` raises ``ValueError``.
 
     ``start_year`` and ``end_year`` limit the periods of a named source; the one not given stays
@@ -184,8 +238,10 @@ def run_all(
         raise ValueError(
             f"A start or end year needs a source with periods: {list(_PERIODS)}, not {source!r}"
         )
+    if force and source == RUNNER:
+        raise ValueError(f"{RUNNER} cannot be forced; force one of its inputs: {list(INPUTS)}")
     root = raw_dir() if raw_folder is None else raw_folder
-    names = _SOURCES if source is None else [source]
+    names = [name for name in _SOURCES if name != RUNNER] if source is None else [source]
     fetched: dict[str, list[str]] = {}
     failures: dict[str, Exception] = {}
     for name in names:

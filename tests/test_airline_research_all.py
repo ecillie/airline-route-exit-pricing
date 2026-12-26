@@ -83,3 +83,22 @@ def test_all_rejects_topic_options(
     assert exit_info.value.code != 0
     assert f"unrecognized arguments: {' '.join(option)}" in capsys.readouterr().err
     assert pipeline.calls == []
+
+
+THESIS_CALLS = [(stage, "thesis_construction") for stage in ("ingest", *STAGES)]
+
+
+def test_thesis_downloads_then_runs_each_stage_for_the_thesis_topic(pipeline: Pipeline) -> None:
+    main(["thesis"])
+
+    assert pipeline.calls == THESIS_CALLS
+
+
+def test_thesis_stops_at_the_stage_that_fails(pipeline: Pipeline) -> None:
+    pipeline.broken = "clean"
+
+    with pytest.raises(SystemExit) as exit_info:
+        main(["thesis"])
+
+    assert exit_info.value.code == "ValueError: clean table is missing"
+    assert pipeline.calls == THESIS_CALLS[:2]

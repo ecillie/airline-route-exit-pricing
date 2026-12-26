@@ -1,17 +1,30 @@
 import io
 import shutil
 import zipfile
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
 
 from airline_research.cli import main
-from airline_research.ingestion import airports, b43, custom, db1b, on_time, p6, p10, p12, t100
+from airline_research.ingestion import (
+    airports,
+    b43,
+    custom,
+    db1b,
+    on_time,
+    p6,
+    p10,
+    p12,
+    t100,
+    t100_mark,
+)
 from airline_research.ingestion.common.manifest import read_manifest
 
 SCHEMAS = {
     "on_time": on_time.ON_TIME_SCHEMA,
     "t100": t100.T100_SCHEMA,
+    "t100_mark": t100_mark.T100_MARK_SCHEMA,
     "db1b": db1b.DB1B_SCHEMA,
     "p12": p12.P12_SCHEMA,
     "p6": p6.P6_SCHEMA,
@@ -19,9 +32,12 @@ SCHEMAS = {
     "b43": b43.B43_SCHEMA,
     "airports": airports.MASTER_SCHEMA,
 }
+FRED_SOURCES = {"GDP": "gdp", "WPU057203": "jet_fuel"}
+SOURCES = [*SCHEMAS, *FRED_SOURCES.values()]
 FORM_CODES = {
     "FGK": "on_time",
     "FIM": "t100",
+    "FIL": "t100_mark",
     "FMI": "p12",
     "FME": "p6",
     "GDF": "p10",
@@ -35,6 +51,15 @@ FORM_PAGE = "".join(
     f'<input type="hidden" name="{name}" value="x" />'
     for name in ("__VIEWSTATE", "__VIEWSTATEGENERATOR", "__EVENTVALIDATION")
 )
+
+
+def fred_csv(url: str) -> str:
+    """FRED's answer for a series address: one value on the first day of each month asked about."""
+    query = parse_qs(urlsplit(url).query)
+    series = query["id"][0]
+    stamp = query.get("vintage_date", ["2026-12-01"])[0].replace("-", "")
+    months = [f"{year}-{month:02d}-01" for year in (2021, 2022, 2023) for month in range(1, 13)]
+    return "".join([f"observation_date,{series}_{stamp}\n", *(f"{day},1.0\n" for day in months)])
 
 
 def make_zip(source: str) -> bytes:
@@ -83,6 +108,10 @@ class FakeBts:
         if "DB1BMarket_" in url:
             year, quarter = url.rsplit("DB1BMarket_", 1)[1].removesuffix(".zip").split("_")
             return self._archive("db1b", f"{year}Q{quarter}")
+        if "alfredgraph" in url:
+            source = FRED_SOURCES[parse_qs(urlsplit(url).query)["id"][0]]
+            self.requested.append((source, source))
+            return FakeResponse(text=fred_csv(url))
         return FakeResponse(text=FORM_PAGE, url=url)
 
     def post(self, url, **kwargs):
@@ -137,11 +166,13 @@ def bts(monkeypatch):
 def test_ingest_downloads_every_source(raw, bts):
     main(["ingest"])
 
-    assert list(dict.fromkeys(source for source, _ in bts.requested)) == list(SCHEMAS)
+    assert {source for source, _ in bts.requested} == set(SOURCES)
+    assert not (raw / "thesis_construction").exists()
+    assert len(bts.requested) == len(set(bts.requested))
     assert (raw / "custom" / "airport_cbd_distances.parquet").is_file()
 
 
-@pytest.mark.parametrize("source", SCHEMAS)
+@pytest.mark.parametrize("source", SOURCES)
 def test_only_downloads_that_source(source, raw, bts):
     main(["ingest", "--only", source])
 
@@ -155,6 +186,7 @@ def test_only_downloads_that_source(source, raw, bts):
         ("on_time", ["--start-year", "2022", "--end-year", "2022"], MONTHS_2022),
         ("db1b", ["--start-year", "2022", "--end-year", "2022"], QUARTERS_2022),
         ("t100", ["--start-year", "2022", "--end-year", "2023"], ["2022", "2023"]),
+        ("t100_mark", ["--start-year", "2022", "--end-year", "2022"], ["2022"]),
         ("p12", ["--start-year", "2024"], ["2024", "2025"]),
         ("p6", ["--end-year", "2022"], ["2021", "2022"]),
         ("p10", ["--start-year", "2026", "--end-year", "2026"], ["2026"]),
@@ -190,6 +222,60 @@ def test_force_without_years_downloads_the_whole_default_range_again(bts):
     main(["ingest", "--only", "t100", "--force"])
 
     assert bts.periods("t100") == YEARS
+
+
+@pytest.mark.parametrize("source", ["gdp", "jet_fuel"])
+@pytest.mark.usefixtures("raw")
+def test_force_downloads_a_fred_series_again(source, bts):
+    main(["ingest", "--only", source])
+    main(["ingest", "--only", source])
+    assert bts.periods(source) == [source]
+
+    main(["ingest", "--only", source, "--force"])
+
+    assert bts.periods(source) == [source, source]
+
+
+def test_thesis_construction_fills_its_inputs_once(raw, bts, capsys):
+    main(["ingest", "--only", "thesis_construction"])
+    first = list(bts.requested)
+    main(["ingest", "--only", "thesis_construction"])
+
+    assert bts.requested == first
+    assert bts.periods("db1b") == ["2021Q4", *QUARTERS_2022, *(f"2023Q{q}" for q in range(1, 5))]
+    assert bts.periods("t100_mark") == ["2021", "2022", "2023"]
+    assert {source for source, _ in first} == {"db1b", "t100_mark", "gdp", "jet_fuel"}
+    assert sorted(path.name for path in raw.iterdir()) == [
+        "custom",
+        "db1b",
+        "gdp",
+        "jet_fuel",
+        "t100_mark",
+    ]
+    assert capsys.readouterr().out.splitlines()[-2:] == [
+        "thesis_construction: 14 downloaded, 0 reused",
+        "thesis_construction: 0 downloaded, 14 reused",
+    ]
+
+
+def test_thesis_retry_counts_what_the_failed_attempt_saved(raw, bts, capsys):
+    bts.broken = {"2022": 1}
+
+    main(["ingest", "--only", "thesis_construction"])
+
+    assert bts.periods("t100_mark") == ["2021", "2022", "2022", "2023"]
+    assert (
+        capsys.readouterr().out.splitlines()[-1] == "thesis_construction: 14 downloaded, 0 reused"
+    )
+
+
+@pytest.mark.parametrize("option", [["--force"], ["--start-year", "2022"]], ids=str)
+def test_thesis_construction_takes_no_force_or_years(option, raw, bts):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["ingest", "--only", "thesis_construction", *option])
+
+    assert "thesis_construction" in str(exit_info.value.code)
+    assert bts.requested == []
 
 
 @pytest.mark.usefixtures("raw")
@@ -241,8 +327,8 @@ def test_root_without_only_writes_every_source_under_that_folder(raw, bts, tmp_p
 
     main(["ingest", "--root", str(root)])
 
-    assert sorted(path.name for path in root.iterdir()) == sorted([*SCHEMAS, "custom"])
-    assert all(read_manifest(root / source) for source in SCHEMAS)
+    assert sorted(path.name for path in root.iterdir()) == sorted([*SOURCES, "custom"])
+    assert all(read_manifest(root / source) for source in SOURCES)
     assert (root / "custom" / "airport_cbd_distances.parquet").is_file()
     assert [path.relative_to(raw).as_posix() for path in sorted(raw.rglob("*"))] == [
         "custom",

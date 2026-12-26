@@ -6,6 +6,7 @@ Turns the raw data under `data/raw/` into each topic's Parquet tables under
 ```bash
 uv run airline-research clean
 uv run airline-research clean --only route_exits
+uv run airline-research clean --only thesis_construction
 ```
 
 ## Topics
@@ -16,6 +17,9 @@ uv run airline-research clean --only route_exits
 | `ulcc` | `t100`, `db1b` | `ulcc/`: `t100_carrier_market_quarters`, `db1b_market_quarters` |
 | `business_model` | `t100`, `db1b`, `on_time`, `p12`, `p6`, `p10`, `b43`, `custom` | `business_model/`: `carrier_year_raw_metrics`, `airport_cbd_distance_template` |
 | `flights` | `on_time`, `t100`, `db1b` | `flights/`: `route_quarters` |
+| `thesis_construction` | `db1b`, `t100_mark`, `gdp`, `jet_fuel` | `thesis_construction/`: `route_carrier_quarters`, `passengers_by_quarter` |
+
+A plain `clean` leaves out `thesis_construction`; it runs only when named.
 
 ## Defaults
 
@@ -27,12 +31,15 @@ uv run airline-research clean --only route_exits
 | `business_model` | Leaves the fare blank below 4 DB1B quarters |
 | `business_model` | Leaves punctuality blank below 12 On-Time months, counted by operating carrier |
 | `flights` | On-Time and T-100 for 2021 to 2025, DB1B for 2021Q1 to 2025Q2 |
+| `thesis_construction` | 2021Q4 to 2023Q4; routes among ALB, SYR, DEN and MCO that touch ALB or SYR |
+| `thesis_construction` | Drops DB1B bulk fares, also from the passenger totals; no fare trimming |
 
 `route_exits`, `ulcc` and `business_model` read every downloaded period.
 
 ## Rules
 
 - A run replaces the tables it writes.
+- `thesis_construction` writes nothing when a GDP quarter or a fuel month is missing.
 - A failed topic does not stop the others. The command then exits with an error.
 - `business_model` needs only `t100`. Measures from an absent source folder stay
   blank.

@@ -122,6 +122,18 @@ def test_a_named_model_runs_alone(run, calls):
     assert [name for name, _ in calls] == [run]
 
 
+def test_the_thesis_model_runs_only_when_named(monkeypatch, runners, calls):
+    spec = create_autospec(run_module.run_thesis_construction_model)
+    spec.return_value = {"table": Path("thesis_construction", "table.parquet")}
+    monkeypatch.setattr(run_module, "run_thesis_construction_model", spec)
+
+    run_all()
+    spec.assert_not_called()
+
+    main(["model", "--only", "thesis_construction"])
+    spec.assert_called_once_with(cleaned_base_dir=None, base_dir=None)
+
+
 @pytest.mark.usefixtures("runners")
 @pytest.mark.parametrize("name", ["ulcc", ""])
 def test_an_unknown_name_is_refused_before_anything_runs(name, calls, capsys):

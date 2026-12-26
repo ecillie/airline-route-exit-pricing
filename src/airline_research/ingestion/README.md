@@ -1,25 +1,30 @@
 # Ingestion
 
-Downloads the raw BTS data and converts it to Parquet, one folder per source
-under `data/raw/`. Only this stage downloads; `all` does not run it.
+Downloads the raw BTS and FRED data and converts it to Parquet, one folder per
+source under `data/raw/`. Only this stage downloads; `all` does not run it.
 
 ## Download
 
 ```bash
-uv run airline-research ingest                  # every source
+uv run airline-research ingest                  # every source that keeps data
 uv run airline-research ingest --only on_time   # one source
 uv run airline-research ingest --only t100 --start-year 2023 --end-year 2024
 uv run airline-research ingest --only db1b --force   # download again
+uv run airline-research ingest --only thesis_construction
 ```
 
 | Source | Data | Default range |
 | --- | --- | --- |
 | `on_time` | Marketing Carrier On-Time | 2021-01 to 2025-12 |
 | `t100` | T-100 Domestic Segment | 2021 to 2025 |
+| `t100_mark` | T-100 Domestic Market | 2021 to 2023 |
 | `db1b` | DB1B Market | 2021Q1 to 2025Q2 |
 | `p12`, `p6`, `p10`, `b43` | Form 41 schedules P-12, P-6, P-10, B-43 | 2021 to 2025 |
 | `airports` | BTS airports master coordinate table | one file |
+| `gdp` | FRED quarterly GDP, as published on 2025-12-01 | one file |
+| `jet_fuel` | FRED monthly jet fuel price index | one file |
 | `custom` | Airport-to-city distances, from your CSV | one file |
+| `thesis_construction` | The thesis table's inputs (below) | fixed |
 
 - `--start-year`, `--end-year` and `--force` need `--only`. The year options
   work only on sources with a range.
@@ -27,6 +32,17 @@ uv run airline-research ingest --only db1b --force   # download again
   all four quarters, past the default end of 2025Q2.
 - A network or bad-response error is tried three times. A failed source does not
   stop the later ones, and the command exits with an error at the end.
+
+## Thesis inputs
+
+`--only thesis_construction` makes sure the thesis table's inputs are on disk:
+`db1b` 2021Q4 to 2023Q4, `t100_mark` 2021 to 2023, `gdp` and `jet_fuel`. It has
+no data folder of its own; each input goes to that source's folder, and saved
+periods are skipped.
+
+- It runs only when named, so a run of every source downloads nothing twice.
+- An input that fails is named in the error and does not stop the others.
+- It takes no year options and no `--force`; force the input's own source.
 
 ## Airport-to-city distances
 
