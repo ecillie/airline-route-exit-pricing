@@ -6,6 +6,7 @@ from pathlib import Path
 from .business_model import run_scoring_model
 from .flight_panel import build_flight_panel
 from .route_exits import run_exit_model
+from .thesis_construction import run_thesis_construction_model
 from .ulcc import run_ulcc_exit_model
 from .ulcc.followup import run_ulcc_followup
 from .ulcc.matching import run_ulcc_matching
@@ -30,10 +31,13 @@ _RUNS: dict[str, Callable[[Path | None, Path | None], dict[str, Path]]] = {
     "flight_panel": lambda cleaned, base_dir: build_flight_panel(
         cleaned_base_dir=cleaned, base_dir=base_dir
     ),
+    "thesis_construction": lambda cleaned, base_dir: run_thesis_construction_model(
+        cleaned_base_dir=cleaned, base_dir=base_dir
+    ),
 }
 
 # Runs made only when named, so a run of every model leaves them out.
-_NAMED_ONLY = frozenset({"flight_panel"})
+_NAMED_ONLY = frozenset({"flight_panel", "thesis_construction"})
 
 # The run whose output each dependent run reads.
 _NEEDS = {
@@ -80,7 +84,8 @@ def run_all(
 ) -> dict[str, dict[str, Path]]:
     """Run model ``only``, or every model when it is None; return the written paths by run.
 
-    ``flight_panel`` runs only when named; its diagnostics go under ``outputs_dir()``.
+    ``flight_panel`` and ``thesis_construction`` run only when named; the diagnostics of the
+    first and the LaTeX tables of the second go under ``outputs_dir()``.
 
     Each model runs with its own default settings. The cleaned tables are read under
     ``cleaned_base_dir``, which defaults to ``cleaned_dir()``, and the results are read and
