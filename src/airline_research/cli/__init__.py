@@ -3,7 +3,9 @@
 import argparse
 import importlib
 import importlib.util
+import logging
 import sys
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from types import ModuleType
@@ -13,13 +15,17 @@ from ..cleaning import run_all as cleaning
 from ..ingestion import run_all as ingestion
 from ..models import run_all as models
 from ..robustness import run_all as robustness
+from ..util import log
 from ..visualizations import run_all as visualizations
 from . import topics
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
 class _Stage:
     summary: str
+    service: str
     topics: tuple[str, ...]
     run_all: Callable[[str | None], object]
 
@@ -27,26 +33,31 @@ class _Stage:
 _STAGES = {
     "ingest": _Stage(
         "download each source's raw data",
+        "ingestion",
         tuple(ingestion._SOURCES),
         lambda only: ingestion.run_all(only),
     ),
     "clean": _Stage(
         "clean the raw data into each topic's tables",
+        "cleaning",
         tuple(cleaning._TOPICS),
         lambda only: cleaning.run_all(only),
     ),
     "model": _Stage(
         "run the models over the cleaned tables",
+        "modelling",
         tuple(models._RUNS),
         lambda only: models.run_all(only),
     ),
     "robustness": _Stage(
         "run the robustness checks over the model tables",
+        "robustness",
         tuple(robustness._CHECK_NAMES),
         lambda only: robustness.run_all(only),
     ),
     "visualize": _Stage(
         "redraw the reports from the saved tables",
+        "visualization",
         tuple(visualizations._REPORTS),
         lambda only: visualizations.run_all(only),
     ),
@@ -150,6 +161,26 @@ def _reject(parser: argparse.ArgumentParser, stage_name: str, unknown: list[str]
     parser.error(f"unrecognized arguments: {' '.join(unknown)}")
 
 
+def _run_stage(args: argparse.Namespace, module: ModuleType | None) -> None:
+    """Run the parsed stage, logging its start and how it ended."""
+    stage = _STAGES[args.stage]
+    with log.log_context(service=stage.service, service_type=args.only):
+        started = time.perf_counter()
+        logger.info("started")
+        try:
+            if module is None:
+                stage.run_all(args.only)
+            else:
+                module.run(args)
+        # A topic's parser.error and an interrupt end the command too.
+        except BaseException:
+            duration = time.perf_counter() - started
+            # main or Python reports the failure on the terminal.
+            logger.exception("failed", extra={"duration_seconds": duration, "file_only": True})
+            raise
+        logger.info("finished", extra={"duration_seconds": time.perf_counter() - started})
+
+
 def main(argv: list[str] | None = None) -> None:
     """Run one stage, one topic of it, ``all`` the stages or the ``thesis``, from the command line.
 
@@ -169,6 +200,7 @@ def main(argv: list[str] | None = None) -> None:
     args, unknown = parser.parse_known_args(argv)
     if unknown:
         _reject(stage_parsers[args.stage], args.stage, unknown)
+    log.configure(debug=args.debug)
 
     if args.stage == "all":
         for stage_name in _ALL_STAGES:
@@ -180,12 +212,8 @@ def main(argv: list[str] | None = None) -> None:
             main([*command, "--debug"] if args.debug else command)
         return
 
-    module = topic or shared
     try:
-        if module is None:
-            _STAGES[args.stage].run_all(args.only)
-        else:
-            module.run(args)
+        _run_stage(args, topic or shared)
     except Exception as error:
         if args.debug:
             raise

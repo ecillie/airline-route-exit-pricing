@@ -22,6 +22,8 @@ LOG_DIR_VARIABLE = "AIRLINE_RESEARCH_LOG_DIR"
 
 _RUN_ID = uuid.uuid4().hex
 _RECORD_ATTRIBUTES = frozenset(vars(logging.makeLogRecord({}))) | {"message", "asctime"}
+# Routing flags passed as ``extra``; the file does not record them.
+_ROUTING_ATTRIBUTES = frozenset({"file_only"})
 _context: ContextVar[tuple[str | None, str | None]] = ContextVar(
     "log_context", default=(None, None)
 )
@@ -65,7 +67,7 @@ class _JsonFormatter(logging.Formatter):
         entry = {
             key: _encodable(value)
             for key, value in vars(record).items()
-            if key not in _RECORD_ATTRIBUTES
+            if key not in _RECORD_ATTRIBUTES | _ROUTING_ATTRIBUTES
         }
         entry |= {
             "time": datetime.fromtimestamp(record.created)
@@ -90,6 +92,7 @@ _warnings_logger = logging.getLogger("py.warnings")
 
 _terminal = _TerminalHandler(logging.INFO)
 _terminal.setFormatter(_TextFormatter())
+_terminal.addFilter(lambda record: not getattr(record, "file_only", False))
 # The handlers filter, so that the file receives debug records the terminal leaves out.
 _package_logger.setLevel(logging.DEBUG)
 _package_logger.addHandler(_terminal)
