@@ -1,18 +1,44 @@
 import io
 import traceback
 import zipfile
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
 
-from airline_research.ingestion import airports, b43, custom, db1b, on_time, p6, p10, p12, t100
+from airline_research.ingestion import (
+    airports,
+    b43,
+    custom,
+    db1b,
+    on_time,
+    p6,
+    p10,
+    p12,
+    t100,
+    t100_mark,
+)
 from airline_research.ingestion.common.manifest import read_manifest
 from airline_research.ingestion.run_all import IngestError, run_all
 
-ORDER = ["on_time", "t100", "db1b", "p12", "p6", "p10", "b43", "airports", "custom"]
+ORDER = [
+    "on_time",
+    "t100",
+    "t100_mark",
+    "db1b",
+    "p12",
+    "p6",
+    "p10",
+    "b43",
+    "airports",
+    "gdp",
+    "jet_fuel",
+    "custom",
+]
 SCHEMAS = {
     "on_time": on_time.ON_TIME_SCHEMA,
     "t100": t100.T100_SCHEMA,
+    "t100_mark": t100_mark.T100_MARK_SCHEMA,
     "db1b": db1b.DB1B_SCHEMA,
     "p12": p12.P12_SCHEMA,
     "p6": p6.P6_SCHEMA,
@@ -20,9 +46,12 @@ SCHEMAS = {
     "b43": b43.B43_SCHEMA,
     "airports": airports.MASTER_SCHEMA,
 }
+FRED_SOURCES = {"GDP": "gdp", "WPU057203": "jet_fuel"}
+SOURCES = [*SCHEMAS, *FRED_SOURCES.values()]
 FORM_CODES = {
     "FGK": "on_time",
     "FIM": "t100",
+    "FIL": "t100_mark",
     "FMI": "p12",
     "FME": "p6",
     "GDF": "p10",
@@ -33,18 +62,30 @@ YEARS = ["2021", "2022", "2023", "2024", "2025"]
 PERIODS = {
     "on_time": [f"{year}-{month:02d}" for year in YEARS for month in range(1, 13)],
     "t100": YEARS,
+    "t100_mark": YEARS[:3],
     "db1b": [f"{year}Q{q}" for year in YEARS for q in range(1, 5)][:-2],
     "p12": YEARS,
     "p6": YEARS,
     "p10": YEARS,
     "b43": YEARS,
     "airports": ["master"],
+    "gdp": ["gdp"],
+    "jet_fuel": ["jet_fuel"],
     "custom": ["airport_cbd_distances"],
 }
 FORM_PAGE = "".join(
     f'<input type="hidden" name="{name}" value="x" />'
     for name in ("__VIEWSTATE", "__VIEWSTATEGENERATOR", "__EVENTVALIDATION")
 )
+
+
+def fred_csv(url: str) -> str:
+    """FRED's answer for a series address: one value on the first day of each month asked about."""
+    query = parse_qs(urlsplit(url).query)
+    series = query["id"][0]
+    stamp = query.get("vintage_date", ["2026-12-01"])[0].replace("-", "")
+    months = [f"{year}-{month:02d}-01" for year in (2021, 2022, 2023) for month in range(1, 13)]
+    return "".join([f"observation_date,{series}_{stamp}\n", *(f"{day},1.0\n" for day in months)])
 
 
 def make_zip(source: str) -> bytes:
@@ -94,6 +135,10 @@ class FakeSession:
     def get(self, url, **kwargs):
         if "DB1BMarket_" in url:
             return self._archive("db1b")
+        if "alfredgraph" in url:
+            source = FRED_SOURCES[parse_qs(urlsplit(url).query)["id"][0]]
+            self.ran.append(source)
+            return FakeResponse(text=fred_csv(url))
         return FakeResponse(text=FORM_PAGE, url=url + "?landing")
 
     def post(self, url, **kwargs):
