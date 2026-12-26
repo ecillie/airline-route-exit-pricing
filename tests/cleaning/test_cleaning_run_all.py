@@ -1,5 +1,6 @@
 """run_all and `airline-research clean` run the cleaners and report failures together."""
 
+import json
 from pathlib import Path
 from unittest.mock import create_autospec
 
@@ -8,6 +9,7 @@ import pytest
 from airline_research.cleaning import run_all as run_module
 from airline_research.cleaning.run_all import CleaningError, run_all
 from airline_research.cli import main
+from airline_research.util import log
 
 PLAIN = ["route_exits", "ulcc", "business_model", "flights"]
 TOPICS = [*PLAIN, "thesis_construction"]
@@ -45,6 +47,11 @@ def runners(monkeypatch, tmp_path, calls, errors):
 
 def paths(*topics):
     return {topic: {"table": Path(topic, "table.parquet")} for topic in topics}
+
+
+def records(path):
+    """The records of the log file at ``path``."""
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
 def folder_arguments(raw, base_dir):
@@ -156,3 +163,25 @@ def test_the_command_exits_with_each_failed_topic_and_its_cause(calls, errors):
         "business_model (ValueError: bad carrier year)"
     )
     assert raised.value.__suppress_context__
+
+
+def test_the_log_counts_each_topics_tables_and_traces_a_failed_one(errors):
+    errors["ulcc"] = ValueError("bad carrier year")
+    path = log.configure()
+
+    with pytest.raises(CleaningError):
+        run_all()
+
+    logged = records(path)
+    assert {entry["service"] for entry in logged} == {"cleaning"}
+    assert [
+        (entry["service_type"], entry["level"], entry["msg"], entry.get("tables"))
+        for entry in logged
+    ] == [
+        ("route_exits", "INFO", "1 tables written", 1),
+        ("ulcc", "DEBUG", "failed", None),
+        ("business_model", "INFO", "1 tables written", 1),
+        ("flights", "INFO", "1 tables written", 1),
+    ]
+    assert logged[1]["error_type"] == "ValueError"
+    assert "bad carrier year" in logged[1]["traceback"]

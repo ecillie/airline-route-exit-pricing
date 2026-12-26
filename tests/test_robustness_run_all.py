@@ -10,6 +10,7 @@ from airline_research.models.ulcc.event_study import DEFAULT_OUTCOMES
 from airline_research.robustness import run_all as run_all_module
 from airline_research.robustness.run_all import RobustnessError, run_all
 from airline_research.robustness.ulcc import record
+from airline_research.util import log
 
 CHECKS = {
     "parallel-trends",
@@ -25,6 +26,11 @@ models = command.models
 def read_manifest(models):
     path = models / "ulcc" / "robustness_checks" / "run_manifest.json"
     return json.loads(path.read_text())
+
+
+def records(path):
+    """The records of the log file at ``path``."""
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
 def test_runs_every_check_with_the_default_settings(models, tmp_path, capsys):
@@ -71,6 +77,7 @@ def test_the_thesis_checks_run_only_when_named(models, monkeypatch, capsys):
         return {"event_study": models / "event_study.parquet"}
 
     monkeypatch.setattr(run_all_module, "run_thesis_construction_checks", thesis_checks)
+    path = log.configure()
 
     main(["robustness"])
     assert calls == []
@@ -80,16 +87,32 @@ def test_the_thesis_checks_run_only_when_named(models, monkeypatch, capsys):
     main(["robustness", "--only", "thesis_construction"])
 
     assert calls == ["thesis"]
-    assert capsys.readouterr().out == "thesis_construction: 1 files written\n"
+    assert capsys.readouterr().out == ""
+    written = [entry for entry in records(path) if "files" in entry][-1]
+    assert (written["service"], written["service_type"], written["msg"], written["files"]) == (
+        "robustness",
+        "thesis_construction",
+        "1 files written",
+        1,
+    )
     with pytest.raises(ValueError, match="takes no settings"):
         run_all("thesis_construction", min_event_time=-2)
 
 
 def test_error_carries_each_failed_checks_exception_and_traceback(models):
     (models / "ulcc" / "matched_control_pairs.parquet").unlink()
+    path = log.configure()
 
     with pytest.raises(RobustnessError) as error:
         run_all("spillover")
+
+    [failure] = [entry for entry in records(path) if "traceback" in entry]
+    assert (failure["level"], failure["service"], failure["service_type"]) == (
+        "DEBUG",
+        "robustness",
+        "spillover",
+    )
+    assert failure["error_type"] == "FileNotFoundError"
 
     group = error.value.__cause__
     assert isinstance(group, ExceptionGroup)
@@ -119,3 +142,16 @@ def test_only_accepts_the_listed_check_names(name, capsys):
         main(["robustness", "--only", name])
 
     assert "invalid choice" in capsys.readouterr().err
+
+
+def test_the_log_counts_the_files_a_check_wrote(models):
+    path = log.configure()
+
+    manifest = run_all("drop-event")
+
+    [written] = [entry for entry in records(path) if "files" in entry]
+    assert (written["service"], written["service_type"], written["files"]) == (
+        "robustness",
+        "drop-event",
+        len(manifest["files"]),
+    )

@@ -1,8 +1,10 @@
 """Run the models in order, skipping the ones a failed run feeds, or one named model."""
 
+import logging
 from collections.abc import Callable
 from pathlib import Path
 
+from ..util.log import log_context
 from .business_model import run_scoring_model
 from .flight_panel import build_flight_panel
 from .route_exits import run_exit_model
@@ -11,6 +13,8 @@ from .ulcc import run_ulcc_exit_model
 from .ulcc.followup import run_ulcc_followup
 from .ulcc.matching import run_ulcc_matching
 from .ulcc.thesis_adaptation import run_ulcc_thesis_adaptation
+
+_log = logging.getLogger(__name__)
 
 # Each model's run function, given the cleaned folder and the models folder, in the order they run.
 _RUNS: dict[str, Callable[[Path | None, Path | None], dict[str, Path]]] = {
@@ -102,17 +106,20 @@ def run_all(
     failures: dict[str, Exception] = {}
     skipped: dict[str, str] = {}
     for name in names:
-        needed = _NEEDS.get(name)
-        if needed in failures or needed in skipped:
-            skipped[name] = needed
-            print(f"{name}: skipped: needs {needed}", flush=True)
-            continue
-        try:
-            written[name] = _RUNS[name](cleaned_base_dir, base_dir)
-        except Exception as exc:
-            failures[name] = exc
-        else:
-            print(f"{name}: {len(written[name])} files written", flush=True)
+        with log_context(service="modelling", service_type=name):
+            needed = _NEEDS.get(name)
+            if needed in failures or needed in skipped:
+                skipped[name] = needed
+                _log.info("skipped: needs %s", needed)
+                continue
+            try:
+                written[name] = _RUNS[name](cleaned_base_dir, base_dir)
+            except Exception as exc:
+                failures[name] = exc
+                _log.debug("failed", exc_info=True)
+            else:
+                count = len(written[name])
+                _log.info("%d files written", count, extra={"files": count})
     if failures:
         cause = ExceptionGroup("model run failures", list(failures.values()))
         raise ModelError(failures, skipped, written) from cause
