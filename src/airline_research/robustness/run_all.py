@@ -1,11 +1,15 @@
 """Run every robustness check, or one named check, over the model tables."""
 
-from typing import TypedDict, Unpack
+import logging
+from typing import TypedDict, Unpack, cast
 
+from ..util.log import log_context
 from ..util.paths import models_dir
 from .thesis_construction import run_thesis_construction_checks
 from .ulcc.domain import RobustnessCheck, RobustnessOptions
 from .ulcc.record import run_and_record
+
+_log = logging.getLogger(__name__)
 
 # Runs only when named, over the cleaned thesis table rather than the ULCC model tables.
 _THESIS = "thesis_construction"
@@ -30,6 +34,10 @@ class CheckSettings(TypedDict, total=False):
     reference_period: int
 
 
+def _log_written(count: int) -> None:
+    _log.info("%d files written", count, extra={"files": count})
+
+
 def run_all(only: str | None = None, **settings: Unpack[CheckSettings]) -> dict[str, object]:
     """Run check ``only``, or every check when it is None; return the manifest of the run.
 
@@ -48,12 +56,28 @@ def run_all(only: str | None = None, **settings: Unpack[CheckSettings]) -> dict[
     if only == _THESIS:
         if settings:
             raise ValueError(f"{_THESIS} takes no settings, got {sorted(settings)}")
-        paths = run_thesis_construction_checks()
-        print(f"{_THESIS}: {len(paths)} files written", flush=True)
+        with log_context(service="robustness", service_type=_THESIS):
+            try:
+                paths = run_thesis_construction_checks()
+            except Exception:
+                _log.debug("failed", exc_info=True)
+                raise
+            _log_written(len(paths))
         return dict(paths)
     check = RobustnessCheck.ALL if only is None else RobustnessCheck(only)
     options = RobustnessOptions(checks=(check,), base_dir=models_dir(), **settings)
-    manifest, failure, errors = run_and_record(options)
+    with log_context(service="robustness", service_type=check.value):
+        try:
+            manifest, failure, errors = run_and_record(options)
+        except Exception:
+            _log.debug("failed", exc_info=True)
+            raise
+        # Both are filled in the order the checks ran.
+        failed = cast(dict[str, str], manifest["failed_checks"])
+        for name, error in zip(failed, errors, strict=True):
+            with log_context(service_type=name):
+                _log.debug("failed", exc_info=error)
+        _log_written(len(cast(list[str], manifest["files"])))
     if failure:
         raise RobustnessError(failure) from ExceptionGroup("robustness check failures", errors)
     return manifest

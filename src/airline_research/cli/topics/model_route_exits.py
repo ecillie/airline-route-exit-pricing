@@ -1,8 +1,11 @@
 """Options of ``model --only route_exits``: the exit rules of one carrier level."""
 
 import argparse
+import logging
 
 from ...models.route_exits import run_exit_model
+
+logger = logging.getLogger(__name__)
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -47,4 +50,4 @@ def run(args: argparse.Namespace) -> None:
         min_performed_flights_before_exit=args.min_performed_flights_before_exit,
         require_competing_airline_at_exit=args.require_competing_airline_at_exit,
     ).values()
-    print(f"Wrote exit events to {path.resolve()}")
+    logger.info("Wrote exit events to %s", path.resolve())

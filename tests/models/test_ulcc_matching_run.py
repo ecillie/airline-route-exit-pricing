@@ -100,7 +100,7 @@ def test_command_passes_its_settings_replaces_results_and_prints(tmp_path, monke
     summary = json.loads(text)
     assert summary["match_settings"]["controls_per_treated"] == 2
     assert summary["exit_rules"]["min_pre_departures"] == 1
-    assert capsys.readouterr().out.startswith(text)
+    assert text in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

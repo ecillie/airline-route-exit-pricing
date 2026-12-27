@@ -1,6 +1,7 @@
 """Run the ULCC robustness checks and record the run's manifest."""
 
 import json
+import logging
 from typing import cast
 
 from ...models.ulcc.event_study import estimate_drop_event_period, estimate_event_study
@@ -19,11 +20,13 @@ from .checks import (
 from .domain import RobustnessOptions
 from .use_cases import RobustnessDependencies, run_robustness_checks
 
+logger = logging.getLogger(__name__)
+
 
 def run_and_record(
     options: RobustnessOptions,
 ) -> tuple[dict[str, object], str | None, list[Exception]]:
-    """Run the checks in ``options``, then write and print the manifest of the run.
+    """Run the checks in ``options``, then write and log the manifest of the run.
 
     Returns the manifest, a message naming the failed checks or None when all succeeded, and
     the failed checks' exceptions. An earlier run's manifest is removed before the checks
@@ -48,7 +51,7 @@ def run_and_record(
     manifest_path.write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    print(json.dumps(manifest, indent=2, sort_keys=True))
+    logger.info("%s", json.dumps(manifest, indent=2, sort_keys=True))
     failed_checks = cast(dict[str, str], manifest["failed_checks"])
     if not failed_checks:
         return manifest, None, errors

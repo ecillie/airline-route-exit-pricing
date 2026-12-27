@@ -1,10 +1,13 @@
 """Options of ``visualize --only airports``: the raw folders read and the files written."""
 
 import argparse
+import logging
 from pathlib import Path
 
 from ...airports.domain import AirportLocationOptions, airport_options_from_namespace
 from ...visualizations.airports import write_airport_reports
+
+logger = logging.getLogger(__name__)
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -46,4 +49,4 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
 
 def run(args: argparse.Namespace) -> None:
     for path in write_airport_reports(airport_options_from_namespace(args)):
-        print(f"Wrote {path.resolve()}")
+        logger.info("Wrote %s", path.resolve())

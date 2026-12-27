@@ -53,6 +53,37 @@ uv run ruff format --check
 uv run ty check
 ```
 
+## Logs
+
+Each command logs to the terminal and to
+`.logs/airline-research-YYYY-MM-DD.log` under the project folder. Git ignores
+`.logs/`. Set `AIRLINE_RESEARCH_LOG_DIR` to write the files to another folder.
+
+The file holds one JSON object per line, for example:
+
+```json
+{"path": "/path/to/repo/data/cleaned/route_exits/events.parquet", "rows": 3, "columns": 2, "topic": "route_exits", "table": "events", "time": "2026-12-26T13:31:19.408-07:00", "level": "DEBUG", "service": "cleaning", "service_type": "route_exits", "msg": "wrote route_exits/events: 3 rows", "run_id": "56a3c5ded6df47129c7de95fe3dabb85", "logger": "airline_research.util.parquet_tables", "line": 53}
+```
+
+| Field | Holds |
+| --- | --- |
+| `time` | Local time with its UTC offset |
+| `level` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `service` | The part of the pipeline, such as `ingestion` or `modelling`; may be null |
+| `service_type` | The source, topic or check, such as `db1b` or `route_exits`; may be null |
+| `msg` | The message |
+| `run_id` | The same for every line from one run |
+| `logger`, `line` | The module and line that logged it |
+
+Some lines add fields of their own, such as `path` and `rows` for a written
+table. An error logged with its traceback adds `error_type` and `traceback`.
+A rejected command line, such as a misspelled stage or option, is filed as an
+`ERROR` with argparse's message and the `arguments` it was given.
+
+Terminal lines are plain text on stderr. Reports and progress messages go there
+and to the log file; a command writes no report to stdout. Debug
+messages are always in the file and show on the terminal only with `--debug`.
+
 ## Where to look
 
 Add `--help` to any `uv run airline-research` stage for its options.

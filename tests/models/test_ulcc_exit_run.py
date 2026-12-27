@@ -180,7 +180,7 @@ def test_command_passes_every_option_and_prints_the_diagnostics(
         "max_gap_quarters": 1,
         "require_other_service_quarters": 0,
     }
-    assert capsys.readouterr().out.startswith(text)
+    assert text in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

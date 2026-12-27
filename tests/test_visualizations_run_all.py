@@ -1,5 +1,6 @@
 """The report run_all redraws every report from saved tables and carries on past a failure."""
 
+import json
 import shutil
 
 import pandas as pd
@@ -9,7 +10,7 @@ from airline_research.cleaning.business_model import METRIC_SPECS
 from airline_research.cli import main
 from airline_research.models.business_model import run_scoring_model, scoring
 from airline_research.models.route_exits import run_exit_model
-from airline_research.util import paths
+from airline_research.util import log, paths
 from airline_research.util.parquet_tables import write_table
 from airline_research.visualizations.run_all import ReportError, run_all
 
@@ -133,19 +134,36 @@ def save_thesis_tables(root):
     )
 
 
+def records(path):
+    """The records of the log file at ``path``."""
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def counts(path):
+    """Each record's service, topic, message and file count."""
+    return [
+        (entry["service"], entry["service_type"], entry["msg"], entry.get("files"))
+        for entry in records(path)
+    ]
+
+
 def written_under(folder):
     return {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()}
 
 
 def test_the_command_writes_every_report_from_the_saved_tables(project, capsys):
+    path = log.configure()
+
     main(["visualize"])
 
     assert written_under(project / "outputs") == {*ROUTE_EXIT_FILES, *SCORING_FILES, *FIGURES}
-    assert capsys.readouterr().out == (
-        "route_exits: 2 files written\n"
-        "scoring: 2 files written\n"
-        "robustness_figures: 3 files written\n"
-    )
+    assert capsys.readouterr().out == ""
+    written = [entry for entry in counts(path) if entry[3] is not None]
+    assert written == [
+        ("visualization", "route_exits", "2 files written", 2),
+        ("visualization", "scoring", "2 files written", 2),
+        ("visualization", "robustness_figures", "3 files written", 3),
+    ]
 
 
 def test_the_thesis_figures_are_drawn_only_when_named(project):
@@ -185,6 +203,7 @@ def test_a_report_that_cannot_be_built_is_named_after_the_others_are_written(
 
 
 def test_an_unreadable_figure_table_fails_only_the_figures(project):
+    path = log.configure()
     table = project / "data" / "models" / "ulcc" / "robustness_checks"
     (table / "event_study_coefficients.parquet").write_bytes(b"not parquet")
 
@@ -193,21 +212,29 @@ def test_an_unreadable_figure_table_fails_only_the_figures(project):
 
     assert list(raised.value.failures) == ["robustness_figures"]
     assert list(raised.value.written) == ["route_exits", "scoring"]
+    [failure] = [entry for entry in records(path) if "traceback" in entry]
+    assert (failure["level"], failure["service"], failure["service_type"]) == (
+        "DEBUG",
+        "visualization",
+        "robustness_figures",
+    )
 
 
-def test_missing_figure_tables_are_listed_and_the_command_succeeds(project, capsys):
+def test_missing_figure_tables_are_listed_and_the_command_succeeds(project):
     shutil.rmtree(project / "data" / "models" / "ulcc")
+    path = log.configure()
 
     main(["visualize"])
 
-    out = capsys.readouterr().out
+    logged = counts(path)
     for table in (
         "event_study_coefficients",
         "spillover_event_study_coefficients",
         "specification_stability/specification_stability_*",
     ):
-        assert f"robustness_figures: skipped {table}: not saved\n" in out
-    assert "robustness_figures: 0 files written\n" in out
+        skipped = f"skipped {table}: not saved"
+        assert ("visualization", "robustness_figures", skipped, None) in logged
+    assert ("visualization", "robustness_figures", "0 files written", 0) in logged
     assert written_under(project / "outputs") == {*ROUTE_EXIT_FILES, *SCORING_FILES}
 
 

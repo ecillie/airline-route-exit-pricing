@@ -1,4 +1,5 @@
 import argparse
+import logging
 import time
 from pathlib import Path
 
@@ -7,7 +8,10 @@ import requests
 
 from ..ingestion import on_time as on_time_ingestion
 from ..ingestion.common.manifest import read_manifest
+from ..util.log import log_context
 from .domain import MonthlyExitOptions
+
+logger = logging.getLogger(__name__)
 
 
 def download_marketing_month(
@@ -55,15 +59,22 @@ def ensure_marketing_data_with_options(
     last_period = end or pd.Period(f"{last_year}-12", freq="M")
     session = requests.Session()
     session.headers.update({"User-Agent": "EconResearch-CarrierExit/1.0 (BTS public data)"})
-    for period in pd.period_range(first_period, last_period, freq="M"):
-        for attempt in range(1, 4):
-            try:
-                download_marketing_month(session, options.marketing_data, period.year, period.month)
-                break
-            except (requests.RequestException, RuntimeError) as exc:
-                if attempt == 3:
-                    raise RuntimeError(
-                        f"Could not download marketing data for {period}: {exc}"
-                    ) from exc
-                print(f"Download attempt {attempt} failed; retrying ...")
-                time.sleep(2**attempt)
+    with log_context(service="ingestion", service_type="on_time"):
+        for period in pd.period_range(first_period, last_period, freq="M"):
+            for attempt in range(1, 4):
+                try:
+                    download_marketing_month(
+                        session, options.marketing_data, period.year, period.month
+                    )
+                    break
+                except (requests.RequestException, RuntimeError) as exc:
+                    if attempt == 3:
+                        # Debug, because the raised error already shows the failure.
+                        logger.debug("Marketing data for %s failed: %s", period, exc, exc_info=True)
+                        raise RuntimeError(
+                            f"Could not download marketing data for {period}: {exc}"
+                        ) from exc
+                    logger.info(
+                        "Download of %s attempt %d failed (%s); retrying ...", period, attempt, exc
+                    )
+                    time.sleep(2**attempt)

@@ -88,7 +88,7 @@ def test_panel_build_takes_its_exits_from_the_model(models, tmp_path, monkeypatc
 
     panel = read_table(tmp_path.name, "panel", base_dir=tmp_path.parent)
     assert panel["affected"].tolist() == EXPECTED
-    assert EXIT_SOURCE_NOTE in capsys.readouterr().out
+    assert EXIT_SOURCE_NOTE in capsys.readouterr().err
 
 
 def test_missing_cleaned_table_names_the_cleaning_command(tmp_path, monkeypatch):

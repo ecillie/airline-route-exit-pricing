@@ -1,5 +1,6 @@
 """Route-quarter flight counts and the carrier crosswalk from on-time data."""
 
+import logging
 from pathlib import Path
 
 import pandas as pd
@@ -27,6 +28,8 @@ ONTIME_COLUMNS = (
     "cancelled",
 )
 
+logger = logging.getLogger(__name__)
+
 
 def build_ontime_route_quarters(
     raw_data_dir: str | Path | None = None,
@@ -38,7 +41,7 @@ def build_ontime_route_quarters(
     cleaned_dfs = []
 
     for period in expand("month", "2021-01", "2025-12"):
-        print(f"  Loading On-Time {period}...")
+        logger.info("  Loading On-Time %s...", period)
 
         raw = load_ontime(folder, period, columns=ONTIME_COLUMNS)
         raw = raw.rename(columns={"marketing_carrier": "carrier"})

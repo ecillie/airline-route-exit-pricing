@@ -134,7 +134,7 @@ def test_writes_tables_under_models_and_figures_under_outputs(models, tmp_path, 
     assert set((models / "ulcc").iterdir()) - before == {output}
     manifest = read_manifest(models)
     assert sorted(manifest["files"]) == sorted(map(str, expected))
-    assert json.loads(capsys.readouterr().out) == manifest
+    assert json.dumps(manifest, indent=2, sort_keys=True) in capsys.readouterr().err
     coefficients = read_check_table(models, "event_study_coefficients")
     assert sorted(set(coefficients["event_time"])) == list(range(-4, 5))
     spillover = read_check_table(models, "spillover_event_study_panel")
@@ -260,11 +260,13 @@ def test_missing_table_fails_only_the_checks_that_need_it(
     for name in failed:
         assert name in message
     assert f"uv run airline-research model --only {topic}" in message
-    captured = capsys.readouterr()
-    assert json.loads(captured.out) == manifest
-    # The message is the only report of the failure.
-    assert "Traceback" not in captured.err
-    assert "Error" not in captured.err
+    err = capsys.readouterr().err
+    logged = json.dumps(manifest, indent=2, sort_keys=True)
+    assert logged in err
+    # The message is the only report of the failure besides the logged manifest.
+    rest = err.replace(logged, "")
+    assert "Traceback" not in rest
+    assert "Error" not in rest
 
 
 def test_debug_shows_the_traceback_of_a_failed_check(models):

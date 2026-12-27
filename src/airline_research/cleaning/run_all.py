@@ -1,14 +1,18 @@
 """Run the topic cleaners in order, or one named topic."""
 
+import logging
 from collections.abc import Callable
 from pathlib import Path
 
+from ..util.log import log_context
 from ..util.paths import raw_dir
 from .business_model import run_business_model
 from .flights import run_flights
 from .route_exits import run_route_exits
 from .thesis_construction import run_thesis_construction
 from .ulcc import run_ulcc
+
+_log = logging.getLogger(__name__)
 
 # Each topic's run function, given the raw folder and the output folder, in the order they run.
 _TOPICS: dict[str, Callable[[Path, Path | None], dict[str, Path]]] = {
@@ -72,12 +76,15 @@ def run_all(
     written: dict[str, dict[str, Path]] = {}
     failures: dict[str, Exception] = {}
     for name in names:
-        try:
-            written[name] = _TOPICS[name](raw, base_dir)
-        except Exception as exc:
-            failures[name] = exc
-        else:
-            print(f"{name}: {len(written[name])} tables written", flush=True)
+        with log_context(service="cleaning", service_type=name):
+            try:
+                written[name] = _TOPICS[name](raw, base_dir)
+            except Exception as exc:
+                failures[name] = exc
+                _log.debug("failed", exc_info=True)
+            else:
+                count = len(written[name])
+                _log.info("%d tables written", count, extra={"tables": count})
     if failures:
         cause = ExceptionGroup("cleaning topic failures", list(failures.values()))
         raise CleaningError(failures, written) from cause

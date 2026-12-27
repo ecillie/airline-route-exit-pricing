@@ -136,17 +136,25 @@ class FakeBts:
         return FakeResponse(body=make_zip(source))
 
 
+def count_lines(capsys) -> list[str]:
+    """The download counts the terminal showed since the last read, without the times."""
+    lines = capsys.readouterr().err.splitlines()
+    return [line.split(" ", 1)[1] for line in lines if " downloaded, " in line]
+
+
 @pytest.fixture
 def raw(tmp_path, monkeypatch):
     """A raw-data folder holding the hand-kept CSV the custom source reads."""
-    monkeypatch.setattr("airline_research.ingestion.run_all.raw_dir", lambda: tmp_path)
+    # A folder of its own, because the commands' log file goes in tmp_path.
+    root = tmp_path / "raw"
+    monkeypatch.setattr("airline_research.ingestion.run_all.raw_dir", lambda: root)
     monkeypatch.setattr("airline_research.ingestion.run_all.time.sleep", lambda seconds: None)
-    folder = tmp_path / "custom"
-    folder.mkdir()
+    folder = root / "custom"
+    folder.mkdir(parents=True)
     row = "AA,American,2021,DFW,1.0,10.0,21.3,note,Dallas,driving,https://example.org"
     header = ",".join(custom.CBD_SCHEMA.names)
     (folder / "airport_cbd_distances.csv").write_text(f"{header}\n{row}\n")
-    return tmp_path
+    return root
 
 
 @pytest.fixture
@@ -252,9 +260,9 @@ def test_thesis_construction_fills_its_inputs_once(raw, bts, capsys):
         "jet_fuel",
         "t100_mark",
     ]
-    assert capsys.readouterr().out.splitlines()[-2:] == [
-        "thesis_construction: 14 downloaded, 0 reused",
-        "thesis_construction: 0 downloaded, 14 reused",
+    assert count_lines(capsys) == [
+        "INFO ingestion/thesis_construction  14 downloaded, 0 reused",
+        "INFO ingestion/thesis_construction  0 downloaded, 14 reused",
     ]
 
 
@@ -264,9 +272,7 @@ def test_thesis_retry_counts_what_the_failed_attempt_saved(raw, bts, capsys):
     main(["ingest", "--only", "thesis_construction"])
 
     assert bts.periods("t100_mark") == ["2021", "2022", "2022", "2023"]
-    assert (
-        capsys.readouterr().out.splitlines()[-1] == "thesis_construction: 14 downloaded, 0 reused"
-    )
+    assert count_lines(capsys) == ["INFO ingestion/thesis_construction  14 downloaded, 0 reused"]
 
 
 @pytest.mark.parametrize("option", [["--force"], ["--start-year", "2022"]], ids=str)
@@ -298,7 +304,7 @@ def test_forced_retry_does_not_repeat_the_periods_already_refetched(raw, bts, ca
     main(["ingest", "--only", "p12", "--force"])
 
     assert bts.periods("p12") == ["2021", "2022", "2023", "2023", "2024", "2025"]
-    assert capsys.readouterr().out.splitlines()[-1] == "p12: 5 downloaded, 0 reused"
+    assert count_lines(capsys) == ["INFO ingestion/p12  5 downloaded, 0 reused"]
 
 
 def test_failed_force_keeps_the_files_of_the_periods_not_yet_reached(raw, bts):
