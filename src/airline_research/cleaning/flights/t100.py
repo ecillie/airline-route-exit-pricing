@@ -1,5 +1,6 @@
 """Route-quarter T-100 capacity, attributed to marketing carriers."""
 
+import logging
 from pathlib import Path
 
 import pandas as pd
@@ -23,6 +24,8 @@ T100_COLUMNS = (
     "payload",
 )
 
+logger = logging.getLogger(__name__)
+
 
 def build_t100_route_quarters(
     raw_data_dir: str | Path | None = None,
@@ -32,7 +35,7 @@ def build_t100_route_quarters(
     cleaned_dfs = []
 
     for year in expand("year", "2021", "2025"):
-        print(f"  Loading T100 {year}...")
+        logger.info("  Loading T100 %s...", year)
 
         raw = load_t100(folder, year, columns=T100_COLUMNS)
         raw = raw.astype({"year": "int64", "quarter": "int64"})

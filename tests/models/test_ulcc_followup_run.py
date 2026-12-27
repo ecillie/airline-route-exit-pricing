@@ -138,7 +138,7 @@ def test_command_passes_its_settings_replaces_results_and_prints(tmp_path, monke
     assert settings["censor_after_inactive_quarters"] == 2
     assert settings["censor_mode"] == "complete-set"
     assert settings["sequential_calibration"] is False
-    assert capsys.readouterr().out == text
+    assert text in capsys.readouterr().err
 
 
 def test_follows_a_match_run_with_no_options(tmp_path, monkeypatch):

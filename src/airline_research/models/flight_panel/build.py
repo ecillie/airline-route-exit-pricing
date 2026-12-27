@@ -1,5 +1,6 @@
 """Build the research-ready flight, exit, and carrier-type panel as a Parquet table."""
 
+import logging
 from pathlib import Path
 
 import pandas as pd
@@ -16,6 +17,8 @@ EXIT_SOURCE_NOTE = (
     "(refresh it with uv run airline-research clean --only route_exits)."
 )
 _QUARTER_COLUMNS = ("year_quarter", "year_quarter_exit", "year_quarter_return")
+
+logger = logging.getLogger(__name__)
 
 
 def build_flight_panel(
@@ -51,7 +54,7 @@ def build_flight_panel(
     )
 
     flights = flight_pipeline(raw_data_dir)
-    print(EXIT_SOURCE_NOTE)
+    logger.info("%s", EXIT_SOURCE_NOTE)
     exits = exits_pipeline(cleaned_base_dir=cleaned_base_dir, base_dir=base_dir)
     flights = match_flights_exit(flights, exits)
     flights = add_carrier_type(flights, score_path=score_path)

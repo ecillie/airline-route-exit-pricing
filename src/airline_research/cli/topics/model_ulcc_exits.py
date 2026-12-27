@@ -1,6 +1,7 @@
 """Options of ``model --only ulcc_exits``, the quarterly ULCC-exit model run."""
 
 import argparse
+import logging
 
 from ...models.ulcc import (
     DEFAULT_EXIT_RULES,
@@ -8,6 +9,8 @@ from ...models.ulcc import (
     ExitRules,
     run_ulcc_exit_model,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -64,5 +67,5 @@ def run(args: argparse.Namespace) -> None:
         end_quarter=args.end_quarter,
     )
     summary = paths["diagnostics"]
-    print(summary.read_text(encoding="utf-8"))
-    print(f"Wrote outputs to {summary.parent.resolve()}")
+    logger.info("%s", summary.read_text(encoding="utf-8").removesuffix("\n"))
+    logger.info("Wrote outputs to %s", summary.parent.resolve())

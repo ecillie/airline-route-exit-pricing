@@ -55,7 +55,12 @@ extend-exclude = [
 ]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
+select = ["E", "F", "I", "B", "UP", "T20"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["T20"]
+# Ticket scratch scripts, which Git ignores.
+".mightymodels/**" = ["T20"]
 
 [tool.ty.src]
 include = [

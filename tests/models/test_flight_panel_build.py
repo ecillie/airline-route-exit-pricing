@@ -252,7 +252,7 @@ def test_named_run_writes_the_panel_and_diagnostics_at_the_defaults(root, capsys
     assert events_sheet["first_affected_quarter"].tolist() == ["2022Q1", "2022Q1"]
     summary = json.loads((folder / "diagnostics.json").read_text())
     assert (summary["rows"], summary["affected_rows"], summary["affected_events"]) == (6, 2, 2)
-    assert "Exits come from data/cleaned/route_exits" in capsys.readouterr().out
+    assert "Exits come from data/cleaned/route_exits" in capsys.readouterr().err
 
 
 def test_options_override_every_path(root):

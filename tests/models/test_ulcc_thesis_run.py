@@ -69,10 +69,10 @@ def test_command_replaces_results_and_prints_the_sample(tmp_path, monkeypatch, c
 
     assert len(read_table("ulcc/thesis_adaptation", "fare_trends", base_dir=models)) == 9
     chosen = read_table("ulcc/followup", "preselected_controls", base_dir=models)
-    assert capsys.readouterr().out == (
+    assert (
         f"Selected {len(TREATED)} exits, {chosen['market'].nunique()} distinct controls, "
         f"{FARE_CELLS} fare cells, {FARE_CELLS} demand cells.\n"
-    )
+    ) in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

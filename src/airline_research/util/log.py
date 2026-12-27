@@ -1,8 +1,7 @@
 """Log to the terminal as text and to a dated file as one JSON object per line.
 
 Modules log through ``logging.getLogger(__name__)``. Importing this module gives the package
-logger its terminal output, on stderr so that reports on stdout stay clean; ``configure``
-adds the file.
+logger its terminal output, on stderr; ``configure`` adds the file.
 """
 
 import json

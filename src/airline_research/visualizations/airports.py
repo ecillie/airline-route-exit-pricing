@@ -1,6 +1,7 @@
 """Write the airport-location workbook and diagnostics from raw data already on disk."""
 
 import json
+import logging
 from pathlib import Path
 
 from ..airports import dimension, observations, source_service
@@ -9,6 +10,8 @@ from ..airports.policy import AirportChunkPolicy
 from ..airports.use_cases import AirportDependencies, run_airport_location_analysis
 from ..ingestion.airports.download import PERIOD as MASTER_PERIOD
 from ..ingestion.common.manifest import read_manifest
+
+logger = logging.getLogger(__name__)
 
 
 def _require_master(folder: Path) -> None:
@@ -21,7 +24,7 @@ def _require_master(folder: Path) -> None:
 
 
 def _report_discovery(file_count: int) -> None:
-    print(f"Found {file_count} input period files.")
+    logger.info("Found %d input period files.", file_count)
 
 
 def write_airport_reports(options: AirportLocationOptions) -> tuple[Path, Path]:
@@ -65,7 +68,7 @@ def write_airport_reports(options: AirportLocationOptions) -> tuple[Path, Path]:
         json.dumps(diagnostics, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
-    print(json.dumps(diagnostics, indent=2, sort_keys=True))
+    logger.info("%s", json.dumps(diagnostics, indent=2, sort_keys=True))
     if options.strict and status_counts.get("matched", 0) != len(airports):
         raise RuntimeError("At least one airport lacks a validated location.")
     return options.output, options.diagnostics

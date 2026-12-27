@@ -78,7 +78,8 @@ The file holds one JSON object per line, for example:
 Some lines add fields of their own, such as `path` and `rows` for a written
 table. An error logged with its traceback adds `error_type` and `traceback`.
 
-Terminal lines are plain text on stderr, so reports on stdout stay clean. Debug
+Terminal lines are plain text on stderr. Reports and progress messages go there
+and to the log file; a command writes no report to stdout. Debug
 messages are always in the file and show on the terminal only with `--debug`.
 
 ## Where to look

@@ -54,7 +54,7 @@ def test_runs_every_check_with_the_default_settings(models, tmp_path, capsys):
     output = models / "ulcc" / "robustness_checks"
     written = command.files_under(output, tmp_path / "outputs" / "ulcc" / "robustness_checks")
     assert sorted(manifest["files"]) == sorted(map(str, written))
-    assert json.loads(capsys.readouterr().out) == manifest
+    assert json.dumps(manifest, indent=2, sort_keys=True) in capsys.readouterr().err
 
 
 def test_only_runs_one_check_and_the_manifest_describes_that_run(models):

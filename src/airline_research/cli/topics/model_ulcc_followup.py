@@ -1,8 +1,11 @@
 """Options of ``model --only ulcc_followup``: weighted controls and censoring of later exits."""
 
 import argparse
+import logging
 
 from ...models.ulcc.followup import CensorMode, FollowupSettings, run_ulcc_followup
+
+logger = logging.getLogger(__name__)
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -21,7 +24,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def run(args: argparse.Namespace) -> None:
-    """Write the follow-up tables and diagnostics, and print the diagnostics."""
+    """Write the follow-up tables and diagnostics, and log the diagnostics."""
     settings = FollowupSettings(
         distance_penalty=args.distance_penalty,
         concentration_penalty=args.concentration_penalty,
@@ -33,4 +36,4 @@ def run(args: argparse.Namespace) -> None:
         censor_mode=CensorMode(args.censor_mode),
     )
     paths = run_ulcc_followup(settings=settings)
-    print(paths["diagnostics"].read_text(encoding="utf-8"), end="")
+    logger.info("%s", paths["diagnostics"].read_text(encoding="utf-8").removesuffix("\n"))
