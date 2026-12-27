@@ -122,11 +122,45 @@ def test_options_a_topic_refuses_are_filed_as_a_failure(
         main(["ingest", "--force"])
 
     assert capsys.readouterr().err.count("--force needs --only") == 1
-    assert [entry["level"] for entry in entries()] == ["INFO", "ERROR"]
+    start, rejection, failure = entries()
+    assert [start["msg"], failure["msg"]] == ["started", "failed"]
+    assert rejection["msg"].startswith("--force needs --only")
+    assert (rejection["level"], rejection["service"]) == ("ERROR", "ingestion")
+    assert rejection["arguments"] == ["ingest", "--force"]
 
 
-def test_rejected_arguments_leave_no_log_file() -> None:
-    with pytest.raises(SystemExit):
-        main(["clean", "--nonsense"])
+@pytest.mark.parametrize(
+    ("argv", "problem", "service"),
+    [
+        ([], "the following arguments are required: stage", None),
+        (["clena"], "invalid choice: 'clena'", None),
+        (["clean", "--only", "nope"], "invalid choice: 'nope'", "cleaning"),
+        (["clean", "--nonsense"], "unrecognized arguments: --nonsense", "cleaning"),
+        (["all", "--nonsense"], "unrecognized arguments: --nonsense", None),
+        (["model", "--ulcc", "NK"], "--ulcc needs --only", "modelling"),
+    ],
+)
+def test_rejected_arguments_are_filed_once_and_shown_once(
+    argv: list[str], problem: str, service: str | None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as raised:
+        main(argv)
 
+    assert raised.value.code == 2
+    [entry] = entries()
+    assert problem in entry["msg"]
+    assert (entry["level"], entry["service"]) == ("ERROR", service)
+    assert entry["arguments"] == argv
+    assert "file_only" not in entry
+    shown = capsys.readouterr().err
+    assert shown.startswith("usage: airline-research")
+    assert shown.count("usage:") == shown.count(entry["msg"]) == 1
+    assert "ERROR" not in shown
+
+
+def test_help_leaves_no_log_file() -> None:
+    with pytest.raises(SystemExit) as raised:
+        main(["clean", "--help"])
+
+    assert raised.value.code == 0
     assert not list(Path(os.environ[log.LOG_DIR_VARIABLE]).glob("*.log"))

@@ -77,6 +77,8 @@ The file holds one JSON object per line, for example:
 
 Some lines add fields of their own, such as `path` and `rows` for a written
 table. An error logged with its traceback adds `error_type` and `traceback`.
+A rejected command line, such as a misspelled stage or option, is filed as an
+`ERROR` with argparse's message and the `arguments` it was given.
 
 Terminal lines are plain text on stderr. Reports and progress messages go there
 and to the log file; a command writes no report to stdout. Debug

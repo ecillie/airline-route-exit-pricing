@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from types import ModuleType
-from typing import NoReturn
+from typing import Any, NoReturn
 
 from ..cleaning import run_all as cleaning
 from ..ingestion import run_all as ingestion
@@ -80,6 +80,30 @@ def _find_module(name: str) -> ModuleType | None:
     return importlib.import_module(full_name)
 
 
+class _Parser(argparse.ArgumentParser):
+    """A parser that also files the command lines it rejects.
+
+    ``argv`` is the command line being parsed and ``service`` the stage's, when the parser is
+    one stage's. argparse builds subparsers of the same class, so each takes both.
+    """
+
+    def __init__(
+        self, *args: Any, argv: list[str], service: str | None = None, **kwargs: Any
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        self._argv = argv
+        self._service = service
+
+    def error(self, message: str) -> NoReturn:
+        log.configure()
+        # argparse shows the message on the terminal.
+        extra: dict[str, object] = {"arguments": self._argv, "file_only": True}
+        if self._service is not None:
+            extra["service"] = self._service
+        logger.error(message, extra=extra)
+        super().error(message)
+
+
 def _add_stage_debug(parser: argparse.ArgumentParser) -> None:
     # SUPPRESS keeps this from overwriting a --debug given before the stage.
     parser.add_argument(
@@ -91,14 +115,15 @@ def _add_stage_debug(parser: argparse.ArgumentParser) -> None:
 
 
 def _build_parser(
-    *, add_help: bool
+    argv: list[str], *, add_help: bool
 ) -> tuple[argparse.ArgumentParser, dict[str, argparse.ArgumentParser]]:
     """The command's parser and each stage's subparser, holding no topic options.
 
     Without ``add_help`` the parser also tolerates a missing stage, for the first look at the
     command line that decides which topic options to add.
     """
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
+        argv=argv,
         prog="airline-research",
         description="Run the airline research pipeline",
         add_help=add_help,
@@ -114,20 +139,32 @@ def _build_parser(
             description=stage.summary,
             add_help=add_help,
             allow_abbrev=False,
+            argv=argv,
+            service=stage.service,
         )
         stage_parser.add_argument("--only", choices=stage.topics, help="run only this topic")
         _add_stage_debug(stage_parser)
         stage_parsers[name] = stage_parser
     summary = f"run {', '.join(_ALL_STAGES)} in order, stopping at the first failure"
     all_parser = subparsers.add_parser(
-        "all", help=summary, description=summary, add_help=add_help, allow_abbrev=False
+        "all",
+        help=summary,
+        description=summary,
+        add_help=add_help,
+        allow_abbrev=False,
+        argv=argv,
     )
     all_parser.set_defaults(only=None)
     _add_stage_debug(all_parser)
     stage_parsers["all"] = all_parser
     summary = f"download the thesis data, then {', '.join(_ALL_STAGES)} the thesis topic"
     thesis_parser = subparsers.add_parser(
-        "thesis", help=summary, description=summary, add_help=add_help, allow_abbrev=False
+        "thesis",
+        help=summary,
+        description=summary,
+        add_help=add_help,
+        allow_abbrev=False,
+        argv=argv,
     )
     thesis_parser.set_defaults(only=None)
     _add_stage_debug(thesis_parser)
@@ -187,8 +224,8 @@ def main(argv: list[str] | None = None) -> None:
     A failure exits non-zero with a one-line message, or propagates with ``--debug``.
     """
     argv = sys.argv[1:] if argv is None else argv
-    first_look, _ = _build_parser(add_help=False)[0].parse_known_args(argv)
-    parser, stage_parsers = _build_parser(add_help=True)
+    first_look, _ = _build_parser(argv, add_help=False)[0].parse_known_args(argv)
+    parser, stage_parsers = _build_parser(argv, add_help=True)
     shared = topic = None
     if first_look.stage is not None:
         shared = _find_module(first_look.stage)
