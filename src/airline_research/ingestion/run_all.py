@@ -9,8 +9,9 @@ from pathlib import Path
 
 import requests
 
+from .. import storage
 from ..util.log import log_context
-from ..util.paths import raw_dir
+from ..util.paths import raw_dir, volume_dir
 from . import (
     airports,
     b43,
@@ -26,9 +27,12 @@ from . import (
     t100_mark,
     thesis_construction,
 )
+from .airports.download import PERIOD as AIRPORTS_PERIOD
 from .b43.download import DEFAULT_RANGE as B43_RANGE
+from .common import volume_sync
 from .common.manifest import read_manifest
 from .common.periods import Kind, resolve
+from .custom.schema import PERIOD as CBD_PERIOD
 from .db1b.download import DEFAULT_RANGE as DB1B_RANGE
 from .on_time.download import DEFAULT_RANGE as ON_TIME_RANGE
 from .p6.download import DEFAULT_RANGE as P6_RANGE
@@ -70,6 +74,10 @@ def _describe(error: Exception) -> str:
 def _ingest_custom(folder: Path, *, session: requests.Session | None) -> list[str]:
     csv_path = folder / CBD_CSV_NAME
     if not csv_path.is_file():
+        record = read_manifest(folder).get(CBD_PERIOD)
+        if record is not None and (folder / record.file).is_file():
+            logger.info("No CBD distances CSV; keeping %s", record.file)
+            return []
         raise FileNotFoundError(f"No CBD distances CSV; expected it at {csv_path}")
     return [custom.ingest_custom(csv_path, folder)]
 
@@ -141,6 +149,29 @@ def _replace(name: str, download: Callable[..., list[str]]) -> Callable[..., lis
     return ingest
 
 
+def _year_bounds(
+    periods: _Periods, start_year: int | None, end_year: int | None
+) -> tuple[str | None, str | None]:
+    """The first and last period asked for; None where the source's default applies."""
+    start = None if start_year is None else periods.first.format(start_year)
+    end = None if end_year is None else periods.last.format(end_year)
+    return start, end
+
+
+def _forced_periods(name: str, *, start_year: int | None, end_year: int | None) -> list[str]:
+    """The periods a forced run of ``name`` downloads again; the custom source has none."""
+    if name == "airports":
+        return [AIRPORTS_PERIOD]
+    if name in SINGLE_FILE:
+        return [name]
+    periods = _PERIODS.get(name)
+    if periods is None:
+        return []
+    start, end = _year_bounds(periods, start_year, end_year)
+    wanted = (start or periods.default[0], end or periods.default[1])
+    return resolve(periods.kind, periods.default, wanted)
+
+
 def _downloader(
     name: str, *, start_year: int | None, end_year: int | None, force: bool
 ) -> Callable[..., list[str]]:
@@ -153,12 +184,11 @@ def _downloader(
     periods = _PERIODS.get(name)
     if periods is None:
         return download
-    start = None if start_year is None else periods.first.format(start_year)
-    end = None if end_year is None else periods.last.format(end_year)
-    if not force:
-        return partial(download, start=start, end=end)
-    wanted = (start or periods.default[0], end or periods.default[1])
-    return _refetch(download, resolve(periods.kind, periods.default, wanted))
+    if force:
+        wanted = _forced_periods(name, start_year=start_year, end_year=end_year)
+        return _refetch(download, wanted)
+    start, end = _year_bounds(periods, start_year, end_year)
+    return partial(download, start=start, end=end)
 
 
 def _recorded(name: str, folder: Path) -> dict[str, tuple[object, int | None]]:
@@ -217,6 +247,78 @@ def _ingest_source(
     return fetched
 
 
+def _volume_sources(name: str) -> list[str]:
+    """The source folders that running ``name`` syncs with the volume."""
+    if name == "on_time":
+        return []
+    return list(INPUTS) if name == RUNNER else [name]
+
+
+def _rewritten(
+    folder: Path, before: dict[str, tuple[object, int | None]], periods: list[str]
+) -> list[str]:
+    """Those of ``periods`` whose file has been written since ``before`` was taken."""
+    after = _folder_state(folder)
+    return [
+        period
+        for period in periods
+        if period in after and after[period][1] is not None and after[period] != before.get(period)
+    ]
+
+
+def _replace_published(
+    volume: storage.Files, source: str, folder: Path, periods: list[str]
+) -> None:
+    """Upload ``periods`` over their volume copies, without comparing any other period."""
+    records = read_manifest(folder)
+    for period in periods:
+        record = records[period]
+        storage.upload_data_file(
+            volume, folder / record.file, record, volume_dir(source, period), overwrite=True
+        )
+
+
+def _differing_from_volume(volume: storage.Files, folder: Path) -> list[str]:
+    """The CBD period, if it is published with data other than what ``folder`` records."""
+    if CBD_PERIOD not in storage.published_periods(volume, "custom"):
+        return []
+    published = storage.read_record(volume, volume_dir("custom", CBD_PERIOD))
+    return [] if read_manifest(folder)[CBD_PERIOD].sha256 == published.sha256 else [CBD_PERIOD]
+
+
+def _sync_source(
+    name: str,
+    ingest: Callable[..., list[str]],
+    root: Path,
+    *,
+    session: requests.Session | None,
+    volume: storage.Files,
+    forced: list[str],
+) -> list[str]:
+    """Run one source between restoring its folders from the volume and publishing them."""
+    sources = _volume_sources(name)
+    # A present CBD CSV decides the data, so the volume copy is neither restored nor compared.
+    from_csv = name == "custom" and (root / name / CBD_CSV_NAME).is_file()
+    skip = [CBD_PERIOD] if from_csv else forced
+    for source in sources:
+        volume_sync.restore(volume, source, root / source, skip=skip)
+    before = {source: _folder_state(root / source) for source in sources}
+    try:
+        fetched = _ingest_source(name, ingest, root / name, session=session)
+    except Exception:
+        # What a forced run has already downloaded again must not differ from the volume.
+        for source in sources:
+            renewed = _rewritten(root / source, before[source], forced)
+            _replace_published(volume, source, root / source, renewed)
+        raise
+    if from_csv:
+        forced = _differing_from_volume(volume, root / name)
+    for source in sources:
+        renewed = _rewritten(root / source, before[source], forced)
+        volume_sync.publish(volume, source, root / source, forced=renewed)
+    return fetched
+
+
 def run_all(
     source: str | None = None,
     *,
@@ -225,6 +327,7 @@ def run_all(
     start_year: int | None = None,
     end_year: int | None = None,
     force: bool = False,
+    volume: storage.Files | None = None,
 ) -> dict[str, list[str]]:
     """Ingest ``source``, or every source when it is None; return the periods fetched by source.
 
@@ -232,11 +335,18 @@ def run_all(
     returns its periods as ``source/period``. It does not take ``force``.
 
     Every other source writes to ``raw_folder / name``. The custom source reads its CSV from its own
-    folder and reconverts it on every run. An unknown ``source`` raises ``ValueError``.
+    folder and reconverts it on every run; without the CSV it keeps the Parquet already there.
+    An unknown ``source`` raises ``ValueError``.
 
     ``start_year`` and ``end_year`` limit the periods of a named source; the one not given stays
     at the source's default. They raise ``ValueError`` for a source without periods. ``force``
     downloads again what is already on disk.
+
+    With ``volume``, each source except ``on_time`` first restores the periods published there
+    that are missing on disk, then publishes those the volume lacks; with ``force`` what was
+    downloaded again replaces the volume copy. ``thesis_construction`` does this for the folders
+    of its inputs. With the CBD CSV present, its conversion replaces a differing volume copy
+    without ``force``; the CSV itself is not uploaded.
 
     A network or bad-response error is tried ``ATTEMPTS`` times. A source that fails does not
     stop the later ones; ``IngestError`` is raised once all have run.
@@ -257,7 +367,15 @@ def run_all(
         with log_context(service="ingestion", service_type=name):
             try:
                 ingest = _downloader(name, start_year=start_year, end_year=end_year, force=force)
-                fetched[name] = _ingest_source(name, ingest, root / name, session=session)
+                if volume is None:
+                    fetched[name] = _ingest_source(name, ingest, root / name, session=session)
+                    continue
+                forced = (
+                    _forced_periods(name, start_year=start_year, end_year=end_year) if force else []
+                )
+                fetched[name] = _sync_source(
+                    name, ingest, root, session=session, volume=volume, forced=forced
+                )
             except Exception as exc:
                 # Debug, because the raised IngestError already shows the failure.
                 logger.debug("failed: %s", _describe(exc), exc_info=True)

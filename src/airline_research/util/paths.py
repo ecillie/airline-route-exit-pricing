@@ -53,6 +53,11 @@ def resolve_legacy_default_path(
     return default_project_root().joinpath(*relative_parts)
 
 
+def volume_dir(source: str, period: str) -> str:
+    """The volume folder of one period of ``source``; On-Time uses ``on_time_volume_dir``."""
+    return f"{VOLUME_ROOT}/{source}/period={period}"
+
+
 def on_time_volume_dir(period: str) -> str:
     """The volume folder of one On-Time month, given as ``YYYY-MM``."""
     if (match := re.fullmatch(r"([0-9]{4})-(0[1-9]|1[0-2])", period)) is None:

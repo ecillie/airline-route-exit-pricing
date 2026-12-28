@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 import requests
 
-from airline_research.cli import main
+from airline_research import cli
 from airline_research.ingestion import (
     airports,
     b43,
@@ -78,6 +78,7 @@ class FakeResponse:
     def __init__(self, body: bytes = b"", text: str = "", url: str = ""):
         self.body = body
         self.text = text
+        self.content = text.encode()
         self.url = url
 
     def __enter__(self):
@@ -134,6 +135,11 @@ class FakeBts:
             self.broken[period] -= 1
             raise requests.ConnectionError("reset")
         return FakeResponse(body=make_zip(source))
+
+
+def main(argv: list[str]) -> None:
+    """The command without the volume; ``test_cli_volume.py`` covers the volume."""
+    cli.main([*argv, "--local-only"])
 
 
 def count_lines(capsys) -> list[str]:

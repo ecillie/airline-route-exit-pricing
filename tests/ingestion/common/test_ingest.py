@@ -1,3 +1,4 @@
+import hashlib
 import zipfile
 from pathlib import Path
 
@@ -54,6 +55,20 @@ def test_fetches_records_and_cleans_up(tmp_path):
         "2021Q2.parquet",
     ]
     assert leftovers(tmp_path) == []
+
+
+def test_records_the_sha256_of_the_downloaded_zip(tmp_path):
+    digests = {}
+
+    def fetch(period: str, zip_path: Path) -> str:
+        url = Fetcher()(period, zip_path)
+        digests[period] = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+        return url
+
+    ingest_periods(tmp_path, ["2021Q1", "2021Q2"], schema=SCHEMA, fetch=fetch)
+
+    manifest = read_manifest(tmp_path)
+    assert {period: record.source_sha256 for period, record in manifest.items()} == digests
 
 
 def test_skips_periods_already_in_manifest(tmp_path):

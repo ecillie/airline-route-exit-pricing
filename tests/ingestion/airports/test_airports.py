@@ -1,3 +1,4 @@
+import hashlib
 import io
 import zipfile
 
@@ -174,6 +175,20 @@ def test_refresh_replaces_file_and_entry_in_place(tmp_path):
     assert len(airports.read_master(folder)) == 1
     assert files_under(folder) == ["manifest.json", "master.parquet"]
     assert list(read_manifest(folder)) == ["master"]
+
+
+def test_refreshed_entry_holds_the_sha256_of_its_zip(tmp_path):
+    folder = tmp_path / "airports"
+    airports.download_master(folder, session=FakeSession())
+    served = make_zip((ROW_US,))
+
+    class FixedZipSession(FakeSession):
+        def post(self, url, **kwargs):
+            return FakeResponse(body=served)
+
+    airports.download_master(folder, refresh=True, session=FixedZipSession())
+
+    assert read_manifest(folder)["master"].source_sha256 == hashlib.sha256(served).hexdigest()
 
 
 def test_refresh_without_existing_file_just_downloads(tmp_path):

@@ -1,22 +1,26 @@
 """Upload and download a data file and its record in the shared Databricks volume.
 
 The layout and the record are described in ``docs/shared-raw-data.md``. ``record.json`` is
-written last, so its presence marks a month as published. Nothing is deleted from the volume.
+written last, so its presence marks a period as published. Nothing is deleted from the volume.
 """
 
+import contextlib
 import hashlib
 import io
 import json
 import logging
 import os
 import tempfile
+from collections.abc import Iterable
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import BinaryIO, Protocol
 
 from databricks.sdk.errors import NotFound
+from databricks.sdk.service.files import DirectoryEntry
 
 from airline_research.ingestion.common.manifest import PeriodRecord, _sha256
+from airline_research.util.paths import VOLUME_ROOT, on_time_volume_dir, volume_dir
 
 DATA_NAME = "data.parquet"
 RECORD_NAME = "record.json"
@@ -35,6 +39,8 @@ class Files(Protocol):
     def upload(self, file_path: str, contents: BinaryIO, *, overwrite: bool) -> object: ...
 
     def download(self, file_path: str) -> Download: ...
+
+    def list_directory_contents(self, directory_path: str) -> Iterable[DirectoryEntry]: ...
 
 
 class ChecksumError(ValueError):
@@ -71,6 +77,55 @@ def _is_published(files: Files, record_path: str) -> bool:
     return True
 
 
+def _check_folder(folder: str, period: str) -> None:
+    """Refuse a folder that is not the one ``period`` belongs in."""
+    source = folder.removeprefix(f"{VOLUME_ROOT}/").partition("/")[0]
+    if source not in ("", ".", "..", "on_time") and folder == volume_dir(source, period):
+        return
+    with contextlib.suppress(ValueError):
+        if folder == on_time_volume_dir(period):
+            return
+    raise ValueError(f"{folder} is not a volume folder of period {period!r}")
+
+
+def _read_payload(files: Files, folder: str) -> bytes:
+    with _open_remote(files, f"{folder}/{RECORD_NAME}") as stream:
+        return stream.read()
+
+
+def _parse_record(payload: bytes) -> PeriodRecord:
+    return PeriodRecord(**json.loads(payload))
+
+
+def read_record(files: Files, folder: str) -> PeriodRecord:
+    """Return the record in ``folder`` without downloading its data.
+
+    An unpublished period raises ``NotFound``.
+    """
+    return _parse_record(_read_payload(files, folder))
+
+
+def published_periods(files: Files, source: str) -> list[str]:
+    """The periods of ``source`` that have a record, sorted.
+
+    A source with no folder has none. On-Time is laid out by year and month and is not listed.
+    """
+    try:
+        entries = list(files.list_directory_contents(f"{VOLUME_ROOT}/{source}"))
+    except NotFound:
+        return []
+    periods = (
+        entry.name.removeprefix("period=")
+        for entry in entries
+        if entry.is_directory and entry.name and entry.name.startswith("period=")
+    )
+    return sorted(
+        period
+        for period in periods
+        if _is_published(files, f"{volume_dir(source, period)}/{RECORD_NAME}")
+    )
+
+
 def upload_data_file(
     files: Files,
     data: Path,
@@ -81,11 +136,15 @@ def upload_data_file(
 ) -> PeriodRecord:
     """Publish ``data`` and ``record`` in ``folder`` and return the record as published.
 
-    The data is read back and checked before the record is written. A month that has a record
+    ``folder`` must be the volume folder of ``record.period``, or ``ValueError`` is raised before
+    anything is written.
+
+    The data is read back and checked before the record is written. A period that has a record
     raises ``FileExistsError`` unless ``overwrite`` is true. Data without a record, left by an
     interrupted upload, is replaced. A ``ChecksumError`` means that no record was written; after
     an ``overwrite``, the earlier record then no longer matches the data and downloads refuse it.
     """
+    _check_folder(folder, record.period)
     data_path = f"{folder}/{DATA_NAME}"
     record_path = f"{folder}/{RECORD_NAME}"
     published = replace(record, file=DATA_NAME)
@@ -106,11 +165,10 @@ def download_data_file(files: Files, folder: str, destination: Path) -> PeriodRe
     """Write ``data.parquet`` and ``record.json`` from ``folder`` into ``destination``.
 
     Local files are put in place only when the data matches the record's checksum; otherwise
-    ``ChecksumError`` is raised. A month without a record raises ``NotFound``.
+    ``ChecksumError`` is raised. A period without a record raises ``NotFound``.
     """
-    with _open_remote(files, f"{folder}/{RECORD_NAME}") as stream:
-        payload = stream.read()
-    record = PeriodRecord(**json.loads(payload))
+    payload = _read_payload(files, folder)
+    record = _parse_record(payload)
     destination.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination) as temporary:
         data = Path(temporary) / DATA_NAME

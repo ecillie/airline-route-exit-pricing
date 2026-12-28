@@ -1,3 +1,5 @@
+import hashlib
+
 import pandas as pd
 import pytest
 import requests
@@ -47,6 +49,7 @@ def test_saves_the_27_months_with_a_manifest_entry(tmp_path):
     assert record.rows == 27
     assert record.url == session.urls[0]
     assert session.urls[0].endswith("?id=WPU057203")
+    assert record.source_sha256 == hashlib.sha256(session.text.encode()).hexdigest()
 
 
 def test_a_recorded_file_is_not_fetched_twice(tmp_path):

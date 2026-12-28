@@ -86,8 +86,25 @@ class _JsonFormatter(logging.Formatter):
         return json.dumps(entry, default=str)
 
 
+class _RootHandler(logging.Handler):
+    """Stands on the root logger so that ``logging.debug`` and its siblings add no other there.
+
+    The Databricks SDK calls them, and the handler they add would print every package message a
+    second time. A handler there also silences Python's fallback, so this one calls it for the
+    warnings and errors of other libraries.
+    """
+
+    def emit(self, record: logging.LogRecord) -> None:
+        ours = record.name == _warnings_logger.name or (
+            record.name.partition(".")[0] == _package_logger.name
+        )
+        if not ours and logging.lastResort is not None:
+            logging.lastResort.handle(record)
+
+
 _package_logger = logging.getLogger(__name__.partition(".")[0])
 _warnings_logger = logging.getLogger("py.warnings")
+_root_guard = _RootHandler(logging.WARNING)
 
 _terminal = _TerminalHandler(logging.INFO)
 _terminal.setFormatter(_TextFormatter())
@@ -109,6 +126,7 @@ def configure(*, debug: bool = False) -> Path | None:
     global _file, _file_failed
     if debug:
         _terminal.setLevel(logging.DEBUG)
+    logging.root.addHandler(_root_guard)
     logging.captureWarnings(True)
     _warnings_logger.addHandler(_terminal)
     if _file is None and not _file_failed:
@@ -130,6 +148,7 @@ def configure(*, debug: bool = False) -> Path | None:
 def reset() -> None:
     """Close and remove everything ``configure`` added. For tests."""
     global _file, _file_failed
+    logging.root.removeHandler(_root_guard)
     logging.captureWarnings(False)
     _warnings_logger.removeHandler(_terminal)
     if _file is not None:
