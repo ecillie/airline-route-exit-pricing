@@ -12,7 +12,7 @@ from airline_research.cleaning.output import read_table
 from airline_research.cleaning.route_exits import run as run_module
 from airline_research.cleaning.route_exits import run_route_exits
 from airline_research.ingestion.common.manifest import record_period
-from airline_research.ingestion.on_time import ON_TIME_SCHEMA
+from airline_research.ingestion.on_time import MARKETING_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
 from airline_research.route_exits import data as route_data
 from airline_research.route_exits.domain import MonthlyExitOptions
@@ -51,13 +51,13 @@ def segment(year, origin, destination, departures=5.0, service_class="F"):
 
 def flight(month, origin, destination, marketing="AA", cancelled=0.0):
     return {
-        "YEAR": 2021,
-        "MONTH": month,
-        "ORIGIN": origin,
-        "DEST": destination,
-        "MKT_UNIQUE_CARRIER": marketing,
-        "OP_UNIQUE_CARRIER": "MQ",
-        "CANCELLED": cancelled,
+        "Year": 2021,
+        "Month": month,
+        "Origin": origin,
+        "Dest": destination,
+        "Marketing_Airline_Network": marketing,
+        "Operating_Airline": "MQ",
+        "Cancelled": cancelled,
     }
 
 
@@ -82,7 +82,7 @@ def write_t100(folder):
 def write_on_time(folder):
     return write_periods(
         folder,
-        ON_TIME_SCHEMA,
+        MARKETING_SCHEMA,
         {
             "2021-01": [flight(1, "ORD", "ATL"), flight(1, "ATL", "ORD")],
             "2021-02": [flight(2, "DFW", "AUS", cancelled=1.0), flight(2, "BOS", "JFK", "ZZ")],

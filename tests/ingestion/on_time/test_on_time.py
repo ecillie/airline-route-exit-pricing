@@ -9,22 +9,8 @@ import requests
 
 from airline_research.ingestion import on_time
 from airline_research.ingestion.common.manifest import read_manifest, record_period
-from airline_research.ingestion.on_time.schema import MARKETING_SCHEMA, ON_TIME_SCHEMA
+from airline_research.ingestion.on_time.schema import MARKETING_SCHEMA
 
-EXPECTED_TYPES = {
-    "YEAR": pa.int32(),
-    "MONTH": pa.int32(),
-    "MKT_UNIQUE_CARRIER": pa.string(),
-    "OP_UNIQUE_CARRIER": pa.string(),
-    "ORIGIN": pa.string(),
-    "DEST": pa.string(),
-    "DEP_DELAY_NEW": pa.float64(),
-    "DEP_DEL15": pa.float64(),
-    "ARR_DELAY_NEW": pa.float64(),
-    "ARR_DEL15": pa.float64(),
-    "CANCELLED": pa.float64(),
-    "DIVERTED": pa.float64(),
-}
 BASE = "https://www.transtats.bts.gov/PREZIP/On_Time_Marketing_Carrier_On_Time_Performance_"
 
 
@@ -113,11 +99,6 @@ def today(monkeypatch):
 
 def saved(folder):
     return sorted(p.name for p in folder.rglob("*") if p.is_file())
-
-
-def test_read_schema_pins_every_column_name_and_type():
-    assert ON_TIME_SCHEMA.names == list(EXPECTED_TYPES)
-    assert {f.name: f.type for f in ON_TIME_SCHEMA} == EXPECTED_TYPES
 
 
 def test_a_month_is_saved_with_all_columns_and_the_zip_url(tmp_path):
@@ -260,41 +241,41 @@ def write_months(folder, periods):
     for period in periods:
         year, month = map(int, period.split("-"))
         rows = [
-            {"YEAR": year, "MONTH": month, "DEP_DELAY_NEW": 5.0, "CANCELLED": 0.0, "ARR_DEL15": 0},
-            {"YEAR": year, "MONTH": month, "CANCELLED": 1.0},
+            {"Year": year, "Month": month, "DepDelayMinutes": 5.0, "Cancelled": 0.0, "ArrDel15": 0},
+            {"Year": year, "Month": month, "Cancelled": 1.0},
         ]
         staged = folder / f".{period}.stage"
-        pq.write_table(pa.Table.from_pylist(rows, schema=ON_TIME_SCHEMA), staged)
+        pq.write_table(pa.Table.from_pylist(rows, schema=MARKETING_SCHEMA), staged)
         record_period(folder, period, staged, rows=2, url="synthetic", downloaded_at="2024-01-01")
     return folder
 
 
 def test_read_returns_only_requested_columns_in_schema_types(tmp_path):
     write_months(tmp_path, ["2021-03", "2021-04"])
-    subset = ["YEAR", "MONTH", "CANCELLED"]
+    subset = ["Year", "Month", "Cancelled"]
 
     frame = on_time.read_on_time(tmp_path, ["2021-03", "2021-04"], subset)
 
     assert list(frame.columns) == subset
     assert len(frame) == 4
-    assert sorted(frame["MONTH"].unique()) == [3, 4]
-    assert str(frame["YEAR"].dtype) == "int32"
-    assert sorted(frame["CANCELLED"].unique()) == [0.0, 1.0]
+    assert sorted(frame["Month"].unique()) == [3, 4]
+    assert str(frame["Year"].dtype) == "int64"
+    assert sorted(frame["Cancelled"].unique()) == [0.0, 1.0]
 
 
 def test_read_keeps_nulls_of_cancelled_flights(tmp_path):
     write_months(tmp_path, ["2021-03"])
 
-    frame = on_time.read_on_time(tmp_path, ["2021-03"], ["DEP_DELAY_NEW", "ARR_DEL15"])
+    frame = on_time.read_on_time(tmp_path, ["2021-03"], ["DepDelayMinutes", "ArrDel15"])
 
-    assert frame["DEP_DELAY_NEW"].isna().sum() == 1
-    assert frame["ARR_DEL15"].isna().sum() == 1
+    assert frame["DepDelayMinutes"].isna().sum() == 1
+    assert frame["ArrDel15"].isna().sum() == 1
 
 
 def test_read_without_columns_returns_all(tmp_path):
     write_months(tmp_path, ["2021-03"])
 
-    assert list(on_time.read_on_time(tmp_path, ["2021-03"]).columns) == list(EXPECTED_TYPES)
+    assert list(on_time.read_on_time(tmp_path, ["2021-03"]).columns) == MARKETING_SCHEMA.names
 
 
 def test_read_names_period_missing_from_manifest(tmp_path):
@@ -305,7 +286,7 @@ def test_read_names_period_missing_from_manifest(tmp_path):
 
 
 def test_read_no_periods_returns_empty_frame_with_requested_columns(tmp_path):
-    frame = on_time.read_on_time(tmp_path, [], ["YEAR"])
+    frame = on_time.read_on_time(tmp_path, [], ["Year"])
 
-    assert list(frame.columns) == ["YEAR"]
+    assert list(frame.columns) == ["Year"]
     assert frame.empty

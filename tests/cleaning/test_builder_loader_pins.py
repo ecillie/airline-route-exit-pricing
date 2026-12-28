@@ -17,7 +17,7 @@ from airline_research.cleaning import flights
 from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.common.periods import expand
 from airline_research.ingestion.db1b import DB1B_SCHEMA
-from airline_research.ingestion.on_time import ON_TIME_SCHEMA
+from airline_research.ingestion.on_time import MARKETING_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
 
 
@@ -280,13 +280,13 @@ def test_load_db1b_pins_nulls_that_raise(tmp_path, row, error, message):
 
 def flight(marketing, operating, origin, destination, cancelled=0.0, year=2021, month=1):
     return {
-        "YEAR": year,
-        "MONTH": month,
-        "MKT_UNIQUE_CARRIER": marketing,
-        "OP_UNIQUE_CARRIER": operating,
-        "ORIGIN": origin,
-        "DEST": destination,
-        "CANCELLED": cancelled,
+        "Year": year,
+        "Month": month,
+        "Marketing_Airline_Network": marketing,
+        "Operating_Airline": operating,
+        "Origin": origin,
+        "Dest": destination,
+        "Cancelled": cancelled,
     }
 
 
@@ -300,7 +300,7 @@ def write_on_time(raw, extra_january, extra_february=()):
     periods["2021-01"] += extra_january
     periods["2021-02"] += extra_february
     periods["2020-12"] = periods["2026-01"] = [flight("AA", "MQ", "JFK", "LAX")]
-    write_periods(raw / "on_time", ON_TIME_SCHEMA, periods)
+    write_periods(raw / "on_time", MARKETING_SCHEMA, periods)
 
 
 @pytest.fixture

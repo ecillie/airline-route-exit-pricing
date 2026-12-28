@@ -14,7 +14,7 @@ from airline_research.cleaning.output import read_table
 from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.common.periods import expand
 from airline_research.ingestion.db1b import DB1B_SCHEMA
-from airline_research.ingestion.on_time import ON_TIME_SCHEMA
+from airline_research.ingestion.on_time import MARKETING_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
 
 TABLE = "route_quarters"
@@ -37,13 +37,13 @@ def write_periods(folder, schema, periods):
 def flight(period, carrier):
     year, month = map(int, period.split("-"))
     return {
-        "YEAR": year,
-        "MONTH": month,
-        "MKT_UNIQUE_CARRIER": carrier,
-        "OP_UNIQUE_CARRIER": carrier,
-        "ORIGIN": "BOS",
-        "DEST": "MIA",
-        "CANCELLED": 0.0,
+        "Year": year,
+        "Month": month,
+        "Marketing_Airline_Network": carrier,
+        "Operating_Airline": carrier,
+        "Origin": "BOS",
+        "Dest": "MIA",
+        "Cancelled": 0.0,
     }
 
 
@@ -81,7 +81,7 @@ def write_sources(raw):
     """Every period the merge reads; in 2021Q1, HA has no departures and no passengers."""
     write_periods(
         raw / "on_time",
-        ON_TIME_SCHEMA,
+        MARKETING_SCHEMA,
         {
             period: [flight(period, "ZZ")] + ([flight(period, "HA")] if period == "2021-01" else [])
             for period in expand("month", "2021-01", "2025-12")

@@ -1,4 +1,5 @@
 import io
+import re
 import zipfile
 
 import pandas as pd
@@ -8,42 +9,43 @@ import pytest
 from airline_research.business_model import data as business_data
 from airline_research.cleaning import flights
 from airline_research.ingestion.common.manifest import read_manifest
-from airline_research.ingestion.on_time import ON_TIME_SCHEMA, download_on_time
+from airline_research.ingestion.on_time import MARKETING_SCHEMA, download_on_time
 from airline_research.ingestion.run_all import run_all
 from airline_research.route_exits import data as route_data
 from airline_research.route_exits import download as route_download
 from airline_research.route_exits.domain import MonthlyExitOptions
 
 BASE = {
-    "MKT_UNIQUE_CARRIER": "AA",
-    "OP_UNIQUE_CARRIER": "MQ",
-    "ORIGIN": "DFW",
-    "DEST": "LAX",
-    "DEP_DELAY_NEW": "5.00",
-    "DEP_DEL15": "0.00",
-    "ARR_DELAY_NEW": "12.00",
-    "ARR_DEL15": "0.00",
-    "CANCELLED": "0.00",
-    "DIVERTED": "0.00",
+    "Marketing_Airline_Network": "AA",
+    "Operating_Airline": "MQ",
+    "Origin": "DFW",
+    "Dest": "LAX",
+    "DepDelayMinutes": "5.00",
+    "DepDel15": "0.00",
+    "ArrDelayMinutes": "12.00",
+    "ArrDel15": "0.00",
+    "Cancelled": "0.00",
+    "Diverted": "0.00",
 }
 
 
 def make_zip(year: int, month: int, rows: list[dict[str, str]]) -> bytes:
-    lines = [",".join(ON_TIME_SCHEMA.names)]
+    lines = [",".join(MARKETING_SCHEMA.names) + ","]
     for overrides in rows:
-        values = {**BASE, **overrides, "YEAR": str(year), "MONTH": str(month)}
-        lines.append(",".join(values[name] for name in ON_TIME_SCHEMA.names))
+        values = {**BASE, **overrides, "Year": str(year), "Month": str(month)}
+        lines.append(",".join(values.get(name, "") for name in MARKETING_SCHEMA.names) + ",")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("T_ONTIME_MARKETING.csv", "\n".join(lines) + "\n")
+        archive.writestr("On_Time.csv", "\n".join(lines) + "\n")
     return buffer.getvalue()
 
 
 class FakeResponse:
-    def __init__(self, body: bytes = b"", text: str = "", url: str = ""):
+    status_code = 200
+
+    def __init__(self, body: bytes, downloaded):
         self.body = body
-        self.text = text
-        self.url = url
+        self.downloaded = downloaded
 
     def __enter__(self):
         return self
@@ -57,19 +59,12 @@ class FakeResponse:
     def iter_content(self, size):
         for i in range(0, len(self.body), size):
             yield self.body[i : i + size]
-
-
-FORM_PAGE = (
-    '<form name="Form1">'
-    '<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="vs" />'
-    '<input type="hidden" name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="gen" />'
-    '<input type="hidden" name="__EVENTVALIDATION" id="__EVENTVALIDATION" value="ev" />'
-    "</form>"
-)
+        # Not reached by the check of whether a month is published, which stops early.
+        self.downloaded()
 
 
 class FakeSession:
-    """Serves one synthetic month per request; rows may differ by (year, month)."""
+    """Serves one synthetic month per zip URL; rows may differ by (year, month)."""
 
     def __init__(self, rows_by_month=None):
         self.rows_by_month = rows_by_month or {}
@@ -77,12 +72,10 @@ class FakeSession:
         self.headers: dict[str, str] = {}
 
     def get(self, url, **kwargs):
-        return FakeResponse(text=FORM_PAGE, url=url)
-
-    def post(self, url, **kwargs):
-        key = (int(kwargs["data"]["cboYear"]), int(kwargs["data"]["cboPeriod"]))
-        self.months.append(key)
-        return FakeResponse(body=make_zip(*key, self.rows_by_month.get(key, [{}])))
+        year, month = map(int, re.search(r"_(\d{4})_(\d+)\.zip$", url).groups())
+        key = (year, month)
+        body = make_zip(*key, self.rows_by_month.get(key, [{}]))
+        return FakeResponse(body, lambda: self.months.append(key))
 
 
 @pytest.fixture
@@ -157,8 +150,8 @@ def test_route_exits_loader_builds_monthly_routes_from_the_manifest_months(folde
     fetch(
         folder,
         {
-            (2021, 1): [{}, {}, {"CANCELLED": "1.00"}, {"ORIGIN": "LAX", "DEST": "DFW"}],
-            (2021, 2): [{}, {"MKT_UNIQUE_CARRIER": "UA", "OP_UNIQUE_CARRIER": "UA"}],
+            (2021, 1): [{}, {}, {"Cancelled": "1.00"}, {"Origin": "LAX", "Dest": "DFW"}],
+            (2021, 2): [{}, {"Marketing_Airline_Network": "UA", "Operating_Airline": "UA"}],
             (2021, 3): [{}],
         },
         "2021-01",
@@ -215,13 +208,13 @@ def test_route_exits_loader_names_a_required_column_missing_under_its_exact_name
     path = folder / "2021-01.parquet"
     table = pq.read_table(path)
     if found is None:
-        table = table.drop_columns(["CANCELLED"])
+        table = table.drop_columns(["Cancelled"])
     else:
-        names = [found if name == "CANCELLED" else name for name in table.column_names]
+        names = [found if name == "Cancelled" else name for name in table.column_names]
         table = table.rename_columns(names)
     pq.write_table(table, path)
 
-    with pytest.raises(ValueError, match="CANCELLED"):
+    with pytest.raises(ValueError, match="Cancelled"):
         route_data.load_marketing_monthly_routes_with_options(
             MonthlyExitOptions(marketing_data=folder)
         )
@@ -245,10 +238,10 @@ def test_manifest_records_one_parquet_per_month(folder):
     assert sorted(read_manifest(folder)) == ["2021-01", "2021-02"]
 
 
-ON_TIME_ROW = {"DEP_DEL15": "0.00", "ARR_DEL15": "0.00"}
-LATE_ROW = {"DEP_DEL15": "1.00", "ARR_DEL15": "1.00"}
-CANCELLED_ROW = {"CANCELLED": "1.00", "DEP_DEL15": "", "ARR_DEL15": ""}
-DIVERTED_ROW = {"DIVERTED": "1.00", "ARR_DEL15": ""}
+ON_TIME_ROW = {"DepDel15": "0.00", "ArrDel15": "0.00"}
+LATE_ROW = {"DepDel15": "1.00", "ArrDel15": "1.00"}
+CANCELLED_ROW = {"Cancelled": "1.00", "DepDel15": "", "ArrDel15": ""}
+DIVERTED_ROW = {"Diverted": "1.00", "ArrDel15": ""}
 
 
 def test_year_limited_ingest_writes_only_into_on_time_and_refetches_when_forced(tmp_path):
@@ -279,7 +272,7 @@ def test_business_model_loader_computes_punctuality_from_the_manifest_months(fol
     rows_by_month = {
         (2021, 1): month_rows,
         (2021, 2): [ON_TIME_ROW, ON_TIME_ROW],
-        (2021, 3): [{"OP_UNIQUE_CARRIER": "ZZ"}],
+        (2021, 3): [{"Operating_Airline": "ZZ"}],
         (2022, 1): month_rows,
     }
     fetch(folder, rows_by_month, "2021-01", "2021-03")
@@ -315,7 +308,7 @@ def test_business_model_loader_computes_punctuality_from_the_manifest_months(fol
 def test_business_model_loader_uses_the_marketing_carrier_when_asked(folder):
     fetch(
         folder,
-        {(2021, 1): [{**LATE_ROW, "MKT_UNIQUE_CARRIER": "UA", "OP_UNIQUE_CARRIER": "MQ"}]},
+        {(2021, 1): [{**LATE_ROW, "Marketing_Airline_Network": "UA", "Operating_Airline": "MQ"}]},
         "2021-01",
         "2021-01",
     )
@@ -353,9 +346,14 @@ def test_flights_cleaning_reads_the_sixty_months_with_integer_keys(tmp_path):
     folder = tmp_path / "on_time"
     rows = [
         {},
-        {"CANCELLED": "1.00"},
-        {"OP_UNIQUE_CARRIER": "OO"},
-        {"ORIGIN": "LAX", "DEST": "DFW", "MKT_UNIQUE_CARRIER": "UA", "OP_UNIQUE_CARRIER": "UA"},
+        {"Cancelled": "1.00"},
+        {"Operating_Airline": "OO"},
+        {
+            "Origin": "LAX",
+            "Dest": "DFW",
+            "Marketing_Airline_Network": "UA",
+            "Operating_Airline": "UA",
+        },
     ]
     rows_by_month = {(year, month): rows for year in range(2021, 2026) for month in range(1, 13)}
     fetch(folder, rows_by_month, "2021-01", "2025-12")

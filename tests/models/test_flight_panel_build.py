@@ -12,7 +12,7 @@ from airline_research.cli import main
 from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.common.periods import expand
 from airline_research.ingestion.db1b import DB1B_SCHEMA
-from airline_research.ingestion.on_time import ON_TIME_SCHEMA
+from airline_research.ingestion.on_time import MARKETING_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
 from airline_research.models import run_all as run_module
 from airline_research.models.flight_panel import build_flight_panel, diagnostics
@@ -89,13 +89,13 @@ def write_sources(raw):
         year, month = map(int, period.split("-"))
         on_time[period] = [
             {
-                "YEAR": year,
-                "MONTH": month,
-                "MKT_UNIQUE_CARRIER": carrier,
-                "OP_UNIQUE_CARRIER": carrier,
-                "ORIGIN": "BOS",
-                "DEST": "MIA",
-                "CANCELLED": 0.0,
+                "Year": year,
+                "Month": month,
+                "Marketing_Airline_Network": carrier,
+                "Operating_Airline": carrier,
+                "Origin": "BOS",
+                "Dest": "MIA",
+                "Cancelled": 0.0,
             }
             # One month of each flown quarter is enough for a route-quarter.
             for carrier in (flying(year, (month + 2) // 3) if month % 3 == 1 else [])
@@ -139,7 +139,7 @@ def write_sources(raw):
         ]
         for period in expand("quarter", "2021Q1", "2025Q2")
     }
-    write_periods(raw / "on_time", ON_TIME_SCHEMA, on_time)
+    write_periods(raw / "on_time", MARKETING_SCHEMA, on_time)
     write_periods(raw / "t100", T100_SCHEMA, t100)
     write_periods(raw / "db1b", DB1B_SCHEMA, db1b)
 

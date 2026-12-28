@@ -17,7 +17,7 @@ from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.custom import ingest_custom
 from airline_research.ingestion.custom.schema import CBD_SCHEMA
 from airline_research.ingestion.db1b import DB1B_SCHEMA
-from airline_research.ingestion.on_time import ON_TIME_SCHEMA
+from airline_research.ingestion.on_time import MARKETING_SCHEMA
 from airline_research.ingestion.p6 import P6_SCHEMA
 from airline_research.ingestion.p10 import P10_SCHEMA
 from airline_research.ingestion.p12 import P12_SCHEMA
@@ -547,14 +547,14 @@ def test_load_db1b_pins_rows(tmp_path, carriers, expected):
 
 def flight(operating, marketing, dep=0.0, arr=0.0, **changes):
     row = {
-        "YEAR": 2021,
-        "MONTH": 1,
-        "OP_UNIQUE_CARRIER": operating,
-        "MKT_UNIQUE_CARRIER": marketing,
-        "DEP_DEL15": dep,
-        "ARR_DEL15": arr,
-        "CANCELLED": 0.0,
-        "DIVERTED": 0.0,
+        "Year": 2021,
+        "Month": 1,
+        "Operating_Airline": operating,
+        "Marketing_Airline_Network": marketing,
+        "DepDel15": dep,
+        "ArrDel15": arr,
+        "Cancelled": 0.0,
+        "Diverted": 0.0,
     }
     return row | changes
 
@@ -565,26 +565,26 @@ def late(**changes):
 
 ONTIME_JAN = [
     flight("MQ", "AA"),
-    flight(" mq ", " aa ", CANCELLED=None, DIVERTED=None),
+    flight(" mq ", " aa ", Cancelled=None, Diverted=None),
     late(),
-    flight("MQ", "AA", CANCELLED=1.0),
-    flight("MQ", "UA", DIVERTED=1.0),
+    flight("MQ", "AA", Cancelled=1.0),
+    flight("MQ", "UA", Diverted=1.0),
     # A null indicator is not filled from the delay while the file has other indicators.
-    flight("MQ", "AA", None, 1.0, DEP_DELAY_NEW=0.0),
+    flight("MQ", "AA", None, 1.0, DepDelayMinutes=0.0),
     flight("OO", "DL"),
     flight("  ", "  "),
-    late(YEAR=None),
-    late(YEAR=2019),
-    late(YEAR=2030),
-    late(MONTH=None),
+    late(Year=None),
+    late(Year=2019),
+    late(Year=2030),
+    late(Month=None),
     flight(None, None, 1.0, 1.0),
 ]
-ONTIME_FEB = [flight("mq", "aa", MONTH=2)]
+ONTIME_FEB = [flight("mq", "aa", Month=2)]
 # No DEP_DEL15 or ARR_DEL15 at all: 15 minutes of delay or more counts as late.
 ONTIME_MAR = [
-    flight("MQ", "AA", None, None, MONTH=3, DEP_DELAY_NEW=14.0, ARR_DELAY_NEW=15.0),
-    flight("MQ", "AA", None, None, MONTH=3, DEP_DELAY_NEW=15.0, ARR_DELAY_NEW=14.0),
-    flight("MQ", "AA", None, None, MONTH=3),
+    flight("MQ", "AA", None, None, Month=3, DepDelayMinutes=14.0, ArrDelayMinutes=15.0),
+    flight("MQ", "AA", None, None, Month=3, DepDelayMinutes=15.0, ArrDelayMinutes=14.0),
+    flight("MQ", "AA", None, None, Month=3),
 ]
 ONTIME_DTYPES = {
     "carrier": "string",
@@ -623,7 +623,7 @@ def test_load_ontime_pins_rows(tmp_path, basis, carriers, expected):
     outside = [late()]
     folder = write_periods(
         tmp_path / "on_time",
-        ON_TIME_SCHEMA,
+        MARKETING_SCHEMA,
         {
             "2020-12": outside,
             "2021-01": ONTIME_JAN,

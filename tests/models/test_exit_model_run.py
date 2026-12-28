@@ -9,7 +9,7 @@ import pytest
 
 from airline_research.cleaning.route_exits import run_route_exits
 from airline_research.ingestion.common.manifest import record_period
-from airline_research.ingestion.on_time import ON_TIME_SCHEMA
+from airline_research.ingestion.on_time import MARKETING_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
 from airline_research.models.route_exits import (
     CarrierLevel,
@@ -73,17 +73,17 @@ def write_raw(raw):
                 }
             )
             flight = {
-                "YEAR": month.year,
-                "MONTH": month.month,
-                "ORIGIN": origin,
-                "DEST": destination,
-                "MKT_UNIQUE_CARRIER": carrier,
-                "OP_UNIQUE_CARRIER": operator,
-                "CANCELLED": 0.0,
+                "Year": month.year,
+                "Month": month.month,
+                "Origin": origin,
+                "Dest": destination,
+                "Marketing_Airline_Network": carrier,
+                "Operating_Airline": operator,
+                "Cancelled": 0.0,
             }
             months.setdefault(str(month), []).extend([flight] * flights)
     t100 = write_periods(raw / "t100", T100_SCHEMA, years)
-    on_time = write_periods(raw / "on_time", ON_TIME_SCHEMA, months)
+    on_time = write_periods(raw / "on_time", MARKETING_SCHEMA, months)
     return t100, on_time
 
 

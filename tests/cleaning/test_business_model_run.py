@@ -16,7 +16,7 @@ from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.custom import ingest_custom
 from airline_research.ingestion.custom.schema import CBD_SCHEMA
 from airline_research.ingestion.db1b import DB1B_SCHEMA
-from airline_research.ingestion.on_time import ON_TIME_SCHEMA
+from airline_research.ingestion.on_time import MARKETING_SCHEMA
 from airline_research.ingestion.p6 import P6_SCHEMA
 from airline_research.ingestion.p10 import P10_SCHEMA
 from airline_research.ingestion.p12 import P12_SCHEMA
@@ -79,14 +79,14 @@ def fare(year, quarter):
 
 def flight(year, month, marketing, late):
     return {
-        "YEAR": year,
-        "MONTH": month,
-        "MKT_UNIQUE_CARRIER": marketing,
-        "OP_UNIQUE_CARRIER": "AA",
-        "DEP_DEL15": late,
-        "ARR_DEL15": late,
-        "CANCELLED": 0.0,
-        "DIVERTED": 0.0,
+        "Year": year,
+        "Month": month,
+        "Marketing_Airline_Network": marketing,
+        "Operating_Airline": "AA",
+        "DepDel15": late,
+        "ArrDel15": late,
+        "Cancelled": 0.0,
+        "Diverted": 0.0,
     }
 
 
@@ -115,7 +115,7 @@ def write_sources(raw):
     )
     write_periods(
         raw / "on_time",
-        ON_TIME_SCHEMA,
+        MARKETING_SCHEMA,
         {
             # The late flight marketed by DL counts only on the operating basis.
             f"{year}-{month:02}": [flight(year, month, "AA", 0.0), flight(year, month, "DL", 1.0)]
