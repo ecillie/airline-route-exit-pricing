@@ -17,7 +17,7 @@ from airline_research.ingestion.common.manifest import (
     read_manifest,
     record_period,
 )
-from airline_research.util.paths import volume_dir
+from airline_research.util.paths import on_time_volume_dir, volume_dir
 
 logger = logging.getLogger(__name__)
 
@@ -26,13 +26,17 @@ class VolumeMismatchError(ValueError):
     """A period's local data differs from the copy in the volume."""
 
 
+def _volume_folder(source: str, period: str) -> str:
+    return on_time_volume_dir(period) if source == "on_time" else volume_dir(source, period)
+
+
 def _local_file(folder: Path, records: dict[str, PeriodRecord], period: str) -> Path:
     record = records.get(period)
     return folder / (record.file if record else f"{period}.parquet")
 
 
 def _check_match(files: storage.Files, source: str, period: str, data: Path) -> None:
-    remote = storage.read_record(files, volume_dir(source, period)).sha256
+    remote = storage.read_record(files, _volume_folder(source, period)).sha256
     local = _sha256(data)
     if local != remote:
         # The custom source is compared only without its CSV, and --force does nothing then.
@@ -68,7 +72,9 @@ def restore(
     for period in wanted:
         folder.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=folder) as temporary:
-            record = storage.download_data_file(files, volume_dir(source, period), Path(temporary))
+            record = storage.download_data_file(
+                files, _volume_folder(source, period), Path(temporary)
+            )
             record_period(
                 folder,
                 period,
@@ -103,6 +109,6 @@ def publish(
             wanted.append((period, data, record))
     for period, data, record in wanted:
         storage.upload_data_file(
-            files, data, record, volume_dir(source, period), overwrite=period in forced
+            files, data, record, _volume_folder(source, period), overwrite=period in forced
         )
     return [period for period, _, _ in wanted]
