@@ -1,6 +1,10 @@
 """Resolve project paths for checkout and installed command execution."""
 
+import re
 from pathlib import Path
+
+# The Databricks volume shared with flight-delay-prediction; see docs/shared-raw-data.md.
+VOLUME_ROOT = "/Volumes/workspace/raw/bts"
 
 
 def checkout_project_root(package_root: Path) -> Path | None:
@@ -47,3 +51,11 @@ def resolve_legacy_default_path(
     if selected != legacy_default:
         return selected
     return default_project_root().joinpath(*relative_parts)
+
+
+def on_time_volume_dir(period: str) -> str:
+    """The volume folder of one On-Time month, given as ``YYYY-MM``."""
+    if (match := re.fullmatch(r"([0-9]{4})-(0[1-9]|1[0-2])", period)) is None:
+        raise ValueError(f"Not a YYYY-MM period: {period!r}")
+    year, month = match.groups()
+    return f"{VOLUME_ROOT}/on_time/year={year}/month={month}"
