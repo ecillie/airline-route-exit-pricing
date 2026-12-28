@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -33,6 +34,8 @@ def outcomes() -> list[tuple[str, str | None, str | None]]:
 @pytest.fixture(autouse=True)
 def stages(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every stage prints one line in place of its work."""
+    # ``ingest`` checks the login before its work.
+    monkeypatch.setattr("databricks.sdk.WorkspaceClient", MagicMock)
     for module, service in SERVICES.values():
         monkeypatch.setattr(
             module, "run_all", lambda only=None, *, service=service, **_: print(service, only)

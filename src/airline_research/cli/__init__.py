@@ -167,6 +167,11 @@ def _build_parser(
         argv=argv,
     )
     thesis_parser.set_defaults(only=None)
+    thesis_parser.add_argument(
+        "--local-only",
+        action="store_true",
+        help="download without the Databricks volume",
+    )
     _add_stage_debug(thesis_parser)
     stage_parsers["thesis"] = thesis_parser
     return parser, stage_parsers
@@ -246,6 +251,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.stage == "thesis":
         for stage_name in _THESIS_STAGES:
             command = [stage_name, "--only", _THESIS_TOPIC]
+            if stage_name == "ingest" and args.local_only:
+                command.append("--local-only")
             main([*command, "--debug"] if args.debug else command)
         return
 
