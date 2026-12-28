@@ -1,16 +1,18 @@
 import hashlib
 import io
 import json
-from dataclasses import asdict, dataclass
+from collections.abc import Iterator
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import BinaryIO
 
 import pytest
 from databricks.sdk.errors import NotFound
+from databricks.sdk.service.files import DirectoryEntry
 
 from airline_research import storage
 from airline_research.ingestion.common.manifest import PeriodRecord
-from airline_research.util.paths import on_time_volume_dir
+from airline_research.util.paths import VOLUME_ROOT, on_time_volume_dir, volume_dir
 
 FOLDER = "/Volumes/workspace/raw/bts/on_time/year=2024/month=08"
 DATA_PATH = f"{FOLDER}/data.parquet"
@@ -42,6 +44,18 @@ class FakeFiles:
         if file_path not in self.stored:
             raise NotFound(file_path)
         return Response(io.BytesIO(self.stored[file_path]))
+
+    def list_directory_contents(self, directory_path: str) -> Iterator[DirectoryEntry]:
+        prefix = f"{directory_path}/"
+        children = {
+            path.removeprefix(prefix).partition("/")[0]: "/" in path.removeprefix(prefix)
+            for path in self.stored
+            if path.startswith(prefix)
+        }
+        if not children:
+            raise NotFound(directory_path)
+        for name, is_directory in children.items():
+            yield DirectoryEntry(name=name, path=prefix + name, is_directory=is_directory)
 
 
 def local_month(tmp_path: Path, content: bytes = CONTENT) -> tuple[Path, PeriodRecord]:
@@ -152,3 +166,57 @@ def test_volume_folder_of_a_month() -> None:
 def test_volume_folder_refuses_other_text(period: str) -> None:
     with pytest.raises(ValueError):
         on_time_volume_dir(period)
+
+
+def test_published_periods_are_sorted_and_skip_folders_without_a_record(tmp_path: Path) -> None:
+    files = FakeFiles()
+    data, record = local_month(tmp_path)
+    for period in ("2024", "2023"):
+        storage.upload_data_file(
+            files, data, replace(record, period=period), volume_dir("gdp", period)
+        )
+    files.stored[f"{volume_dir('gdp', '2022')}/data.parquet"] = CONTENT
+
+    assert storage.published_periods(files, "gdp") == ["2023", "2024"]
+
+
+def test_a_source_without_a_folder_has_no_published_periods() -> None:
+    assert storage.published_periods(FakeFiles(), "gdp") == []
+
+
+def test_record_is_read_without_the_data(tmp_path: Path) -> None:
+    files = FakeFiles()
+    data, record = local_month(tmp_path)
+    published = storage.upload_data_file(files, data, record, FOLDER)
+    del files.stored[DATA_PATH]
+
+    assert storage.read_record(files, FOLDER) == published
+
+
+def test_reading_the_record_of_an_unpublished_period_raises_not_found() -> None:
+    with pytest.raises(NotFound):
+        storage.read_record(FakeFiles(), volume_dir("gdp", "2024"))
+
+
+@pytest.mark.parametrize(
+    "folder",
+    [
+        volume_dir("gdp", "2024-09"),
+        on_time_volume_dir("2024-09"),
+        volume_dir("on_time", "2024-08"),
+        volume_dir("..", "2024-08"),
+        f"{VOLUME_ROOT}/period=2024-08",
+        f"{volume_dir('gdp', '2024-08')}/extra",
+        "/Volumes/workspace/raw/other/gdp/period=2024-08",
+    ],
+)
+def test_upload_refuses_a_folder_of_another_period_before_writing(
+    tmp_path: Path, folder: str
+) -> None:
+    files = FakeFiles()
+    data, record = local_month(tmp_path)
+
+    with pytest.raises(ValueError, match="not a volume folder"):
+        storage.upload_data_file(files, data, record, folder)
+
+    assert files.stored == {}
