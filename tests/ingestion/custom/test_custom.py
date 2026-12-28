@@ -116,13 +116,23 @@ def test_read_accepts_again_after_reingest(tmp_path):
     assert len(read_custom(tmp_path)) == 1
 
 
-def test_read_refuses_when_csv_is_gone(tmp_path):
+def test_read_accepts_the_parquet_when_csv_is_gone(tmp_path):
     csv = write_csv(tmp_path / "airport_cbd_distances.csv")
     ingest_custom(csv, tmp_path)
     csv.unlink()
 
+    assert len(read_custom(tmp_path)) == 2
+
+
+@pytest.mark.parametrize("damage", [lambda p: p.unlink(), lambda p: p.write_bytes(b"other")])
+def test_read_refuses_a_missing_or_damaged_parquet_without_csv(tmp_path, damage):
+    csv = write_csv(tmp_path / "airport_cbd_distances.csv")
+    ingest_custom(csv, tmp_path)
+    csv.unlink()
+    damage(tmp_path / "airport_cbd_distances.parquet")
+
     with pytest.raises(
-        ValueError, match=r"is missing.*uv run airline-research ingest --only custom"
+        ValueError, match=r"missing or damaged.*uv run airline-research ingest --only custom"
     ):
         read_custom(tmp_path)
 
