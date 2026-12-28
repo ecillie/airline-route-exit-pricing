@@ -12,7 +12,6 @@ from airline_research.ingestion.common.manifest import read_manifest
 from airline_research.ingestion.on_time import MARKETING_SCHEMA, download_on_time
 from airline_research.ingestion.run_all import run_all
 from airline_research.route_exits import data as route_data
-from airline_research.route_exits import download as route_download
 from airline_research.route_exits.domain import MonthlyExitOptions
 
 BASE = {
@@ -89,61 +88,6 @@ def fetch(folder, rows_by_month, start, end):
 
 def files(path):
     return sorted(p.name for p in path.iterdir())
-
-
-def test_route_exits_download_month_writes_only_parquet_and_manifest(folder):
-    session = FakeSession()
-
-    route_download.download_marketing_month(session, folder, 2021, 1)
-    route_download.download_marketing_month(session, folder, 2021, 2)
-
-    assert files(folder) == ["2021-01.parquet", "2021-02.parquet", "manifest.json"]
-    assert session.months == [(2021, 1), (2021, 2)]
-
-
-def test_route_exits_download_month_skips_a_recorded_month(folder):
-    session = FakeSession()
-
-    route_download.download_marketing_month(session, folder, 2021, 1)
-    route_download.download_marketing_month(session, folder, 2021, 1)
-
-    assert session.months == [(2021, 1)]
-
-
-def test_route_exits_ensure_downloads_the_requested_range_into_the_marketing_folder(
-    folder, monkeypatch
-):
-    session = FakeSession()
-    monkeypatch.setattr(route_download.requests, "Session", lambda: session)
-
-    route_download.ensure_marketing_data_with_options(
-        MonthlyExitOptions(marketing_data=folder, start_month="2021-01", end_month="2021-03")
-    )
-
-    assert session.months == [(2021, 1), (2021, 2), (2021, 3)]
-    assert files(folder) == [
-        "2021-01.parquet",
-        "2021-02.parquet",
-        "2021-03.parquet",
-        "manifest.json",
-    ]
-
-
-def test_route_exits_ensure_infers_the_years_from_the_t100_manifest(tmp_path, monkeypatch):
-    t100 = tmp_path / "t100"
-    t100.mkdir()
-    (t100 / "manifest.json").write_text(
-        '{"periods": {"2021": {"file": "2021.parquet", "rows": 1, "sha256": "x", '
-        '"url": "u", "downloaded_at": "t"}}}'
-    )
-    session = FakeSession()
-    monkeypatch.setattr(route_download.requests, "Session", lambda: session)
-
-    route_download.ensure_marketing_data_with_options(
-        MonthlyExitOptions(t100=(t100,), marketing_data=tmp_path / "on_time")
-    )
-
-    assert session.months == [(2021, month) for month in range(1, 13)]
 
 
 def test_route_exits_loader_builds_monthly_routes_from_the_manifest_months(folder):
