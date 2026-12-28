@@ -105,24 +105,45 @@ def read_record(files: Files, folder: str) -> PeriodRecord:
     return _parse_record(_read_payload(files, folder))
 
 
+def _partitions(files: Files, folder: str, prefix: str) -> list[str]:
+    """The values of the ``prefix`` folders in ``folder``; a missing folder has none."""
+    try:
+        entries = list(files.list_directory_contents(folder))
+    except NotFound:
+        return []
+    return [
+        entry.name.removeprefix(prefix)
+        for entry in entries
+        if entry.is_directory and entry.name and entry.name.startswith(prefix)
+    ]
+
+
+def _on_time_folders(files: Files) -> dict[str, str]:
+    """Each On-Time month that has a folder, as ``YYYY-MM``, with that folder."""
+    root = f"{VOLUME_ROOT}/on_time"
+    folders = {}
+    for year in _partitions(files, root, "year="):
+        for month in _partitions(files, f"{root}/year={year}", "month="):
+            period = f"{year}-{month}"
+            with contextlib.suppress(ValueError):
+                folders[period] = on_time_volume_dir(period)
+    return folders
+
+
 def published_periods(files: Files, source: str) -> list[str]:
     """The periods of ``source`` that have a record, sorted.
 
-    A source with no folder has none. On-Time is laid out by year and month and is not listed.
+    A source with no folder has none. On-Time periods are months, given as ``YYYY-MM``.
     """
-    try:
-        entries = list(files.list_directory_contents(f"{VOLUME_ROOT}/{source}"))
-    except NotFound:
-        return []
-    periods = (
-        entry.name.removeprefix("period=")
-        for entry in entries
-        if entry.is_directory and entry.name and entry.name.startswith("period=")
-    )
+    if source == "on_time":
+        folders = _on_time_folders(files)
+    else:
+        periods = _partitions(files, f"{VOLUME_ROOT}/{source}", "period=")
+        folders = {period: volume_dir(source, period) for period in periods}
     return sorted(
         period
-        for period in periods
-        if _is_published(files, f"{volume_dir(source, period)}/{RECORD_NAME}")
+        for period, folder in folders.items()
+        if _is_published(files, f"{folder}/{RECORD_NAME}")
     )
 
 

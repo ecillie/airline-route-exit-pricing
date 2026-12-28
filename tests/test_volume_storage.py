@@ -184,6 +184,39 @@ def test_a_source_without_a_folder_has_no_published_periods() -> None:
     assert storage.published_periods(FakeFiles(), "gdp") == []
 
 
+def test_published_on_time_months_are_listed_oldest_first(tmp_path: Path) -> None:
+    files = FakeFiles()
+    data, record = local_month(tmp_path)
+    for period in ("2024-02", "2023-12", "2024-01"):
+        storage.upload_data_file(
+            files, data, replace(record, period=period), on_time_volume_dir(period)
+        )
+
+    assert storage.published_periods(files, "on_time") == ["2023-12", "2024-01", "2024-02"]
+
+
+def test_an_on_time_month_without_a_record_is_not_listed(tmp_path: Path) -> None:
+    files = FakeFiles()
+    data, record = local_month(tmp_path)
+    storage.upload_data_file(files, data, record, FOLDER)
+    files.stored[f"{on_time_volume_dir('2024-09')}/data.parquet"] = CONTENT
+    files.stored[f"{on_time_volume_dir('2025-01')}/data.parquet"] = CONTENT
+
+    assert storage.published_periods(files, "on_time") == ["2024-08"]
+
+
+class EmptyFolders(FakeFiles):
+    """A volume whose folders exist but hold nothing."""
+
+    def list_directory_contents(self, directory_path: str) -> Iterator[DirectoryEntry]:
+        yield from ()
+
+
+@pytest.mark.parametrize("files", [FakeFiles(), EmptyFolders()], ids=["missing", "empty"])
+def test_an_on_time_folder_with_nothing_has_no_published_months(files: FakeFiles) -> None:
+    assert storage.published_periods(files, "on_time") == []
+
+
 def test_record_is_read_without_the_data(tmp_path: Path) -> None:
     files = FakeFiles()
     data, record = local_month(tmp_path)
