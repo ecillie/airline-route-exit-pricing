@@ -13,7 +13,10 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--raw-data-dir",
         type=Path,
-        help=f"Raw data folder (default: data/raw); applies to flights only. {EXIT_SOURCE_NOTE}",
+        help=(
+            "Raw data folder, On-Time included (default: data/raw, with On-Time from the "
+            f"shared volume); applies to flights only. {EXIT_SOURCE_NOTE}"
+        ),
     )
     parser.add_argument(
         "--score-path",

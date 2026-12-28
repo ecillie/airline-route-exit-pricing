@@ -40,7 +40,8 @@ uv run airline-research all
 
 To work without Databricks, add `--local-only` to `ingest`, `clean`, `all` or
 `thesis`. `ingest` then keeps On-Time in `data/raw/on_time`, and `clean` and `all`
-read it from there. In Python, the cleaners also
+read it from there. Give the flight panel `--raw-data-dir data/raw`. In Python,
+the cleaners also
 [read On-Time from a folder you give](src/airline_research/cleaning/README.md#on-time).
 
 - `all` runs `clean`, `model`, `robustness` and `visualize`. It does not run
@@ -48,9 +49,9 @@ read it from there. In Python, the cleaners also
 - The thesis rebuild runs, downloads included, with
   `uv run airline-research thesis`. See [the run guide](docs/thesis-construction.md).
 - The combined flight panel (`flight_panel`) is built only when named:
-  `uv run airline-research model --only flight_panel`. It reads On-Time from
-  `data/raw/on_time`, so run
-  `uv run airline-research ingest --only on_time --local-only` first.
+  `uv run airline-research model --only flight_panel`. It reads On-Time from the
+  volume, as cleaning does. See
+  [the methodology](docs/dataset-builder-methodology.md) to build it offline.
 - `ingest` and `thesis` check the login before any download.
 - T-100 and DB1B end in 2025, so 2026 rows of the flight tables have blank T-100
   and DB1B fields.
