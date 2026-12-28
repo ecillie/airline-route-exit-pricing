@@ -78,6 +78,7 @@ class FakeResponse:
     def __init__(self, body: bytes = b"", text: str = "", url: str = ""):
         self.body = body
         self.text = text
+        self.content = text.encode()
         self.url = url
 
     def __enter__(self):
