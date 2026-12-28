@@ -22,8 +22,10 @@ on_time/
 
 `MM` has two digits, for example `month=08`.
 
-This repository does not save On-Time to the volume yet
-([issue #57](https://github.com/ecillie/airline-route-exit-pricing/issues/57)).
+This repository's `ingest` publishes the months from 2021-01 to the newest one
+BTS has published, one at a time. It skips a month that is already in the volume
+unless it is run with `--force`, so a later BTS revision is not picked up on its
+own.
 
 ## Other sources
 
@@ -150,56 +152,37 @@ carriers that year. For every other airline all four are left empty.
 
 ## The 12 columns this repository uses
 
-The pipeline here reads 12 On-Time columns (`ON_TIME_SCHEMA`), downloaded
-today through the BTS web form. Each has this column in the shared file:
+The cleaners here read 12 On-Time columns under these names:
 
-| This repo | Shared file | Type here | Type in shared file | Values that differ, August 2024 |
-| --- | --- | --- | --- | --- |
-| `YEAR` | `Year` | int32 | int64 | 0 |
-| `MONTH` | `Month` | int32 | int64 | 0 |
-| `MKT_UNIQUE_CARRIER` | `Marketing_Airline_Network` | string | string | 0 |
-| `OP_UNIQUE_CARRIER` | `Operating_Airline` | string | string | 0 |
-| `ORIGIN` | `Origin` | string | string | 0 |
-| `DEST` | `Dest` | string | string | 0 |
-| `DEP_DELAY_NEW` | `DepDelayMinutes` | float64 | float64 | 0 |
-| `DEP_DEL15` | `DepDel15` | float64 | float64 | 0 |
-| `ARR_DELAY_NEW` | `ArrDelayMinutes` | float64 | float64 | 0 |
-| `ARR_DEL15` | `ArrDel15` | float64 | float64 | 0 |
-| `CANCELLED` | `Cancelled` | float64 | float64 | 0 |
-| `DIVERTED` | `Diverted` | float64 | float64 | 0 |
+| Cleaned name | Shared file | Cleaned type | Type in shared file |
+| --- | --- | --- | --- |
+| `year` | `Year` | int32 | int64 |
+| `month` | `Month` | int32 | int64 |
+| `marketing_carrier` | `Marketing_Airline_Network` | string | string |
+| `operating_carrier` | `Operating_Airline` | string | string |
+| `origin` | `Origin` | string | string |
+| `dest` | `Dest` | string | string |
+| `dep_delay_new` | `DepDelayMinutes` | float64 | float64 |
+| `dep_del15` | `DepDel15` | float64 | float64 |
+| `arr_delay_new` | `ArrDelayMinutes` | float64 | float64 |
+| `arr_del15` | `ArrDel15` | float64 | float64 |
+| `cancelled` | `Cancelled` | float64 | float64 |
+| `diverted` | `Diverted` | float64 | float64 |
 
-`DEP_DELAY_NEW` and `ARR_DELAY_NEW` count an early flight as zero, so they are
+`dep_delay_new` and `arr_delay_new` count an early flight as zero, so they are
 `DepDelayMinutes` and `ArrDelayMinutes`, not the signed `DepDelay` and
 `ArrDelay`.
 
+`Marketing_Airline_Network` and `Operating_Airline` are the unique carrier codes,
+as the file's `readme.html` defines them. They stay unique across years, while an
+IATA code can be reused by different carriers.
+
 ### Measured comparison
 
-The web-form download of August 2024 was compared with the full file for the
-same month. The web-form download was made on 2026-12-28 UTC. The full file's
-CSV is dated 2024-10-21 inside its zip, and its zip has SHA-256
+These 12 columns of the August 2024 file were checked against a second BTS
+extract of the same month, made on 2026-12-28 UTC. The full file's CSV is dated
+2024-10-21 inside its zip, and its zip has SHA-256
 `1ca5f66b20a55ab993e10f51ce8c652abd4f56336dc77e8c6b6e86e7c33c6b8e`.
 
-The web form gives no row key, so rows cannot be paired one to one. The
-comparison counts each distinct 12-value row on both sides, with empty values
-kept as empty.
-
-| Measure | Web form | Full file |
-| --- | --- | --- |
-| Rows | 660,639 | 660,639 |
-| Distinct 12-value rows | 290,938 | 290,938 |
-| Rows with no match on the other side | 0 | 0 |
-| Empty `DEP_DELAY_NEW` and `DEP_DEL15`, each | 12,756 | 12,756 |
-| Empty `ARR_DELAY_NEW` and `ARR_DEL15`, each | 15,608 | 15,608 |
-
-There is no difference in any column. For comparison, the signed delay columns
-do not match: 366,074 values differ with `DepDelay` in place of
-`DepDelayMinutes`, and 385,357 with `ArrDelay` in place of `ArrDelayMinutes`.
-
-The data cannot choose between the two carrier code columns in this month:
-`Marketing_Airline_Network` equals `IATA_Code_Marketing_Airline`, and
-`Operating_Airline` equals `IATA_Code_Operating_Airline`, on all 660,639 rows.
-The mapping follows the file's `readme.html`: `Marketing_Airline_Network` and
-`Operating_Airline` are the unique carrier codes, which stay unique across
-years, while an IATA code can be reused by different carriers.
-
-These results cover August 2024 only.
+Both had 660,639 rows and 290,938 distinct 12-value rows, with no row unmatched
+on either side. The check covers August 2024 only.

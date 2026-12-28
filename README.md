@@ -23,15 +23,13 @@ mkdir -p data/raw/custom
 cp /path/to/your-distances.csv data/raw/custom/airport_cbd_distances.csv
 ```
 
-`ingest` also saves the data in the Databricks volume `workspace.raw.bts`, so log
-in first. It uses your default profile, or the one in
-`DATABRICKS_CONFIG_PROFILE`:
+`ingest` saves the data in the Databricks volume `workspace.raw.bts`, and
+cleaning reads On-Time from it, so log in first. Both use your default profile,
+or the one in `DATABRICKS_CONFIG_PROFILE`:
 
 ```bash
 databricks auth login
 ```
-
-To work without Databricks, add `--local-only` to `ingest` or `thesis`.
 
 Then download the data and run the pipeline:
 
@@ -40,14 +38,22 @@ uv run airline-research ingest
 uv run airline-research all
 ```
 
-- `all` runs `clean`, `model`, `robustness` and `visualize`. It does not
-  download, and it stops at the first stage that fails.
+To work without Databricks, add `--local-only` to `ingest`, `clean`, `all` or
+`thesis`. `ingest` then keeps On-Time in `data/raw/on_time`, and `clean` and `all`
+read it from there. In Python, the cleaners also
+[read On-Time from a folder you give](src/airline_research/cleaning/README.md#on-time).
+
+- `all` runs `clean`, `model`, `robustness` and `visualize`. It does not run
+  `ingest`, and it stops at the first stage that fails.
 - The thesis rebuild runs, downloads included, with
   `uv run airline-research thesis`. See [the run guide](docs/thesis-construction.md).
 - The combined flight panel (`flight_panel`) is built only when named:
-  `uv run airline-research model --only flight_panel`.
-- `ingest` and `thesis` check the login before any download. On-Time is not
-  saved to the volume yet.
+  `uv run airline-research model --only flight_panel`. It reads On-Time from
+  `data/raw/on_time`, so run
+  `uv run airline-research ingest --only on_time --local-only` first.
+- `ingest` and `thesis` check the login before any download.
+- T-100 and DB1B end in 2025, so 2026 rows of the flight tables have blank T-100
+  and DB1B fields.
 - Without the CSV, `ingest` keeps the distances already saved, on disk or in the
   volume. With none, it reports a failure for `custom` and exits with an error.
   The other sources still download, and distance measures stay blank.

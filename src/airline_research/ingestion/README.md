@@ -1,8 +1,9 @@
 # Ingestion
 
-Downloads the raw BTS and FRED data and converts it to Parquet, one folder per
-source under `data/raw/`. Only this stage downloads; `all` does not run it. It
-also saves the data in the shared Databricks volume.
+Downloads the raw BTS and FRED data, converts it to Parquet and saves it in the
+shared Databricks volume. Sources other than On-Time also keep a copy under
+`data/raw/`, one folder per source. Only this stage downloads from BTS and FRED;
+`all` does not run it.
 
 ## Download
 
@@ -17,7 +18,7 @@ uv run airline-research ingest --local-only     # without the volume
 
 | Source | Data | Default range |
 | --- | --- | --- |
-| `on_time` | Marketing Carrier On-Time | 2021-01 to 2025-12 |
+| `on_time` | Marketing Carrier On-Time | 2021-01 to the latest published month |
 | `t100` | T-100 Domestic Segment | 2021 to 2025 |
 | `t100_mark` | T-100 Domestic Market | 2021 to 2023 |
 | `db1b` | DB1B Market | 2021Q1 to 2025Q2 |
@@ -40,10 +41,18 @@ uv run airline-research ingest --local-only     # without the volume
 `ingest` and `thesis` use the volume `workspace.raw.bts` by default. They check
 the login before any download and stop if the volume cannot be read; log in with
 `databricks auth login`. `--local-only` keeps everything on disk. The layout is
-in [the shared format](../../../docs/shared-raw-data.md). `on_time` is not saved
-to the volume yet
-([issue #57](https://github.com/ecillie/airline-route-exit-pricing/issues/57));
-it stays on disk, and the format keeps its `year=`/`month=` layout.
+in [the shared format](../../../docs/shared-raw-data.md).
+
+`on_time` comes from the BTS Marketing Carrier On-Time monthly zips:
+
+- Each run asks BTS which month is the newest.
+- A month the volume lacks is downloaded, uploaded and deleted before the next
+  one starts, so none is kept under `data/raw/`. A run that stops keeps the
+  months already uploaded.
+- A month already in the volume is skipped, even if BTS has since revised it.
+  `--only on_time --force` downloads it again and replaces the volume copy.
+- [Cleaning](../cleaning/README.md#on-time) reads the months from the volume.
+- With `--local-only`, the months are kept in `data/raw/on_time` instead.
 
 For every other source:
 
@@ -91,6 +100,9 @@ uv run airline-research ingest --only custom
   Parquet, on disk or in the volume, it reports a failure for `custom`.
 
 ## Storage rules
+
+These cover the files under `data/raw/`; `on_time` has them only with
+`--local-only`.
 
 - Each source folder has a `manifest.json` with each period's file, row count,
   SHA-256, source URL and download time.
