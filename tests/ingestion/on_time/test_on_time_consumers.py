@@ -330,6 +330,7 @@ def test_flights_cleaning_reads_the_sixty_months_with_integer_keys(tmp_path):
 
 def test_flights_cleaning_names_a_month_missing_from_the_manifest(tmp_path):
     fetch(tmp_path / "on_time", {}, "2021-01", "2021-01")
+    fetch(tmp_path / "on_time", {}, "2021-03", "2021-03")
 
     with pytest.raises(ValueError, match="2021-02"):
         flights.build_ontime_route_quarters(tmp_path)
