@@ -68,13 +68,19 @@ def _open_zip(http: requests.Session, period: str) -> Generator[Iterator[bytes] 
         yield chain([head], chunks)
 
 
-def _published(http: requests.Session, target: Path, missing: list[str]) -> list[str]:
+def wanted_months(start: str | None = None, end: str | None = None) -> list[str]:
+    """The months from ``start`` to ``end``, by default the whole range, none past this month."""
+    first, current = default_range()
+    months = expand("month", start or first, end or current)
+    return [period for period in months if period <= current]
+
+
+def published_months(http: requests.Session, missing: list[str], recorded: str) -> list[str]:
     """Those of ``missing`` (oldest first) up to the newest month BTS has published.
 
-    Months are asked about newest first. None up to the newest recorded month is asked about,
-    because BTS had already published those.
+    Months are asked about newest first. None up to ``recorded``, the newest month already kept
+    ("" when there is none), is asked about, because BTS had already published those.
     """
-    recorded = max(read_manifest(target), default="")
     unsure = [period for period in missing if period > recorded]
     for count, period in enumerate(reversed(unsure), start=1):
         with _open_zip(http, period) as chunks:
@@ -88,22 +94,11 @@ def _published(http: requests.Session, target: Path, missing: list[str]) -> list
     return [period for period in missing if period <= recorded]
 
 
-def download_on_time(
-    folder: Path | None = None,
-    *,
-    start: str | None = None,
-    end: str | None = None,
-    session: requests.Session | None = None,
-) -> list[str]:
-    """Fetch each wanted month missing from the manifest; return the periods fetched.
+def download_months(folder: Path, months: list[str], http: requests.Session) -> list[str]:
+    """Save each of ``months`` missing from the manifest of ``folder``; return those fetched.
 
-    The range ends at ``end`` or at the newest month BTS has published, whichever is earlier.
+    A month BTS does not have raises ``RuntimeError``.
     """
-    target = folder if folder is not None else raw_dir() / "on_time"
-    first, current = default_range()
-    months = expand("month", start or first, end or current)
-    missing = missing_periods(target, [period for period in months if period <= current])
-    http = session or requests.Session()
 
     def fetch(period: str, zip_path: Path) -> str:
         with _open_zip(http, period) as chunks:
@@ -118,9 +113,27 @@ def download_on_time(
 
     # The trailing comma on every row of the BTS file makes a column with no name.
     return ingest_periods(
-        target,
-        _published(http, target, missing),
+        folder,
+        months,
         schema=MARKETING_SCHEMA,
         fetch=fetch,
         ignore_columns=("",),
     )
+
+
+def download_on_time(
+    folder: Path | None = None,
+    *,
+    start: str | None = None,
+    end: str | None = None,
+    session: requests.Session | None = None,
+) -> list[str]:
+    """Fetch each wanted month missing from the manifest; return the periods fetched.
+
+    The range ends at ``end`` or at the newest month BTS has published, whichever is earlier.
+    """
+    target = folder if folder is not None else raw_dir() / "on_time"
+    missing = missing_periods(target, wanted_months(start, end))
+    http = session or requests.Session()
+    recorded = max(read_manifest(target), default="")
+    return download_months(target, published_months(http, missing, recorded), http)
