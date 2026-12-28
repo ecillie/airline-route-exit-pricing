@@ -2,10 +2,11 @@
 
 Fixtures are typed Parquet written through the real ingestion schemas and manifest, with messy
 values (null, blank, padded, lowercase) and one row for each filter to drop. Dropped rows carry
-loud values, so a filter that stops applying changes a pinned result. The loaders read a fixed
-period range: every period in it gets a filler row (so a skipped period shows), and the periods
-on either side of it hold rows that must never be read. Some pinned results are quirks, such as
-``" aa "`` staying apart from ``"AA"``; they are current behaviour.
+loud values, so a filter that stops applying changes a pinned result. Every period a loader reads
+gets a filler row (so a skipped period shows). T-100 and DB1B read a fixed range, and the periods
+on either side of it hold rows that must never be read. On-Time reads from 2021-01 to the newest
+month in its folder, so only the month before holds such a row. Some pinned results are quirks,
+such as ``" aa "`` staying apart from ``"AA"``; they are current behaviour.
 """
 
 import pandas as pd
@@ -299,7 +300,7 @@ def write_on_time(raw, extra_january, extra_february=()):
     periods = {period: [filler_flight(period)] for period in expand("month", "2021-01", "2025-12")}
     periods["2021-01"] += extra_january
     periods["2021-02"] += extra_february
-    periods["2020-12"] = periods["2026-01"] = [flight("AA", "MQ", "JFK", "LAX")]
+    periods["2020-12"] = [flight("AA", "MQ", "JFK", "LAX")]
     write_periods(raw / "on_time", MARKETING_SCHEMA, periods)
 
 

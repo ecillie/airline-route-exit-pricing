@@ -1,9 +1,9 @@
 """Pin the merged route-quarter table flight_pipeline returns.
 
 Loader row filters are pinned in test_builder_loader_pins.py, whose helpers also add one ``ZZ``
-AAA-BBB filler per period: on-time in every month of 2021-2025, T-100 in each first quarter,
-DB1B through 2025Q2. These fixtures cover what happens after the filters: the combining of rows
-and months, the carrier crosswalk, the T-100 attribution and its method flag, the three joins
+AAA-BBB filler per period: on-time in every month of 2021-2025 and none later, T-100 in each first
+quarter, DB1B through 2025Q2. These fixtures cover what happens after the filters: the combining of
+rows and months, the carrier crosswalk, the T-100 attribution and its method flag, the three joins
 and the DB1B coverage flag.
 
 Some pinned results are quirks, such as a carrier with no departures being labelled ``direct``.
