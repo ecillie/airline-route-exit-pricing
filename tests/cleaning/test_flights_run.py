@@ -1,5 +1,6 @@
 """The flights run function writes the route-quarter table flight_pipeline returns."""
 
+import logging
 import socket
 from unittest.mock import MagicMock
 
@@ -228,3 +229,26 @@ def test_a_gap_before_the_newest_month_raises_and_writes_no_table(tmp_path):
         run_flights(raw_folder=raw, base_dir=tmp_path / "out")
 
     assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize(
+    ("newest", "partial"),
+    [("2025-12", False), ("2026-02", True), ("2026-03", False), ("2026-04", True)],
+)
+def test_a_run_logs_the_months_read_and_warns_of_a_partial_last_quarter(
+    tmp_path, caplog, newest, partial
+):
+    raw = tmp_path / "raw"
+    write_sources(raw)
+    if newest > "2025-12":
+        write_on_time_months(raw / "on_time", "ZZ", "2026-01", newest)
+    caplog.set_level(logging.INFO, logger="airline_research.cleaning.flights.on_time")
+
+    run_flights(raw_folder=raw, base_dir=tmp_path / "out")
+
+    assert f"On-Time months 2021-01 to {newest}" in caplog.text
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert [("partial" in m and newest in m) for m in warnings] == ([True] if partial else [])
+    written = read_table("flights", TABLE, base_dir=tmp_path / "out")
+    quarters = zip(written["year"], written["quarter"], strict=True)
+    assert max(quarters) == (int(newest[:4]), (int(newest[-2:]) + 2) // 3)

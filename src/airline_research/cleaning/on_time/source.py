@@ -14,6 +14,9 @@ from ...ingestion.common.periods import expand
 from ...ingestion.on_time.download import FIRST_MONTH
 from ...util.paths import VOLUME_ROOT
 
+# The month the volume must reach: one that ends earlier is a backfill that has not finished.
+REQUIRED_THROUGH = "2025-12"
+
 
 class VolumeAccessError(RuntimeError):
     """The Databricks volume could not be read, so On-Time was not fetched."""
@@ -39,7 +42,7 @@ def _published_with_new_client() -> tuple[storage.Files, list[str]]:
 def _check_months(published: list[str]) -> None:
     if not published:
         raise ValueError("The volume has no published On-Time months; run ingest first")
-    expected = expand("month", FIRST_MONTH, max(published[-1], FIRST_MONTH))
+    expected = expand("month", FIRST_MONTH, max(published[-1], REQUIRED_THROUGH))
     if absent := sorted(set(expected) - set(published)):
         raise ValueError(
             f"The volume lacks On-Time months {', '.join(absent)}; run ingest to publish them"
@@ -56,9 +59,10 @@ def on_time_folder(
     volume into a temporary folder that is removed when the block ends; ``files`` is the volume's
     files API, by default that of a new ``WorkspaceClient``.
 
-    ``ValueError`` is raised when the volume has no published month, lacks one between the first
-    month and the newest, or holds data that differs from its recorded checksum. With no ``files``
-    given, ``VolumeAccessError`` is raised when the volume cannot be read.
+    ``ValueError`` is raised when the volume has no published month, lacks one from the first
+    month through ``REQUIRED_THROUGH`` (or through its newest, if later), or holds data that
+    differs from its recorded checksum. With no ``files`` given, ``VolumeAccessError`` is raised
+    when the volume cannot be read.
     """
     if folder is not None:
         yield folder

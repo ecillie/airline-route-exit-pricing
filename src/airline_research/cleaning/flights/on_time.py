@@ -44,6 +44,14 @@ def build_ontime_route_quarters(
     newest = max([FIRST_MONTH, *read_manifest(folder)])
     cleaned_dfs = []
 
+    logger.info("  On-Time months %s to %s", FIRST_MONTH, newest)
+    if int(newest[-2:]) % 3:
+        logger.warning(
+            "  The last quarter is partial: On-Time ends at %s, so that quarter's rows hold "
+            "only some of its months",
+            newest,
+        )
+
     for period in expand("month", FIRST_MONTH, newest):
         logger.info("  Loading On-Time %s...", period)
 

@@ -69,6 +69,9 @@ The key is airport pair (either direction), year, quarter and marketing carrier.
   alone to `data/cleaned/flights/route_quarters.parquet`.
 - T-100 ends in 2025 and DB1B in 2025 Q2. The 2026 rows stay with blank T-100
   and DB1B fields, and `t100_matched` and `db1b_matched` are 0.
+- The last quarter can be partial. When the newest On-Time month is not March,
+  June, September or December, that quarter's rows count only the months read.
+  The rows stay, and the build logs a warning.
 
 ## T-100 operator attribution
 

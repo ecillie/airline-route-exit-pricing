@@ -17,7 +17,7 @@ uv run airline-research clean --only thesis_construction
 published month from the volume `workspace.raw.bts` into a temporary folder that
 those topics share, then removes it. Log in first with `databricks auth login`.
 These topics fail if the volume cannot be read, has no published month, or lacks
-a month between 2021-01 and its newest.
+a month from 2021-01 through 2025-12 or through its newest, if that is later.
 
 To run without the volume, first ingest On-Time to disk:
 
@@ -55,7 +55,9 @@ A plain `clean` leaves out `thesis_construction`; it runs only when named.
 | `thesis_construction` | Drops DB1B bulk fares, also from the passenger totals; no fare trimming |
 
 `route_exits`, `ulcc` and `business_model` read every period their sources hold.
-The `flights` rows for 2026 have blank T-100 and DB1B fields.
+The `flights` rows for 2026 have blank T-100 and DB1B fields. The last quarter
+can be partial: when the newest On-Time month does not end a quarter, its rows
+count only the months read, and the run logs a warning.
 
 ## Rules
 

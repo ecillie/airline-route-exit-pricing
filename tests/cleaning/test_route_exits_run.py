@@ -11,6 +11,7 @@ from test_volume_storage import FakeFiles
 
 from airline_research import storage
 from airline_research.cleaning import output
+from airline_research.cleaning.on_time import source as on_time_source
 from airline_research.cleaning.output import read_table
 from airline_research.cleaning.route_exits import run as run_module
 from airline_research.cleaning.route_exits import run_route_exits
@@ -96,6 +97,8 @@ def write_on_time(folder):
 
 def use_volume(monkeypatch, source):
     """Publish the months of ``source`` to a fake volume behind the Databricks client."""
+    # The few months published here stand for a finished volume.
+    monkeypatch.setattr(on_time_source, "REQUIRED_THROUGH", "2021-01")
     files = FakeFiles()
     for period, record in read_manifest(source).items():
         storage.upload_data_file(files, source / record.file, record, on_time_volume_dir(period))
