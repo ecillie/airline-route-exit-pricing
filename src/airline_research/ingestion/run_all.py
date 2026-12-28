@@ -32,6 +32,7 @@ from .b43.download import DEFAULT_RANGE as B43_RANGE
 from .common import volume_sync
 from .common.manifest import read_manifest
 from .common.periods import Kind, resolve
+from .custom.schema import PERIOD as CBD_PERIOD
 from .db1b.download import DEFAULT_RANGE as DB1B_RANGE
 from .on_time.download import DEFAULT_RANGE as ON_TIME_RANGE
 from .p6.download import DEFAULT_RANGE as P6_RANGE
@@ -73,6 +74,10 @@ def _describe(error: Exception) -> str:
 def _ingest_custom(folder: Path, *, session: requests.Session | None) -> list[str]:
     csv_path = folder / CBD_CSV_NAME
     if not csv_path.is_file():
+        record = read_manifest(folder).get(CBD_PERIOD)
+        if record is not None and (folder / record.file).is_file():
+            logger.info("No CBD distances CSV; keeping %s", record.file)
+            return []
         raise FileNotFoundError(f"No CBD distances CSV; expected it at {csv_path}")
     return [custom.ingest_custom(csv_path, folder)]
 
@@ -273,6 +278,14 @@ def _replace_published(
         )
 
 
+def _differing_from_volume(volume: storage.Files, folder: Path) -> list[str]:
+    """The CBD period, if it is published with data other than what ``folder`` records."""
+    if CBD_PERIOD not in storage.published_periods(volume, "custom"):
+        return []
+    published = storage.read_record(volume, volume_dir("custom", CBD_PERIOD))
+    return [] if read_manifest(folder)[CBD_PERIOD].sha256 == published.sha256 else [CBD_PERIOD]
+
+
 def _sync_source(
     name: str,
     ingest: Callable[..., list[str]],
@@ -284,8 +297,11 @@ def _sync_source(
 ) -> list[str]:
     """Run one source between restoring its folders from the volume and publishing them."""
     sources = _volume_sources(name)
+    # A present CBD CSV decides the data, so the volume copy is neither restored nor compared.
+    from_csv = name == "custom" and (root / name / CBD_CSV_NAME).is_file()
+    skip = [CBD_PERIOD] if from_csv else forced
     for source in sources:
-        volume_sync.restore(volume, source, root / source, skip=forced)
+        volume_sync.restore(volume, source, root / source, skip=skip)
     before = {source: _folder_state(root / source) for source in sources}
     try:
         fetched = _ingest_source(name, ingest, root / name, session=session)
@@ -295,6 +311,8 @@ def _sync_source(
             renewed = _rewritten(root / source, before[source], forced)
             _replace_published(volume, source, root / source, renewed)
         raise
+    if from_csv:
+        forced = _differing_from_volume(volume, root / name)
     for source in sources:
         renewed = _rewritten(root / source, before[source], forced)
         volume_sync.publish(volume, source, root / source, forced=renewed)
@@ -317,7 +335,8 @@ def run_all(
     returns its periods as ``source/period``. It does not take ``force``.
 
     Every other source writes to ``raw_folder / name``. The custom source reads its CSV from its own
-    folder and reconverts it on every run. An unknown ``source`` raises ``ValueError``.
+    folder and reconverts it on every run; without the CSV it keeps the Parquet already there.
+    An unknown ``source`` raises ``ValueError``.
 
     ``start_year`` and ``end_year`` limit the periods of a named source; the one not given stays
     at the source's default. They raise ``ValueError`` for a source without periods. ``force``
@@ -326,7 +345,8 @@ def run_all(
     With ``volume``, each source except ``on_time`` first restores the periods published there
     that are missing on disk, then publishes those the volume lacks; with ``force`` what was
     downloaded again replaces the volume copy. ``thesis_construction`` does this for the folders
-    of its inputs.
+    of its inputs. With the CBD CSV present, its conversion replaces a differing volume copy
+    without ``force``; the CSV itself is not uploaded.
 
     A network or bad-response error is tried ``ATTEMPTS`` times. A source that fails does not
     stop the later ones; ``IngestError`` is raised once all have run.
