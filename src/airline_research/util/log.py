@@ -88,6 +88,9 @@ class _JsonFormatter(logging.Formatter):
 
 _package_logger = logging.getLogger(__name__.partition(".")[0])
 _warnings_logger = logging.getLogger("py.warnings")
+# A handler on the root logger stops ``logging.debug`` and its siblings, which the Databricks SDK
+# calls, from adding one that prints every package message a second time.
+_root_guard = logging.NullHandler()
 
 _terminal = _TerminalHandler(logging.INFO)
 _terminal.setFormatter(_TextFormatter())
@@ -109,6 +112,7 @@ def configure(*, debug: bool = False) -> Path | None:
     global _file, _file_failed
     if debug:
         _terminal.setLevel(logging.DEBUG)
+    logging.root.addHandler(_root_guard)
     logging.captureWarnings(True)
     _warnings_logger.addHandler(_terminal)
     if _file is None and not _file_failed:
@@ -130,6 +134,7 @@ def configure(*, debug: bool = False) -> Path | None:
 def reset() -> None:
     """Close and remove everything ``configure`` added. For tests."""
     global _file, _file_failed
+    logging.root.removeHandler(_root_guard)
     logging.captureWarnings(False)
     _warnings_logger.removeHandler(_terminal)
     if _file is not None:

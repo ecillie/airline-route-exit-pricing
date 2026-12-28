@@ -53,6 +53,20 @@ def test_the_terminal_shows_messages_without_configuration(
     assert re.fullmatch(r"\d\d:\d\d:\d\d INFO  ready\n", capsys.readouterr().err)
 
 
+def test_a_library_logging_on_the_root_logger_repeats_no_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Restored inside the test, before pytest removes its own handlers from the root logger.
+    with monkeypatch.context() as patch:
+        patch.setattr(logging.root, "handlers", [])
+        log.configure()
+
+        logging.debug("library signed in")
+        logger.info("once")
+
+    assert capsys.readouterr().err.count("once") == 1
+
+
 @pytest.mark.parametrize("debug", [False, True])
 def test_debug_is_always_filed_and_shown_only_on_request(
     debug: bool, capsys: pytest.CaptureFixture[str]
