@@ -35,9 +35,15 @@ def _check_match(files: storage.Files, source: str, period: str, data: Path) -> 
     remote = storage.read_record(files, volume_dir(source, period)).sha256
     local = _sha256(data)
     if local != remote:
+        # The custom source is compared only without its CSV, and --force does nothing then.
+        remedy = (
+            "restore the CBD CSV and run ingest again"
+            if source == "custom"
+            else "--force replaces the volume copy"
+        )
         raise VolumeMismatchError(
             f"{source} {period}: the local file has SHA-256 {local}, but the volume has "
-            f"{remote}; --force replaces the volume copy"
+            f"{remote}; {remedy}"
         )
 
 

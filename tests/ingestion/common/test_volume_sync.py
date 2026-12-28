@@ -141,6 +141,23 @@ def test_a_differing_file_without_a_manifest_entry_fails(tmp_path: Path) -> None
     assert contents(folder) == {"2024.parquet": b"local"}
 
 
+def test_a_custom_mismatch_asks_for_the_csv_instead_of_force(tmp_path: Path) -> None:
+    files = FakeFiles()
+    period = "airport_cbd_distances"
+    other = tmp_path / "other_machine" / "custom"
+    record = add_local(other, period, b"volume")
+    storage.upload_data_file(files, other / record.file, record, volume_dir("custom", period))
+    folder = tmp_path / "custom"
+    add_local(folder, period, b"local")
+
+    with pytest.raises(volume_sync.VolumeMismatchError) as error:
+        volume_sync.restore(files, "custom", folder)
+
+    message = str(error.value)
+    assert "restore the CBD CSV and run ingest again" in message
+    assert "--force" not in message
+
+
 def test_a_forced_period_replaces_the_volume_copy(tmp_path: Path) -> None:
     files = FakeFiles()
     add_remote(files, tmp_path, "2024", b"volume")
