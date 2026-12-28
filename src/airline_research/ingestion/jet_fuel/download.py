@@ -1,5 +1,6 @@
 """Download the current monthly jet fuel price index and keep it as one typed Parquet file."""
 
+import hashlib
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,6 +25,20 @@ PERIOD = "jet_fuel"
 DOWNLOAD_COMMAND = "uv run airline-research ingest --only jet_fuel"
 
 
+class _HashingSession(requests.Session):
+    """Send requests through ``session`` and keep the SHA-256 of the last response body."""
+
+    def __init__(self, session: requests.Session) -> None:
+        super().__init__()
+        self._session = session
+        self.sha256 = ""
+
+    def get(self, url, **kwargs):
+        response = self._session.get(url, **kwargs)
+        self.sha256 = hashlib.sha256(response.content).hexdigest()
+        return response
+
+
 def download_jet_fuel(
     folder: Path | None = None,
     *,
@@ -38,7 +53,8 @@ def download_jet_fuel(
     if not missing_periods(target, [PERIOD]):
         return []
 
-    frame = fetch_series(session or requests.Session(), SERIES_ID, MONTHS)
+    hashing = _HashingSession(session or requests.Session())
+    frame = fetch_series(hashing, SERIES_ID, MONTHS)
     table = pa.Table.from_pandas(
         frame.rename(columns={"value": "jet_fuel_price"}),
         schema=JET_FUEL_SCHEMA,
@@ -55,5 +71,6 @@ def download_jet_fuel(
             rows=table.num_rows,
             url=series_url(SERIES_ID),
             downloaded_at=datetime.now(UTC).isoformat(timespec="seconds"),
+            source_sha256=hashing.sha256,
         )
     return [PERIOD]

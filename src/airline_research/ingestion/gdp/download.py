@@ -1,5 +1,6 @@
 """Download quarterly GDP as published on a given date and keep it as one typed Parquet file."""
 
+import hashlib
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -32,6 +33,20 @@ PERIOD = "gdp"
 DOWNLOAD_COMMAND = "uv run airline-research ingest --only gdp"
 
 
+class _HashingSession(requests.Session):
+    """Send requests through ``session`` and keep the SHA-256 of the last response body."""
+
+    def __init__(self, session: requests.Session) -> None:
+        super().__init__()
+        self._session = session
+        self.sha256 = ""
+
+    def get(self, url, **kwargs):
+        response = self._session.get(url, **kwargs)
+        self.sha256 = hashlib.sha256(response.content).hexdigest()
+        return response
+
+
 def download_gdp(
     folder: Path | None = None,
     *,
@@ -48,7 +63,8 @@ def download_gdp(
     if not missing_periods(target, [PERIOD]) and read_manifest(target)[PERIOD].url == url:
         return []
 
-    frame = fetch_series(session or requests.Session(), SERIES_ID, QUARTERS, as_of=as_of)
+    hashing = _HashingSession(session or requests.Session())
+    frame = fetch_series(hashing, SERIES_ID, QUARTERS, as_of=as_of)
     table = pa.Table.from_pandas(
         frame.rename(columns={"value": "gdp"}), schema=GDP_SCHEMA, preserve_index=False
     )
@@ -63,5 +79,6 @@ def download_gdp(
             rows=table.num_rows,
             url=url,
             downloaded_at=datetime.now(UTC).isoformat(timespec="seconds"),
+            source_sha256=hashing.sha256,
         )
     return [PERIOD]

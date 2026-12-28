@@ -1,3 +1,5 @@
+import hashlib
+
 import pandas as pd
 import pytest
 import requests
@@ -47,6 +49,7 @@ def test_saves_the_ten_quarters_with_a_manifest_entry(tmp_path):
     assert record.rows == 10
     assert record.url == session.urls[0]
     assert session.urls[0].endswith("?id=GDP&vintage_date=2025-12-01")
+    assert record.source_sha256 == hashlib.sha256(session.text.encode()).hexdigest()
 
 
 def test_another_date_is_asked_for_and_replaces_the_recorded_one(tmp_path):
