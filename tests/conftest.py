@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 
 import pytest
+from databricks.sdk import WorkspaceClient
 
 from airline_research.util import log
 
@@ -13,3 +14,15 @@ def isolated_logs(
     monkeypatch.setenv(log.LOG_DIR_VARIABLE, str(tmp_path_factory.mktemp("logs")))
     yield
     log.reset()
+
+
+@pytest.fixture(autouse=True)
+def blocked_databricks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail any test that creates a real Databricks client."""
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        # pytest.fail is not an Exception, so error handling in the code under test cannot hide it.
+        pytest.fail("Tests must not create a real Databricks client; pass a fake one instead.")
+
+    # Patching the class also covers modules that imported the name before this fixture ran.
+    monkeypatch.setattr(WorkspaceClient, "__init__", refuse)
