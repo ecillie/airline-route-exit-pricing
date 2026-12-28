@@ -67,6 +67,13 @@ For every other source:
   difference between the Parquet on disk and in the volume is not fixed by
   `--force`; restore the CSV.
 
+## Monthly job
+
+`.github/workflows/monthly-ingest.yml` runs `ingest --only on_time` on the 15th of
+each month, and can be started by hand from the Actions tab. It logs in with the
+`DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID` and `DATABRICKS_CLIENT_SECRET`
+repository secrets. GitHub runs the schedule only from the default branch.
+
 ## Thesis inputs
 
 `--only thesis_construction` makes sure the thesis table's inputs are on disk:
