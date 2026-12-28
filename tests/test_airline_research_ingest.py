@@ -1,4 +1,5 @@
 import io
+import re
 import shutil
 import zipfile
 from urllib.parse import parse_qs, urlsplit
@@ -12,7 +13,6 @@ from airline_research.ingestion import (
     b43,
     custom,
     db1b,
-    on_time,
     p6,
     p10,
     p12,
@@ -20,9 +20,10 @@ from airline_research.ingestion import (
     t100_mark,
 )
 from airline_research.ingestion.common.manifest import read_manifest
+from airline_research.ingestion.on_time.schema import MARKETING_SCHEMA
 
 SCHEMAS = {
-    "on_time": on_time.ON_TIME_SCHEMA,
+    "on_time": MARKETING_SCHEMA,
     "t100": t100.T100_SCHEMA,
     "t100_mark": t100_mark.T100_MARK_SCHEMA,
     "db1b": db1b.DB1B_SCHEMA,
@@ -35,7 +36,6 @@ SCHEMAS = {
 FRED_SOURCES = {"GDP": "gdp", "WPU057203": "jet_fuel"}
 SOURCES = [*SCHEMAS, *FRED_SOURCES.values()]
 FORM_CODES = {
-    "FGK": "on_time",
     "FIM": "t100",
     "FIL": "t100_mark",
     "FMI": "p12",
@@ -65,8 +65,8 @@ def fred_csv(url: str) -> str:
 def make_zip(source: str) -> bytes:
     """A one-row archive of empty cells under the source's real header."""
     names = list(SCHEMAS[source].names)
-    # DB1B rows end in a comma, which reads as an unnamed column.
-    if source == "db1b":
+    # DB1B and On-Time rows end in a comma, which reads as an unnamed column.
+    if source in ("db1b", "on_time"):
         names.append("")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
@@ -75,7 +75,8 @@ def make_zip(source: str) -> bytes:
 
 
 class FakeResponse:
-    def __init__(self, body: bytes = b"", text: str = "", url: str = ""):
+    def __init__(self, body: bytes = b"", text: str = "", url: str = "", status_code: int = 200):
+        self.status_code = status_code
         self.body = body
         self.text = text
         self.content = text.encode()
@@ -106,6 +107,12 @@ class FakeBts:
         self.broken: dict[str, int] = {}
 
     def get(self, url, **kwargs):
+        if "On_Time_Marketing" in url:
+            year, month = map(int, re.search(r"_(\d{4})_(\d+)\.zip$", url).groups())
+            # BTS has published up to December 2025.
+            if year > 2025:
+                return FakeResponse(status_code=404)
+            return self._archive("on_time", f"{year}-{month:02d}")
         if "DB1BMarket_" in url:
             year, quarter = url.rsplit("DB1BMarket_", 1)[1].removesuffix(".zip").split("_")
             return self._archive("db1b", f"{year}Q{quarter}")
@@ -120,8 +127,6 @@ class FakeBts:
         data = kwargs["data"]
         if source == "airports":
             period = "master"
-        elif source == "on_time":
-            period = f"{data['cboYear']}-{int(data['cboPeriod']):02d}"
         else:
             period = data["cboYear"]
         return self._archive(source, period)
@@ -174,6 +179,9 @@ def bts(monkeypatch):
             return session
 
     monkeypatch.setattr(requests, "Session", Session)
+    monkeypatch.setattr(
+        "airline_research.ingestion.on_time.download._this_month", lambda: "2026-02"
+    )
     return session
 
 
@@ -182,7 +190,8 @@ def test_ingest_downloads_every_source(raw, bts):
 
     assert {source for source, _ in bts.requested} == set(SOURCES)
     assert not (raw / "thesis_construction").exists()
-    assert len(bts.requested) == len(set(bts.requested))
+    # One more than the distinct archives: On-Time asks for its newest month to find it.
+    assert len(bts.requested) == len(set(bts.requested)) + 1
     assert (raw / "custom" / "airport_cbd_distances.parquet").is_file()
 
 
@@ -197,7 +206,12 @@ def test_only_downloads_that_source(source, raw, bts):
 @pytest.mark.parametrize(
     ("source", "years", "periods"),
     [
-        ("on_time", ["--start-year", "2022", "--end-year", "2022"], MONTHS_2022),
+        # The newest month is asked for first, to see that BTS has published it.
+        (
+            "on_time",
+            ["--start-year", "2022", "--end-year", "2022"],
+            ["2022-12", *MONTHS_2022],
+        ),
         ("db1b", ["--start-year", "2022", "--end-year", "2022"], QUARTERS_2022),
         ("t100", ["--start-year", "2022", "--end-year", "2023"], ["2022", "2023"]),
         ("t100_mark", ["--start-year", "2022", "--end-year", "2022"], ["2022"]),
@@ -211,7 +225,7 @@ def test_years_limit_what_is_downloaded(source, years, periods, raw, bts):
     main(["ingest", "--only", source, *years])
 
     assert bts.periods(source) == periods
-    assert sorted(read_manifest(raw / source)) == periods
+    assert sorted(read_manifest(raw / source)) == sorted(set(periods))
 
 
 @pytest.mark.parametrize("source", ["p12", "p6", "p10", "b43"])

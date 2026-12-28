@@ -1,18 +1,91 @@
 """Download Marketing Carrier On-Time months and keep each as one typed Parquet file."""
 
+import logging
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
+from datetime import date
+from itertools import chain
 from pathlib import Path
 
 import requests
 
 from ...util.paths import raw_dir
-from ..common.bts import webform_state
 from ..common.ingest import CHUNK_BYTES, ingest_periods
-from ..common.periods import resolve
-from .schema import HEADER, ON_TIME_SCHEMA
+from ..common.manifest import missing_periods, read_manifest
+from ..common.periods import expand
+from .schema import MARKETING_SCHEMA
 
-FORM_URL = "https://www.transtats.bts.gov/DL_SelectFields.aspx"
-PARAMS = {"QO_fu146_anzr": "b0-gvzr", "gnoyr_VQ": "FGK"}
-DEFAULT_RANGE = ("2021-01", "2025-12")
+logger = logging.getLogger(__name__)
+
+URL = (
+    "https://www.transtats.bts.gov/PREZIP/"
+    "On_Time_Marketing_Carrier_On_Time_Performance_{series}_{year}_{month}.zip"
+)
+SERIES = "Beginning_January_2018"
+# BTS put parentheses in the file names of these months.
+PARENTHESISED_MONTHS = ("2023-12",)
+FIRST_MONTH = "2021-01"
+# BTS publishes a few months behind, so this many unpublished months in a row means the URL is
+# wrong.
+MAX_UNPUBLISHED = 12
+ZIP_MAGIC = b"PK\x03\x04"
+
+
+def _this_month() -> str:
+    return date.today().strftime("%Y-%m")
+
+
+def default_range() -> tuple[str, str]:
+    """The first month kept and the current month, which BTS has not published yet."""
+    return FIRST_MONTH, _this_month()
+
+
+def _url(period: str) -> str:
+    year, month = period.split("-")
+    series = f"({SERIES})" if period in PARENTHESISED_MONTHS else SERIES
+    return URL.format(series=series, year=year, month=int(month))
+
+
+@contextmanager
+def _open_zip(http: requests.Session, period: str) -> Generator[Iterator[bytes] | None]:
+    """The chunks of the month's zip, or None when BTS answers 404; any other answer raises."""
+    url = _url(period)
+    with http.get(url, stream=True, timeout=(30, 1800)) as response:
+        if response.status_code == 404:
+            yield None
+            return
+        response.raise_for_status()
+        chunks = response.iter_content(CHUNK_BYTES)
+        head = b""
+        for chunk in chunks:
+            head += chunk
+            if len(head) >= len(ZIP_MAGIC):
+                break
+        if not head.startswith(ZIP_MAGIC):
+            raise RuntimeError(
+                f"BTS answered status {response.status_code} without a zip for {url}"
+            )
+        yield chain([head], chunks)
+
+
+def _published(http: requests.Session, target: Path, missing: list[str]) -> list[str]:
+    """Those of ``missing`` (oldest first) up to the newest month BTS has published.
+
+    Months are asked about newest first. None up to the newest recorded month is asked about,
+    because BTS had already published those.
+    """
+    recorded = max(read_manifest(target), default="")
+    unsure = [period for period in missing if period > recorded]
+    for count, period in enumerate(reversed(unsure), start=1):
+        with _open_zip(http, period) as chunks:
+            if chunks is not None:
+                return [wanted for wanted in missing if wanted <= period]
+        logger.debug("BTS has not published %s", period)
+        if count == MAX_UNPUBLISHED:
+            raise RuntimeError(
+                f"BTS answered 404 for {count} months in a row, back to {period}: {_url(period)}"
+            )
+    return [period for period in missing if period <= recorded]
 
 
 def download_on_time(
@@ -22,46 +95,32 @@ def download_on_time(
     end: str | None = None,
     session: requests.Session | None = None,
 ) -> list[str]:
-    """Fetch each wanted month missing from the manifest; return the periods fetched."""
+    """Fetch each wanted month missing from the manifest; return the periods fetched.
+
+    The range ends at ``end`` or at the newest month BTS has published, whichever is earlier.
+    """
     target = folder if folder is not None else raw_dir() / "on_time"
-    override = (
-        None
-        if start is None and end is None
-        else (start or DEFAULT_RANGE[0], end or DEFAULT_RANGE[1])
-    )
-    wanted = resolve("month", DEFAULT_RANGE, override)
+    first, current = default_range()
+    months = expand("month", start or first, end or current)
+    missing = missing_periods(target, [period for period in months if period <= current])
     http = session or requests.Session()
 
     def fetch(period: str, zip_path: Path) -> str:
-        year, month = period.split("-")
-        landing = http.get(FORM_URL, params=PARAMS, timeout=(30, 120))
-        landing.raise_for_status()
-        payload = webform_state(landing.text, form_name="BTS on_time form")
-        payload.update(
-            {
-                "__EVENTTARGET": "",
-                "__EVENTARGUMENT": "",
-                "__LASTFOCUS": "",
-                "txtSearch": "",
-                "btnDownload": "Download",
-                "cboGeography": "All",
-                "cboYear": str(int(year)),
-                "cboPeriod": str(int(month)),
-                **dict.fromkeys(HEADER, "on"),
-            }
-        )
-        with http.post(
-            FORM_URL,
-            params=PARAMS,
-            data=payload,
-            headers={"Referer": landing.url},
-            stream=True,
-            timeout=(30, 1800),
-        ) as response:
-            response.raise_for_status()
+        with _open_zip(http, period) as chunks:
+            if chunks is None:
+                raise RuntimeError(
+                    f"BTS no longer has the published month {period}: {_url(period)}"
+                )
             with zip_path.open("wb") as handle:
-                for chunk in response.iter_content(CHUNK_BYTES):
+                for chunk in chunks:
                     handle.write(chunk)
-        return FORM_URL
+        return _url(period)
 
-    return ingest_periods(target, wanted, schema=ON_TIME_SCHEMA, fetch=fetch, ignore_columns=())
+    # The trailing comma on every row of the BTS file makes a column with no name.
+    return ingest_periods(
+        target,
+        _published(http, target, missing),
+        schema=MARKETING_SCHEMA,
+        fetch=fetch,
+        ignore_columns=("",),
+    )

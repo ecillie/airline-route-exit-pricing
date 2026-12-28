@@ -15,6 +15,9 @@ from airline_research.util.paths import VOLUME_ROOT, volume_dir
 @pytest.fixture(autouse=True)
 def no_waits(monkeypatch):
     monkeypatch.setattr("airline_research.ingestion.run_all.time.sleep", lambda seconds: None)
+    monkeypatch.setattr(
+        "airline_research.ingestion.on_time.download._this_month", lambda: "2026-02"
+    )
 
 
 def published_sha(files, source, period):

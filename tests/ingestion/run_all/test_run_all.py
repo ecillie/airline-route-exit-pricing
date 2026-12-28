@@ -1,5 +1,6 @@
 import io
 import json
+import re
 import traceback
 import zipfile
 from urllib.parse import parse_qs, urlsplit
@@ -12,7 +13,6 @@ from airline_research.ingestion import (
     b43,
     custom,
     db1b,
-    on_time,
     p6,
     p10,
     p12,
@@ -20,6 +20,7 @@ from airline_research.ingestion import (
     t100_mark,
 )
 from airline_research.ingestion.common.manifest import read_manifest
+from airline_research.ingestion.on_time.schema import MARKETING_SCHEMA
 from airline_research.ingestion.run_all import IngestError, run_all
 from airline_research.util import log
 
@@ -38,7 +39,7 @@ ORDER = [
     "custom",
 ]
 SCHEMAS = {
-    "on_time": on_time.ON_TIME_SCHEMA,
+    "on_time": MARKETING_SCHEMA,
     "t100": t100.T100_SCHEMA,
     "t100_mark": t100_mark.T100_MARK_SCHEMA,
     "db1b": db1b.DB1B_SCHEMA,
@@ -51,7 +52,6 @@ SCHEMAS = {
 FRED_SOURCES = {"GDP": "gdp", "WPU057203": "jet_fuel"}
 SOURCES = [*SCHEMAS, *FRED_SOURCES.values()]
 FORM_CODES = {
-    "FGK": "on_time",
     "FIM": "t100",
     "FIL": "t100_mark",
     "FMI": "p12",
@@ -93,8 +93,8 @@ def fred_csv(url: str) -> str:
 def make_zip(source: str) -> bytes:
     """A one-row archive of empty cells under the source's real header."""
     names = list(SCHEMAS[source].names)
-    # DB1B rows end in a comma, which reads as an unnamed column.
-    if source == "db1b":
+    # DB1B and On-Time rows end in a comma, which reads as an unnamed column.
+    if source in ("db1b", "on_time"):
         names.append("")
     csv = ",".join(names) + "\n" + "," * (len(names) - 1) + "\n"
     buffer = io.BytesIO()
@@ -104,7 +104,8 @@ def make_zip(source: str) -> bytes:
 
 
 class FakeResponse:
-    def __init__(self, body: bytes = b"", text: str = "", url: str = ""):
+    def __init__(self, body: bytes = b"", text: str = "", url: str = "", status_code: int = 200):
+        self.status_code = status_code
         self.body = body
         self.text = text
         self.content = text.encode()
@@ -136,6 +137,11 @@ class FakeSession:
         self.errors = errors or {}
 
     def get(self, url, **kwargs):
+        if "On_Time_Marketing" in url:
+            # BTS has published up to December 2025.
+            if int(re.search(r"_(\d{4})_\d+\.zip$", url)[1]) > 2025:
+                return FakeResponse(status_code=404)
+            return self._archive("on_time")
         if "DB1BMarket_" in url:
             return self._archive("db1b")
         if "alfredgraph" in url:
@@ -171,6 +177,13 @@ def terminal_lines(capsys) -> list[str]:
     captured = capsys.readouterr()
     assert captured.out == ""
     return [line.split(" ", 1)[1] for line in captured.err.splitlines()]
+
+
+@pytest.fixture(autouse=True)
+def this_month(monkeypatch):
+    monkeypatch.setattr(
+        "airline_research.ingestion.on_time.download._this_month", lambda: "2026-02"
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -224,6 +237,31 @@ def test_named_source_runs_alone(tmp_path, source):
     assert fetched == {source: PERIODS[source]}
     assert set(session.ran) == ({source} - {"custom"})
     assert [path.name for path in tmp_path.iterdir()] == [source]
+
+
+@pytest.mark.parametrize(
+    ("years", "periods"),
+    [
+        ({"start_year": 2025}, PERIODS["on_time"][-12:]),
+        ({"start_year": 2025, "end_year": 2026}, PERIODS["on_time"][-12:]),
+        ({"end_year": 2021}, PERIODS["on_time"][:12]),
+    ],
+    ids=["start", "end-unpublished", "end"],
+)
+@pytest.mark.parametrize("force", [False, True], ids=["plain", "forced"])
+def test_on_time_years_stop_at_the_newest_published_month(tmp_path, years, periods, force):
+    fetched = run_all("on_time", raw_folder=tmp_path, session=FakeSession(), force=force, **years)
+
+    assert fetched == {"on_time": periods}
+    assert sorted(read_manifest(tmp_path / "on_time")) == periods
+
+
+def test_forced_on_time_run_downloads_every_published_month_again(tmp_path):
+    run_all("on_time", raw_folder=tmp_path, session=FakeSession())
+
+    fetched = run_all("on_time", raw_folder=tmp_path, session=FakeSession(), force=True)
+
+    assert fetched == {"on_time": PERIODS["on_time"]}
 
 
 def test_unknown_source_is_named_and_nothing_runs(tmp_path):

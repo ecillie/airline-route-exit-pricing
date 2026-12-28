@@ -1,13 +1,15 @@
 import io
+import re
 import zipfile
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+import requests
 
 from airline_research.ingestion import on_time
-from airline_research.ingestion.common.manifest import read_manifest
-from airline_research.ingestion.on_time.schema import ON_TIME_SCHEMA
+from airline_research.ingestion.common.manifest import read_manifest, record_period
+from airline_research.ingestion.on_time.schema import MARKETING_SCHEMA, ON_TIME_SCHEMA
 
 EXPECTED_TYPES = {
     "YEAR": pa.int32(),
@@ -23,32 +25,39 @@ EXPECTED_TYPES = {
     "CANCELLED": pa.float64(),
     "DIVERTED": pa.float64(),
 }
-REAL_HEADER = list(EXPECTED_TYPES)
+BASE = "https://www.transtats.bts.gov/PREZIP/On_Time_Marketing_Carrier_On_Time_Performance_"
 
-FORM_PAGE = (
-    '<form name="Form1">'
-    '<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="vs&amp;1" />'
-    '<input type="hidden" name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="gen" />'
-    '<input type="hidden" name="__EVENTVALIDATION" id="__EVENTVALIDATION" value="ev" />'
-    "</form>"
-)
+
+def url_of(period: str) -> str:
+    year, month = period.split("-")
+    return f"{BASE}Beginning_January_2018_{year}_{int(month)}.zip"
 
 
 def make_zip(year: int, month: int) -> bytes:
-    flown = f"{year},{month},AA,MQ,DFW,LAX,5.00,0.00,12.00,0.00,0.00,0.00"
-    cancelled = f"{year},{month},UA,UA,ORD,SFO,,,,,1.00,0.00"
-    csv = "\n".join([",".join(REAL_HEADER), flown, cancelled]) + "\n"
+    """Two rows under the real header: a padded name and a trailing comma on every line."""
+    names = [
+        "Operating_Airline " if name == "Operating_Airline" else name
+        for name in MARKETING_SCHEMA.names
+    ]
+    rows = [
+        {"Year": year, "Month": month, "Operating_Airline": "MQ", "DepDelay": "5.00"},
+        {"Year": year, "Month": month, "Operating_Airline": "UA", "Cancelled": "1.00"},
+    ]
+    lines = [",".join(names) + ","]
+    lines += [
+        ",".join(str(row.get(name, "")) for name in MARKETING_SCHEMA.names) + "," for row in rows
+    ]
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("T_ONTIME_MARKETING.csv", csv)
+        archive.writestr("On_Time.csv", "\n".join(lines) + "\n")
+        archive.writestr("readme.html", "<html></html>")
     return buffer.getvalue()
 
 
 class FakeResponse:
-    def __init__(self, body: bytes = b"", text: str = "", url: str = ""):
+    def __init__(self, status_code: int, body: bytes):
+        self.status_code = status_code
         self.body = body
-        self.text = text
-        self.url = url
 
     def __enter__(self):
         return self
@@ -57,7 +66,8 @@ class FakeResponse:
         return False
 
     def raise_for_status(self):
-        return None
+        if self.status_code >= 400:
+            raise requests.HTTPError(f"{self.status_code} Client Error")
 
     def iter_content(self, size):
         for i in range(0, len(self.body), size):
@@ -65,140 +75,175 @@ class FakeResponse:
 
 
 class FakeSession:
-    def __init__(self):
-        self.gets: list[dict] = []
-        self.posts: list[dict] = []
+    """BTS with every month up to ``latest``; ``answers`` overrides a month's (status, body)."""
 
-    def get(self, url, **kwargs):
-        self.gets.append({"url": url, **kwargs})
-        return FakeResponse(text=FORM_PAGE, url=url + "?landing")
+    def __init__(
+        self, latest: str = "2021-12", answers: dict[str, tuple[int, bytes]] | None = None
+    ):
+        self.latest = latest
+        self.answers = answers or {}
+        self.urls: list[str] = []
+        self.asked: list[str] = []
 
-    def post(self, url, **kwargs):
-        assert kwargs.get("stream") is True
-        self.posts.append({"url": url, **kwargs})
-        data = kwargs["data"]
-        return FakeResponse(body=make_zip(int(data["cboYear"]), int(data["cboPeriod"])))
+    def get(self, url, *, stream, timeout):
+        assert stream is True
+        year, month = map(int, re.search(r"_(\d{4})_(\d+)\.zip$", url).groups())
+        period = f"{year}-{month:02d}"
+        self.urls.append(url)
+        self.asked.append(period)
+        if period in self.answers:
+            return FakeResponse(*self.answers[period])
+        if period > self.latest:
+            return FakeResponse(404, b"<html>Not found</html>")
+        return FakeResponse(200, make_zip(year, month))
 
 
-def test_schema_pins_every_column_name_and_type():
-    assert ON_TIME_SCHEMA.names == REAL_HEADER
-    assert len(ON_TIME_SCHEMA) == 12
+@pytest.fixture(autouse=True)
+def today(monkeypatch):
+    """Fix the current month; a test may set another."""
+
+    def set_month(period: str) -> None:
+        monkeypatch.setattr(
+            "airline_research.ingestion.on_time.download._this_month", lambda: period
+        )
+
+    set_month("2021-08")
+    return set_month
+
+
+def saved(folder):
+    return sorted(p.name for p in folder.rglob("*") if p.is_file())
+
+
+def test_read_schema_pins_every_column_name_and_type():
+    assert ON_TIME_SCHEMA.names == list(EXPECTED_TYPES)
     assert {f.name: f.type for f in ON_TIME_SCHEMA} == EXPECTED_TYPES
 
 
-def test_download_leaves_zero_padded_parquet_and_manifest_without_zip(tmp_path):
+def test_a_month_is_saved_with_all_columns_and_the_zip_url(tmp_path):
     folder = tmp_path / "on_time"
+
     fetched = on_time.download_on_time(
-        folder, start="2021-03", end="2021-04", session=FakeSession()
+        folder, start="2021-03", end="2021-03", session=FakeSession()
+    )
+
+    assert fetched == ["2021-03"]
+    assert saved(folder) == ["2021-03.parquet", "manifest.json"]
+    assert not [p for p in folder.iterdir() if p.is_dir()]
+    table = pq.read_table(folder / "2021-03.parquet")
+    assert table.schema.equals(MARKETING_SCHEMA)
+    assert table.num_columns == 119
+    assert table["Operating_Airline"].to_pylist() == ["MQ", "UA"]
+    record = read_manifest(folder)["2021-03"]
+    assert (record.rows, record.url) == (2, url_of("2021-03"))
+
+
+def test_december_2023_uses_the_parenthesised_name(tmp_path, today):
+    today("2024-02")
+    session = FakeSession(latest="2024-01")
+
+    on_time.download_on_time(tmp_path, start="2023-11", end="2024-01", session=session)
+
+    december = f"{BASE}(Beginning_January_2018)_2023_12.zip"
+    assert read_manifest(tmp_path)["2023-12"].url == december
+    assert set(session.urls) == {url_of("2023-11"), december, url_of("2024-01")}
+
+
+def test_without_an_end_the_range_stops_at_the_newest_published_month(tmp_path):
+    session = FakeSession(latest="2021-04")
+
+    fetched = on_time.download_on_time(tmp_path, session=session)
+
+    assert fetched == ["2021-01", "2021-02", "2021-03", "2021-04"]
+    assert session.asked[:5] == ["2021-08", "2021-07", "2021-06", "2021-05", "2021-04"]
+
+
+def test_a_later_run_fetches_only_the_newly_published_month(tmp_path):
+    on_time.download_on_time(tmp_path, session=FakeSession(latest="2021-03"))
+    session = FakeSession(latest="2021-04")
+
+    assert on_time.download_on_time(tmp_path, session=session) == ["2021-04"]
+    assert set(session.asked) == {"2021-04", "2021-05", "2021-06", "2021-07", "2021-08"}
+
+
+def test_recorded_months_are_not_asked_for_again(tmp_path):
+    on_time.download_on_time(tmp_path, start="2021-01", end="2021-03", session=FakeSession())
+    session = FakeSession()
+
+    assert on_time.download_on_time(tmp_path, end="2021-03", session=session) == []
+    assert session.asked == []
+
+
+@pytest.mark.parametrize("end", ["2021-12", "2025-12"])
+def test_an_end_after_the_newest_published_month_is_cut_short(end, tmp_path):
+    fetched = on_time.download_on_time(
+        tmp_path, start="2021-03", end=end, session=FakeSession(latest="2021-04")
     )
 
     assert fetched == ["2021-03", "2021-04"]
-    assert set(read_manifest(folder)) == {"2021-03", "2021-04"}
-    assert read_manifest(folder)["2021-03"].rows == 2
-    leftovers = sorted(p.name for p in folder.rglob("*") if p.is_file())
-    assert leftovers == ["2021-03.parquet", "2021-04.parquet", "manifest.json"]
-    assert not [p for p in folder.iterdir() if p.is_dir()]
-    assert pq.read_schema(folder / "2021-03.parquet").equals(ON_TIME_SCHEMA)
 
 
-def test_form_flow_posts_state_year_unpadded_month_and_all_twelve_fields(tmp_path):
-    session = FakeSession()
-    on_time.download_on_time(tmp_path / "on_time", start="2021-03", end="2021-03", session=session)
-
-    (post,) = session.posts
-    data = post["data"]
-    assert data["__VIEWSTATE"] == "vs&1"
-    assert data["__VIEWSTATEGENERATOR"] == "gen"
-    assert data["__EVENTVALIDATION"] == "ev"
-    assert data["cboYear"] == "2021"
-    assert data["cboPeriod"] == "3"
-    assert data["cboGeography"] == "All"
-    assert data["btnDownload"] == "Download"
-    assert {name: data[name] for name in REAL_HEADER} == dict.fromkeys(REAL_HEADER, "on")
-    assert post["headers"] == {"Referer": session.gets[0]["url"] + "?landing"}
-    assert (
-        post["params"]
-        == session.gets[0]["params"]
-        == {
-            "QO_fu146_anzr": "b0-gvzr",
-            "gnoyr_VQ": "FGK",
-        }
-    )
-
-
-def test_second_call_fetches_nothing_for_recorded_months(tmp_path):
+def test_an_unpublished_month_asked_for_alone_saves_nothing(tmp_path):
     folder = tmp_path / "on_time"
-    on_time.download_on_time(folder, start="2021-01", end="2021-02", session=FakeSession())
-    second = FakeSession()
-    fetched = on_time.download_on_time(folder, start="2021-01", end="2021-03", session=second)
+    session = FakeSession(latest="2021-04")
 
-    assert fetched == ["2021-03"]
-    assert [p["data"]["cboPeriod"] for p in second.posts] == ["3"]
-    assert len(second.gets) == 1
-    assert on_time.download_on_time(folder, start="2021-01", end="2021-03", session=second) == []
-    assert len(second.posts) == 1
+    assert on_time.download_on_time(folder, start="2021-06", end="2021-06", session=session) == []
+    assert not folder.exists()
 
 
-def test_failed_conversion_leaves_no_zip_or_record(tmp_path):
+@pytest.mark.parametrize(
+    "answer",
+    [(403, b"Forbidden"), (500, b"error"), (200, b"<html>Unavailable</html>"), (200, b"")],
+    ids=["refused", "server-error", "web-page", "empty"],
+)
+@pytest.mark.parametrize("month", ["2021-02", "2021-08"], ids=["downloading", "searching"])
+def test_an_answer_that_is_not_a_zip_stops_the_run(answer, month, tmp_path):
+    session = FakeSession(latest="2021-03", answers={month: answer})
+
+    with pytest.raises((requests.HTTPError, RuntimeError), match=r"403|500|without a zip"):
+        on_time.download_on_time(tmp_path, session=session)
+
+    assert session.asked[-1] == month
+    assert set(read_manifest(tmp_path)) == ({"2021-01"} if month == "2021-02" else set())
+
+
+def test_a_404_for_a_month_before_a_published_one_stops_the_run(tmp_path):
+    session = FakeSession(latest="2021-04", answers={"2021-02": (404, b"")})
+
+    with pytest.raises(RuntimeError, match="2021-02"):
+        on_time.download_on_time(tmp_path, session=session)
+
+    assert set(read_manifest(tmp_path)) == {"2021-01"}
+
+
+def test_a_404_for_an_already_recorded_month_stops_the_run(tmp_path):
+    on_time.download_on_time(tmp_path, start="2021-01", end="2021-02", session=FakeSession())
+    (tmp_path / "2021-01.parquet").unlink()
+    session = FakeSession(answers={"2021-01": (404, b"")})
+
+    with pytest.raises(RuntimeError, match="2021-01"):
+        on_time.download_on_time(tmp_path, start="2021-01", end="2021-01", session=session)
+
+
+def test_a_year_of_404s_is_an_error_not_an_empty_range(tmp_path, today):
+    today("2022-06")
+    session = FakeSession(latest="2020-12")
+
+    with pytest.raises(RuntimeError, match="12 months in a row"):
+        on_time.download_on_time(tmp_path, session=session)
+
+    assert len(session.asked) == 12
+
+
+def test_a_truncated_zip_leaves_no_zip_or_record(tmp_path):
     folder = tmp_path / "on_time"
+    session = FakeSession(answers={"2021-03": (200, make_zip(2021, 3)[:100])})
 
-    class BadSession(FakeSession):
-        def post(self, url, **kwargs):
-            return FakeResponse(body=b"not a zip")
-
-    with pytest.raises(Exception):  # noqa: B017
-        on_time.download_on_time(folder, start="2021-03", end="2021-03", session=BadSession())
+    with pytest.raises(zipfile.BadZipFile):
+        on_time.download_on_time(folder, start="2021-03", end="2021-03", session=session)
 
     assert read_manifest(folder) == {}
-    assert not [p for p in folder.rglob("*") if p.is_file()]
-
-
-def test_read_returns_only_requested_columns_in_schema_types(tmp_path):
-    folder = tmp_path / "on_time"
-    on_time.download_on_time(folder, start="2021-03", end="2021-04", session=FakeSession())
-    subset = [
-        "YEAR",
-        "MONTH",
-        "MKT_UNIQUE_CARRIER",
-        "OP_UNIQUE_CARRIER",
-        "ORIGIN",
-        "DEST",
-        "CANCELLED",
-    ]
-
-    frame = on_time.read_on_time(folder, ["2021-03", "2021-04"], subset)
-
-    assert list(frame.columns) == subset
-    assert len(frame) == 4
-    assert sorted(frame["MONTH"].unique()) == [3, 4]
-    assert str(frame["YEAR"].dtype) == "int32"
-    assert str(frame["CANCELLED"].dtype) == "float64"
-    assert sorted(frame["CANCELLED"].unique()) == [0.0, 1.0]
-
-
-def test_read_keeps_nulls_of_cancelled_flights(tmp_path):
-    folder = tmp_path / "on_time"
-    on_time.download_on_time(folder, start="2021-03", end="2021-03", session=FakeSession())
-
-    frame = on_time.read_on_time(folder, ["2021-03"], ["DEP_DELAY_NEW", "ARR_DEL15"])
-
-    assert frame["DEP_DELAY_NEW"].isna().sum() == 1
-    assert frame["ARR_DEL15"].isna().sum() == 1
-
-
-def test_read_without_columns_returns_all(tmp_path):
-    folder = tmp_path / "on_time"
-    on_time.download_on_time(folder, start="2021-03", end="2021-03", session=FakeSession())
-
-    assert list(on_time.read_on_time(folder, ["2021-03"]).columns) == REAL_HEADER
-
-
-def test_read_names_period_missing_from_manifest(tmp_path):
-    folder = tmp_path / "on_time"
-    on_time.download_on_time(folder, start="2021-03", end="2021-03", session=FakeSession())
-
-    with pytest.raises(ValueError, match="2021-07"):
-        on_time.read_on_time(folder, ["2021-03", "2021-07"])
+    assert saved(folder) == []
 
 
 def test_default_folder_is_raw_dir_on_time(tmp_path, monkeypatch):
@@ -209,13 +254,54 @@ def test_default_folder_is_raw_dir_on_time(tmp_path, monkeypatch):
     assert (tmp_path / "on_time" / "2021-03.parquet").is_file()
 
 
-def test_default_range_is_sixty_months(tmp_path):
-    session = FakeSession()
-    fetched = on_time.download_on_time(tmp_path / "on_time", session=session)
+def write_months(folder, periods):
+    """Record a flown and a cancelled flight per month in the columns the reader returns."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for period in periods:
+        year, month = map(int, period.split("-"))
+        rows = [
+            {"YEAR": year, "MONTH": month, "DEP_DELAY_NEW": 5.0, "CANCELLED": 0.0, "ARR_DEL15": 0},
+            {"YEAR": year, "MONTH": month, "CANCELLED": 1.0},
+        ]
+        staged = folder / f".{period}.stage"
+        pq.write_table(pa.Table.from_pylist(rows, schema=ON_TIME_SCHEMA), staged)
+        record_period(folder, period, staged, rows=2, url="synthetic", downloaded_at="2024-01-01")
+    return folder
 
-    assert len(fetched) == 60
-    assert fetched[0] == "2021-01"
-    assert fetched[-1] == "2025-12"
+
+def test_read_returns_only_requested_columns_in_schema_types(tmp_path):
+    write_months(tmp_path, ["2021-03", "2021-04"])
+    subset = ["YEAR", "MONTH", "CANCELLED"]
+
+    frame = on_time.read_on_time(tmp_path, ["2021-03", "2021-04"], subset)
+
+    assert list(frame.columns) == subset
+    assert len(frame) == 4
+    assert sorted(frame["MONTH"].unique()) == [3, 4]
+    assert str(frame["YEAR"].dtype) == "int32"
+    assert sorted(frame["CANCELLED"].unique()) == [0.0, 1.0]
+
+
+def test_read_keeps_nulls_of_cancelled_flights(tmp_path):
+    write_months(tmp_path, ["2021-03"])
+
+    frame = on_time.read_on_time(tmp_path, ["2021-03"], ["DEP_DELAY_NEW", "ARR_DEL15"])
+
+    assert frame["DEP_DELAY_NEW"].isna().sum() == 1
+    assert frame["ARR_DEL15"].isna().sum() == 1
+
+
+def test_read_without_columns_returns_all(tmp_path):
+    write_months(tmp_path, ["2021-03"])
+
+    assert list(on_time.read_on_time(tmp_path, ["2021-03"]).columns) == list(EXPECTED_TYPES)
+
+
+def test_read_names_period_missing_from_manifest(tmp_path):
+    write_months(tmp_path, ["2021-03"])
+
+    with pytest.raises(ValueError, match="2021-07"):
+        on_time.read_on_time(tmp_path, ["2021-03", "2021-07"])
 
 
 def test_read_no_periods_returns_empty_frame_with_requested_columns(tmp_path):

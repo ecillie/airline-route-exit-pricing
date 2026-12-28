@@ -34,7 +34,7 @@ from .common.manifest import read_manifest
 from .common.periods import Kind, resolve
 from .custom.schema import PERIOD as CBD_PERIOD
 from .db1b.download import DEFAULT_RANGE as DB1B_RANGE
-from .on_time.download import DEFAULT_RANGE as ON_TIME_RANGE
+from .on_time.download import default_range as on_time_range
 from .p6.download import DEFAULT_RANGE as P6_RANGE
 from .p10.download import DEFAULT_RANGE as P10_RANGE
 from .p12.download import DEFAULT_RANGE as P12_RANGE
@@ -104,13 +104,14 @@ class _Periods:
     """How a source that downloads by period names the first and last period of a year."""
 
     kind: Kind
-    default: tuple[str, str]
+    # None for On-Time, whose range ends at the current month.
+    default: tuple[str, str] | None
     first: str = "{}"
     last: str = "{}"
 
 
 _PERIODS = {
-    "on_time": _Periods("month", ON_TIME_RANGE, "{}-01", "{}-12"),
+    "on_time": _Periods("month", None, "{}-01", "{}-12"),
     "t100": _Periods("year", T100_RANGE),
     "t100_mark": _Periods("year", T100_MARK_RANGE),
     "db1b": _Periods("quarter", DB1B_RANGE, "{}Q1", "{}Q4"),
@@ -168,8 +169,9 @@ def _forced_periods(name: str, *, start_year: int | None, end_year: int | None) 
     if periods is None:
         return []
     start, end = _year_bounds(periods, start_year, end_year)
-    wanted = (start or periods.default[0], end or periods.default[1])
-    return resolve(periods.kind, periods.default, wanted)
+    default = periods.default or on_time_range()
+    wanted = (start or default[0], end or default[1])
+    return resolve(periods.kind, default, wanted)
 
 
 def _downloader(
