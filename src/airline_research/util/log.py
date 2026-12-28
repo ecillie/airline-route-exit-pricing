@@ -86,11 +86,25 @@ class _JsonFormatter(logging.Formatter):
         return json.dumps(entry, default=str)
 
 
+class _RootHandler(logging.Handler):
+    """Stands on the root logger so that ``logging.debug`` and its siblings add no other there.
+
+    The Databricks SDK calls them, and the handler they add would print every package message a
+    second time. A handler there also silences Python's fallback, so this one calls it for the
+    warnings and errors of other libraries.
+    """
+
+    def emit(self, record: logging.LogRecord) -> None:
+        ours = record.name == _warnings_logger.name or (
+            record.name.partition(".")[0] == _package_logger.name
+        )
+        if not ours and logging.lastResort is not None:
+            logging.lastResort.handle(record)
+
+
 _package_logger = logging.getLogger(__name__.partition(".")[0])
 _warnings_logger = logging.getLogger("py.warnings")
-# A handler on the root logger stops ``logging.debug`` and its siblings, which the Databricks SDK
-# calls, from adding one that prints every package message a second time.
-_root_guard = logging.NullHandler()
+_root_guard = _RootHandler(logging.WARNING)
 
 _terminal = _TerminalHandler(logging.INFO)
 _terminal.setFormatter(_TextFormatter())

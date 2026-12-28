@@ -63,8 +63,11 @@ def test_a_library_logging_on_the_root_logger_repeats_no_line(
 
         logging.debug("library signed in")
         logger.info("once")
+        logger.warning("careful")
+        logging.getLogger("library").warning("slow reply")
 
-    assert capsys.readouterr().err.count("once") == 1
+    err = capsys.readouterr().err
+    assert [err.count(text) for text in ("once", "careful", "slow reply")] == [1, 1, 1]
 
 
 @pytest.mark.parametrize("debug", [False, True])
