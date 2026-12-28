@@ -9,6 +9,7 @@ from test_volume_storage import FakeFiles, Response
 
 from airline_research import storage
 from airline_research.cleaning.on_time import load_ontime, on_time_folder
+from airline_research.cleaning.on_time.source import VolumeAccessError
 from airline_research.ingestion.common.manifest import read_manifest, record_period
 from airline_research.util.paths import on_time_volume_dir
 
@@ -63,6 +64,38 @@ def test_the_client_files_are_used_when_none_are_given(
 
     with on_time_folder() as folder:
         assert list(read_manifest(folder)) == ["2021-01"]
+
+
+@pytest.mark.parametrize("fails_at", ["sign-in", "read"])
+@pytest.mark.parametrize("profile", ["work", None])
+def test_a_login_failure_says_how_to_log_in_or_stay_local(
+    fails_at: str, profile: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = MagicMock()
+    client.config.profile = profile
+    client.files.list_directory_contents.side_effect = PermissionError("token expired")
+
+    def connect() -> MagicMock:
+        if fails_at == "sign-in":
+            raise ValueError("token expired")
+        return client
+
+    monkeypatch.setattr("databricks.sdk.WorkspaceClient", connect)
+    # A client that cannot sign in has no profile of its own to name.
+    if profile:
+        monkeypatch.setenv("DATABRICKS_CONFIG_PROFILE", profile)
+    else:
+        monkeypatch.delenv("DATABRICKS_CONFIG_PROFILE", raising=False)
+
+    with pytest.raises(VolumeAccessError) as raised:
+        with on_time_folder():
+            pytest.fail("the block must not run")
+
+    message = str(raised.value)
+    suffix = f" --profile {profile}" if profile else ""
+    assert f"`databricks auth login{suffix}`" in message
+    assert "`clean --local-only`" in message
+    assert "token expired" in message
 
 
 def test_a_given_folder_is_yielded_untouched_without_a_client(tmp_path: Path) -> None:

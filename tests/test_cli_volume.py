@@ -8,7 +8,7 @@ from airline_research.cli import main
 from airline_research.ingestion import run_all as ingestion
 from airline_research.models import run_all as models
 from airline_research.robustness import run_all as robustness
-from airline_research.util.paths import VOLUME_ROOT
+from airline_research.util.paths import VOLUME_ROOT, raw_dir
 from airline_research.visualizations import run_all as visualizations
 
 
@@ -43,7 +43,7 @@ def runs(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str | None, object]]:
         ingestion, "run_all", lambda source, **options: runs.append((source, options["volume"]))
     )
     for module in (cleaning, models, robustness, visualizations):
-        monkeypatch.setattr(module, "run_all", lambda only=None: None)
+        monkeypatch.setattr(module, "run_all", lambda only=None, **options: None)
     return runs
 
 
@@ -69,10 +69,18 @@ def test_thesis_downloads_use_the_volume(client: FakeClient, runs: list) -> None
     assert runs == [("thesis_construction", client.files)]
 
 
-def test_thesis_local_only_creates_no_client(runs: list) -> None:
+def test_thesis_local_only_creates_no_client_and_cleans_locally(
+    runs: list, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cleaned: list[tuple[str | None, object]] = []
+    monkeypatch.setattr(
+        cleaning, "run_all", lambda only=None, **options: cleaned.append((only, options))
+    )
+
     main(["thesis", "--local-only"])
 
     assert runs == [("thesis_construction", None)]
+    assert cleaned == [("thesis_construction", {"raw_folder": raw_dir()})]
 
 
 @pytest.mark.parametrize("command", ["ingest", "thesis"])

@@ -1,5 +1,6 @@
 """Where cleaning reads On-Time from: a given local folder, or a copy of the shared volume."""
 
+import os
 import tempfile
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -11,6 +12,28 @@ from ... import storage
 from ...ingestion.common import volume_sync
 from ...ingestion.common.periods import expand
 from ...ingestion.on_time.download import FIRST_MONTH
+from ...util.paths import VOLUME_ROOT
+
+
+class VolumeAccessError(RuntimeError):
+    """The Databricks volume could not be read, so On-Time was not fetched."""
+
+
+def _published_with_new_client() -> tuple[storage.Files, list[str]]:
+    """A new client's files API and the published months, the read that shows the login works."""
+    profile = os.environ.get("DATABRICKS_CONFIG_PROFILE")
+    try:
+        client = sdk.WorkspaceClient()
+        profile = client.config.profile
+        published = storage.published_periods(client.files, "on_time")
+    except Exception as error:
+        login = "databricks auth login" + (f" --profile {profile}" if profile else "")
+        raise VolumeAccessError(
+            f"Cannot read {VOLUME_ROOT}, so On-Time was not fetched. If the login has expired, "
+            f"run `{login}`; to use local files instead, run `clean --local-only` or give a raw "
+            f"folder. Databricks said: {error}"
+        ) from error
+    return client.files, published
 
 
 def _check_months(published: list[str]) -> None:
@@ -34,14 +57,17 @@ def on_time_folder(
     files API, by default that of a new ``WorkspaceClient``.
 
     ``ValueError`` is raised when the volume has no published month, lacks one between the first
-    month and the newest, or holds data that differs from its recorded checksum.
+    month and the newest, or holds data that differs from its recorded checksum. With no ``files``
+    given, ``VolumeAccessError`` is raised when the volume cannot be read.
     """
     if folder is not None:
         yield folder
         return
     if files is None:
-        files = sdk.WorkspaceClient().files
-    _check_months(storage.published_periods(files, "on_time"))
+        files, published = _published_with_new_client()
+    else:
+        published = storage.published_periods(files, "on_time")
+    _check_months(published)
     with tempfile.TemporaryDirectory(prefix="on_time-") as temporary:
         fetched = Path(temporary)
         volume_sync.restore(files, "on_time", fetched)

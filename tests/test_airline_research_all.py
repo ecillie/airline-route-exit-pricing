@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from airline_research import cli
@@ -6,6 +8,7 @@ from airline_research.cli import main
 from airline_research.ingestion import run_all as ingestion
 from airline_research.models import run_all as models
 from airline_research.robustness import run_all as robustness
+from airline_research.util.paths import raw_dir
 from airline_research.visualizations import run_all as visualizations
 
 STAGES = {
@@ -22,9 +25,12 @@ class Pipeline:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str | None]] = []
         self.broken: str | None = None
+        self.local: list[tuple[str, Path]] = []
 
-    def run(self, stage: str, only: str | None) -> None:
+    def run(self, stage: str, only: str | None, raw_folder: Path | None = None) -> None:
         self.calls.append((stage, only))
+        if raw_folder is not None:
+            self.local.append((stage, raw_folder))
         if stage == self.broken:
             raise ValueError(f"{stage} table is\nmissing")
 
@@ -36,7 +42,9 @@ def pipeline(monkeypatch: pytest.MonkeyPatch) -> Pipeline:
     monkeypatch.setattr(cli, "_find_module", lambda name: None)
     for stage, module in {**STAGES, "ingest": ingestion}.items():
         monkeypatch.setattr(
-            module, "run_all", lambda only=None, stage=stage: pipeline.run(stage, only)
+            module,
+            "run_all",
+            lambda only=None, stage=stage, **options: pipeline.run(stage, only, **options),
         )
     return pipeline
 
@@ -45,6 +53,23 @@ def test_all_runs_each_stage_in_order_without_ingesting(pipeline: Pipeline) -> N
     main(["all"])
 
     assert pipeline.calls == [(stage, None) for stage in STAGES]
+
+
+@pytest.mark.parametrize(
+    ("argv", "local"),
+    [
+        (["all"], []),
+        (["all", "--local-only"], [("clean", raw_dir())]),
+        (["all", "--local-only", "--debug"], [("clean", raw_dir())]),
+    ],
+    ids=["all", "all-local", "all-local-debug"],
+)
+def test_local_only_points_cleaning_at_the_raw_folder(
+    argv: list[str], local: list, pipeline: Pipeline
+) -> None:
+    main(argv)
+
+    assert pipeline.local == local
 
 
 @pytest.mark.parametrize("broken", STAGES)

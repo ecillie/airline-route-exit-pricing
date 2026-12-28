@@ -16,6 +16,7 @@ from ..ingestion import run_all as ingestion
 from ..models import run_all as models
 from ..robustness import run_all as robustness
 from ..util import log
+from ..util.paths import raw_dir
 from ..visualizations import run_all as visualizations
 from . import topics
 
@@ -114,6 +115,14 @@ def _add_stage_debug(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_local_only(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--local-only",
+        action="store_true",
+        help="read On-Time from the raw-data folder, without the Databricks volume",
+    )
+
+
 def _build_parser(
     argv: list[str], *, add_help: bool
 ) -> tuple[argparse.ArgumentParser, dict[str, argparse.ArgumentParser]]:
@@ -143,6 +152,8 @@ def _build_parser(
             service=stage.service,
         )
         stage_parser.add_argument("--only", choices=stage.topics, help="run only this topic")
+        if name == "clean":
+            _add_local_only(stage_parser)
         _add_stage_debug(stage_parser)
         stage_parsers[name] = stage_parser
     summary = f"run {', '.join(_ALL_STAGES)} in order, stopping at the first failure"
@@ -155,6 +166,7 @@ def _build_parser(
         argv=argv,
     )
     all_parser.set_defaults(only=None)
+    _add_local_only(all_parser)
     _add_stage_debug(all_parser)
     stage_parsers["all"] = all_parser
     summary = f"download the thesis data, then {', '.join(_ALL_STAGES)} the thesis topic"
@@ -170,7 +182,7 @@ def _build_parser(
     thesis_parser.add_argument(
         "--local-only",
         action="store_true",
-        help="download without the Databricks volume",
+        help="keep the data local, without the Databricks volume",
     )
     _add_stage_debug(thesis_parser)
     stage_parsers["thesis"] = thesis_parser
@@ -210,10 +222,12 @@ def _run_stage(args: argparse.Namespace, module: ModuleType | None) -> None:
         started = time.perf_counter()
         logger.info("started")
         try:
-            if module is None:
-                stage.run_all(args.only)
-            else:
+            if module is not None:
                 module.run(args)
+            elif args.stage == "clean" and args.local_only:
+                cleaning.run_all(args.only, raw_folder=raw_dir())
+            else:
+                stage.run_all(args.only)
         # A topic's parser.error and an interrupt end the command too.
         except BaseException:
             duration = time.perf_counter() - started
@@ -246,12 +260,15 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.stage == "all":
         for stage_name in _ALL_STAGES:
-            main([stage_name, "--debug"] if args.debug else [stage_name])
+            command = [stage_name]
+            if stage_name == "clean" and args.local_only:
+                command.append("--local-only")
+            main([*command, "--debug"] if args.debug else command)
         return
     if args.stage == "thesis":
         for stage_name in _THESIS_STAGES:
             command = [stage_name, "--only", _THESIS_TOPIC]
-            if stage_name == "ingest" and args.local_only:
+            if stage_name in ("ingest", "clean") and args.local_only:
                 command.append("--local-only")
             main([*command, "--debug"] if args.debug else command)
         return
