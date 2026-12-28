@@ -1,23 +1,28 @@
 """`model --only flight_panel` builds the panel from fixture sources and cleaned tables."""
 
 import json
+import shutil
 import socket
+from unittest.mock import MagicMock
 
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from test_volume_storage import FakeFiles
 
+from airline_research import storage
 from airline_research.cli import main
-from airline_research.ingestion.common.manifest import record_period
+from airline_research.ingestion.common.manifest import read_manifest, record_period
 from airline_research.ingestion.common.periods import expand
 from airline_research.ingestion.db1b import DB1B_SCHEMA
-from airline_research.ingestion.on_time import ON_TIME_SCHEMA
+from airline_research.ingestion.on_time import MARKETING_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
 from airline_research.models import run_all as run_module
 from airline_research.models.flight_panel import build_flight_panel, diagnostics
 from airline_research.util import paths
 from airline_research.util.parquet_tables import read_table, write_table
+from airline_research.util.paths import on_time_volume_dir
 
 SHEETS = ["merge_coverage_by_carrier", "merge_coverage_by_quarter", "affected_event_summary"]
 MONTHS = pd.period_range("2020-01", "2024-12", freq="M")
@@ -62,6 +67,13 @@ def no_network(monkeypatch):
 
     monkeypatch.setattr(socket.socket, "connect", refuse)
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
+    monkeypatch.setattr("databricks.sdk.WorkspaceClient", refuse)
+
+
+def publish(files, folder):
+    """Upload every On-Time month in ``folder`` to the volume ``files``."""
+    for period, record in read_manifest(folder).items():
+        storage.upload_data_file(files, folder / record.file, record, on_time_volume_dir(period))
 
 
 def write_periods(folder, schema, periods):
@@ -89,13 +101,13 @@ def write_sources(raw):
         year, month = map(int, period.split("-"))
         on_time[period] = [
             {
-                "YEAR": year,
-                "MONTH": month,
-                "MKT_UNIQUE_CARRIER": carrier,
-                "OP_UNIQUE_CARRIER": carrier,
-                "ORIGIN": "BOS",
-                "DEST": "MIA",
-                "CANCELLED": 0.0,
+                "Year": year,
+                "Month": month,
+                "Marketing_Airline_Network": carrier,
+                "Operating_Airline": carrier,
+                "Origin": "BOS",
+                "Dest": "MIA",
+                "Cancelled": 0.0,
             }
             # One month of each flown quarter is enough for a route-quarter.
             for carrier in (flying(year, (month + 2) // 3) if month % 3 == 1 else [])
@@ -139,7 +151,7 @@ def write_sources(raw):
         ]
         for period in expand("quarter", "2021Q1", "2025Q2")
     }
-    write_periods(raw / "on_time", ON_TIME_SCHEMA, on_time)
+    write_periods(raw / "on_time", MARKETING_SCHEMA, on_time)
     write_periods(raw / "t100", T100_SCHEMA, t100)
     write_periods(raw / "db1b", DB1B_SCHEMA, db1b)
 
@@ -185,10 +197,23 @@ def write_scores(models):
 
 
 @pytest.fixture
-def root(tmp_path, monkeypatch):
-    """A project root holding the raw sources, cleaned tables and scores at their defaults."""
+def volume(monkeypatch):
+    """The files of the workspace a new client signs in to."""
+    files = FakeFiles()
+    monkeypatch.setattr("databricks.sdk.WorkspaceClient", lambda: MagicMock(files=files))
+    return files
+
+
+@pytest.fixture
+def root(tmp_path, monkeypatch, volume):
+    """A project root and volume holding the sources, cleaned tables and scores.
+
+    On-Time is in the volume only; the copy it was published from is in ``local_on_time``.
+    """
     monkeypatch.setattr(paths, "default_project_root", lambda: tmp_path)
     write_sources(tmp_path / "data" / "raw")
+    publish(volume, tmp_path / "data" / "raw" / "on_time")
+    shutil.move(tmp_path / "data" / "raw" / "on_time", tmp_path / "local_on_time")
     write_cleaned(tmp_path / "data" / "cleaned", SERVICE)
     write_scores(tmp_path / "data" / "models")
     return tmp_path
@@ -255,9 +280,12 @@ def test_named_run_writes_the_panel_and_diagnostics_at_the_defaults(root, capsys
     assert "Exits come from data/cleaned/route_exits" in capsys.readouterr().err
 
 
-def test_options_override_every_path(root):
+def test_options_override_every_path(root, monkeypatch):
     moved = root / "moved"
     (root / "data" / "raw").rename(moved)
+    (root / "local_on_time").rename(moved / "on_time")
+    # A given raw folder needs no login.
+    monkeypatch.setattr("databricks.sdk.WorkspaceClient", lambda: pytest.fail("signed in"))
     scores = root / "data" / "models" / "business_model" / "carrier_spectrum_scores.parquet"
     scores.rename(root / "scores.parquet")
 
@@ -275,6 +303,31 @@ def test_options_override_every_path(root):
     assert (root / "audit" / "diagnostics.json").is_file()
     assert not (root / "outputs").exists()
     assert not (root / "data" / "models" / "flight_panel").exists()
+
+
+def test_months_after_the_other_sources_end_stay_with_blank_fields(root, volume):
+    later = root / "later"
+    row = {
+        "Year": 2026,
+        "Month": 1,
+        "Marketing_Airline_Network": "ZZ",
+        "Operating_Airline": "ZZ",
+        "Origin": "BOS",
+        "Dest": "MIA",
+        "Cancelled": 0.0,
+    }
+    write_periods(later, MARKETING_SCHEMA, {"2026-01": [row]})
+    publish(volume, later)
+
+    written = build_flight_panel()
+
+    panel = read_panel(written["flight_panel"])
+    (new,) = panel.loc[panel["year"].eq(2026)].to_dict("records")
+    assert (new["t100_matched"], new["db1b_matched"], new["db1b_in_coverage"]) == (0, 0, 0)
+    blanks = ["seats", "t100_passengers", "db1b_passengers", "avg_fare"]
+    assert all(pd.isna(new[column]) for column in blanks)
+    summary = json.loads(written["diagnostics"].read_text())
+    assert summary["last_period"] == "2026Q1"
 
 
 def test_run_all_reads_and_writes_under_the_folders_it_is_given(root):

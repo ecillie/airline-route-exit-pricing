@@ -2,10 +2,11 @@
 
 Fixtures are typed Parquet written through the real ingestion schemas and manifest, with messy
 values (null, blank, padded, lowercase) and one row for each filter to drop. Dropped rows carry
-loud values, so a filter that stops applying changes a pinned result. The loaders read a fixed
-period range: every period in it gets a filler row (so a skipped period shows), and the periods
-on either side of it hold rows that must never be read. Some pinned results are quirks, such as
-``" aa "`` staying apart from ``"AA"``; they are current behaviour.
+loud values, so a filter that stops applying changes a pinned result. Every period a loader reads
+gets a filler row (so a skipped period shows). T-100 and DB1B read a fixed range, and the periods
+on either side of it hold rows that must never be read. On-Time reads from 2021-01 to the newest
+month in its folder, so only the month before holds such a row. Some pinned results are quirks,
+such as ``" aa "`` staying apart from ``"AA"``; they are current behaviour.
 """
 
 import pandas as pd
@@ -17,7 +18,7 @@ from airline_research.cleaning import flights
 from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.common.periods import expand
 from airline_research.ingestion.db1b import DB1B_SCHEMA
-from airline_research.ingestion.on_time import ON_TIME_SCHEMA
+from airline_research.ingestion.on_time import MARKETING_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
 
 
@@ -280,13 +281,13 @@ def test_load_db1b_pins_nulls_that_raise(tmp_path, row, error, message):
 
 def flight(marketing, operating, origin, destination, cancelled=0.0, year=2021, month=1):
     return {
-        "YEAR": year,
-        "MONTH": month,
-        "MKT_UNIQUE_CARRIER": marketing,
-        "OP_UNIQUE_CARRIER": operating,
-        "ORIGIN": origin,
-        "DEST": destination,
-        "CANCELLED": cancelled,
+        "Year": year,
+        "Month": month,
+        "Marketing_Airline_Network": marketing,
+        "Operating_Airline": operating,
+        "Origin": origin,
+        "Dest": destination,
+        "Cancelled": cancelled,
     }
 
 
@@ -299,8 +300,8 @@ def write_on_time(raw, extra_january, extra_february=()):
     periods = {period: [filler_flight(period)] for period in expand("month", "2021-01", "2025-12")}
     periods["2021-01"] += extra_january
     periods["2021-02"] += extra_february
-    periods["2020-12"] = periods["2026-01"] = [flight("AA", "MQ", "JFK", "LAX")]
-    write_periods(raw / "on_time", ON_TIME_SCHEMA, periods)
+    periods["2020-12"] = [flight("AA", "MQ", "JFK", "LAX")]
+    write_periods(raw / "on_time", MARKETING_SCHEMA, periods)
 
 
 @pytest.fixture

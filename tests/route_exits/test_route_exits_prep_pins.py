@@ -12,7 +12,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from airline_research.ingestion.common.manifest import record_period
-from airline_research.ingestion.on_time import ON_TIME_SCHEMA
+from airline_research.ingestion.on_time import MARKETING_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
 from airline_research.route_exits import data as route_data
 from airline_research.route_exits.domain import MonthlyExitOptions
@@ -211,13 +211,13 @@ def test_operator_loader_pins_directional_routes_of_all_service_classes(tmp_path
 
 def flight(origin, destination, marketing, operating, cancelled=0.0, month=2):
     return {
-        "YEAR": 2021,
-        "MONTH": month,
-        "ORIGIN": origin,
-        "DEST": destination,
-        "MKT_UNIQUE_CARRIER": marketing,
-        "OP_UNIQUE_CARRIER": operating,
-        "CANCELLED": cancelled,
+        "Year": 2021,
+        "Month": month,
+        "Origin": origin,
+        "Dest": destination,
+        "Marketing_Airline_Network": marketing,
+        "Operating_Airline": operating,
+        "Cancelled": cancelled,
     }
 
 
@@ -282,7 +282,7 @@ def load_marketing(tmp_path, **options):
     outside = [flight("ORD", "ATL", "AA", "MQ")]
     folder = write_periods(
         tmp_path / "on_time",
-        ON_TIME_SCHEMA,
+        MARKETING_SCHEMA,
         {"2021-01": outside, "2021-02": ONTIME_FEB, "2021-03": ONTIME_MAR, "2021-04": outside},
     )
     return route_data.load_marketing_monthly_routes_with_options(

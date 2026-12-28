@@ -34,7 +34,8 @@ from .common.manifest import read_manifest
 from .common.periods import Kind, resolve
 from .custom.schema import PERIOD as CBD_PERIOD
 from .db1b.download import DEFAULT_RANGE as DB1B_RANGE
-from .on_time.download import DEFAULT_RANGE as ON_TIME_RANGE
+from .on_time.download import default_range as on_time_range
+from .on_time.publish import publish_on_time
 from .p6.download import DEFAULT_RANGE as P6_RANGE
 from .p10.download import DEFAULT_RANGE as P10_RANGE
 from .p12.download import DEFAULT_RANGE as P12_RANGE
@@ -104,13 +105,14 @@ class _Periods:
     """How a source that downloads by period names the first and last period of a year."""
 
     kind: Kind
-    default: tuple[str, str]
+    # None for On-Time, whose range ends at the current month.
+    default: tuple[str, str] | None
     first: str = "{}"
     last: str = "{}"
 
 
 _PERIODS = {
-    "on_time": _Periods("month", ON_TIME_RANGE, "{}-01", "{}-12"),
+    "on_time": _Periods("month", None, "{}-01", "{}-12"),
     "t100": _Periods("year", T100_RANGE),
     "t100_mark": _Periods("year", T100_MARK_RANGE),
     "db1b": _Periods("quarter", DB1B_RANGE, "{}Q1", "{}Q4"),
@@ -168,8 +170,9 @@ def _forced_periods(name: str, *, start_year: int | None, end_year: int | None) 
     if periods is None:
         return []
     start, end = _year_bounds(periods, start_year, end_year)
-    wanted = (start or periods.default[0], end or periods.default[1])
-    return resolve(periods.kind, periods.default, wanted)
+    default = periods.default or on_time_range()
+    wanted = (start or default[0], end or default[1])
+    return resolve(periods.kind, default, wanted)
 
 
 def _downloader(
@@ -224,33 +227,63 @@ def _ingest_source(
 ) -> list[str]:
     """Run one source, retrying network and bad-response errors; log and return the result."""
     before = _recorded(name, folder)
-    for attempt in range(1, ATTEMPTS + 1):
-        try:
-            returned = ingest(folder, session=session)
-            break
-        except RETRYABLE as exc:
-            if attempt == ATTEMPTS:
-                raise
-            logger.info("attempt %d failed (%s); retrying ...", attempt, _describe(exc))
-            time.sleep(2**attempt)
+    returned = _with_retries(partial(ingest, folder, session=session))
     after = _recorded(name, folder)
     # A retry skips what a failed attempt already saved, so its return alone is incomplete.
     saved = {period for period, state in after.items() if before.get(period) != state}
     fetched = sorted(saved.union(returned))
-    reused = len(after.keys() - set(fetched))
+    _log_counts(len(fetched), len(after.keys() - set(fetched)))
+    return fetched
+
+
+def _with_retries[T](attempted: Callable[[], T]) -> T:
+    """Call ``attempted``, trying again after a network or bad-response error."""
+    for attempt in range(1, ATTEMPTS):
+        try:
+            return attempted()
+        except RETRYABLE as exc:
+            logger.info("attempt %d failed (%s); retrying ...", attempt, _describe(exc))
+            time.sleep(2**attempt)
+    return attempted()
+
+
+def _log_counts(downloaded: int, reused: int) -> None:
     logger.info(
         "%d downloaded, %d reused",
-        len(fetched),
+        downloaded,
         reused,
-        extra={"downloaded": len(fetched), "reused": reused},
+        extra={"downloaded": downloaded, "reused": reused},
     )
-    return fetched
+
+
+def _publish_on_time(
+    volume: storage.Files,
+    *,
+    start_year: int | None,
+    end_year: int | None,
+    session: requests.Session | None,
+    force: bool,
+) -> list[str]:
+    """Publish On-Time to the volume, retrying as every source does; return the months uploaded."""
+    start, end = _year_bounds(_PERIODS["on_time"], start_year, end_year)
+    uploaded: list[str] = []
+    reused = _with_retries(
+        partial(
+            publish_on_time,
+            volume,
+            uploaded,
+            start=start,
+            end=end,
+            session=session,
+            force=force,
+        )
+    )
+    _log_counts(len(uploaded), len(reused))
+    return sorted(uploaded)
 
 
 def _volume_sources(name: str) -> list[str]:
     """The source folders that running ``name`` syncs with the volume."""
-    if name == "on_time":
-        return []
     return list(INPUTS) if name == RUNNER else [name]
 
 
@@ -342,11 +375,13 @@ def run_all(
     at the source's default. They raise ``ValueError`` for a source without periods. ``force``
     downloads again what is already on disk.
 
-    With ``volume``, each source except ``on_time`` first restores the periods published there
-    that are missing on disk, then publishes those the volume lacks; with ``force`` what was
-    downloaded again replaces the volume copy. ``thesis_construction`` does this for the folders
-    of its inputs. With the CBD CSV present, its conversion replaces a differing volume copy
-    without ``force``; the CSV itself is not uploaded.
+    With ``volume``, ``on_time`` keeps nothing under ``raw_folder``: each month the volume lacks
+    is downloaded, uploaded and deleted before the next one starts; with ``force`` published
+    months are downloaded again and replaced. Every other source first restores the periods
+    published there that are missing on disk, then publishes those the volume lacks; with
+    ``force`` what was downloaded again replaces the volume copy. ``thesis_construction`` does
+    this for the folders of its inputs. With the CBD CSV present, its conversion replaces a
+    differing volume copy without ``force``; the CSV itself is not uploaded.
 
     A network or bad-response error is tried ``ATTEMPTS`` times. A source that fails does not
     stop the later ones; ``IngestError`` is raised once all have run.
@@ -366,6 +401,15 @@ def run_all(
     for name in names:
         with log_context(service="ingestion", service_type=name):
             try:
+                if volume is not None and name == "on_time":
+                    fetched[name] = _publish_on_time(
+                        volume,
+                        start_year=start_year,
+                        end_year=end_year,
+                        session=session,
+                        force=force,
+                    )
+                    continue
                 ingest = _downloader(name, start_year=start_year, end_year=end_year, force=force)
                 if volume is None:
                     fetched[name] = _ingest_source(name, ingest, root / name, session=session)

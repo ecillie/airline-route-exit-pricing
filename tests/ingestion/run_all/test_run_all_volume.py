@@ -9,12 +9,15 @@ from airline_research import storage
 from airline_research.ingestion.common.manifest import read_manifest
 from airline_research.ingestion.run_all import IngestError, run_all
 from airline_research.ingestion.thesis_construction.download import INPUTS
-from airline_research.util.paths import VOLUME_ROOT, volume_dir
+from airline_research.util.paths import volume_dir
 
 
 @pytest.fixture(autouse=True)
 def no_waits(monkeypatch):
     monkeypatch.setattr("airline_research.ingestion.run_all.time.sleep", lambda seconds: None)
+    monkeypatch.setattr(
+        "airline_research.ingestion.on_time.download._this_month", lambda: "2026-02"
+    )
 
 
 def published_sha(files, source, period):
@@ -36,24 +39,20 @@ def test_an_emptied_raw_folder_is_restored_without_contacting_sources(tmp_path):
 
     fetched = run_all(raw_folder=root, session=session, volume=files)
 
-    assert set(session.ran) == {"on_time"}
-    assert fetched == {
-        **{name: [] for name in ORDER},
-        "on_time": PERIODS["on_time"],
-        "custom": PERIODS["custom"],
-    }
-    for name in ORDER:
+    assert session.ran == []
+    assert fetched == {**{name: [] for name in ORDER}, "custom": PERIODS["custom"]}
+    # On-Time stays in the volume only.
+    for name in ORDER[1:]:
         assert sorted(read_manifest(root / name)) == PERIODS[name]
 
 
-def test_every_source_but_on_time_is_published(tmp_path):
+def test_every_source_is_published(tmp_path):
     files = FakeFiles()
     write_cbd_csv(tmp_path)
 
     run_all(raw_folder=tmp_path, session=FakeSession(), volume=files)
 
-    assert not [path for path in files.stored if path.startswith(f"{VOLUME_ROOT}/on_time")]
-    for name in ORDER[1:]:
+    for name in ORDER:
         assert storage.published_periods(files, name) == PERIODS[name]
 
 

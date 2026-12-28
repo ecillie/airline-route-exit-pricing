@@ -46,6 +46,8 @@ def _reached(*args: object, **kwargs: object) -> None:
 def stand_in_work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     stages = {name: replace(stage, run_all=_reached) for name, stage in cli._STAGES.items()}
     monkeypatch.setattr(cli, "_STAGES", stages)
+    # ``clean --local-only`` calls the cleaners directly, not through the stage.
+    monkeypatch.setattr(cli.cleaning, "run_all", _reached)
     find = cli._find_module
 
     def find_without_work(name: str) -> object:
@@ -299,7 +301,16 @@ Any {RUN.strip()}` stage, {RUN}--help`, {RUN}robustness --only NAME --help`.
 
 
 @pytest.mark.parametrize(
-    "command", ["all", "ingest", "clean", "model --only ulcc_exits", "model --only ulcc_matching"]
+    "command",
+    [
+        "all",
+        "all --local-only",
+        "ingest",
+        "clean",
+        "clean --local-only",
+        "model --only ulcc_exits",
+        "model --only ulcc_matching",
+    ],
 )
 def test_accepted_command_stops_before_its_work(command: str) -> None:
     with pytest.raises(_WorkReached):

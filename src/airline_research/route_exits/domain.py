@@ -18,7 +18,6 @@ class MonthlyExitOptions:
     t100: tuple[str | Path, ...] = ("data/raw/t100",)
     carrier_level: CarrierLevel = CarrierLevel.MARKETING
     marketing_data: Path = Path("data/raw/on_time")
-    download_marketing_data: bool = False
     output: Path = field(default_factory=lambda: outputs_dir() / "airline_route_exits.txt")
     excel_output: Path = field(
         default_factory=lambda: outputs_dir() / "route_exit_summary_tables.xlsx"
@@ -40,7 +39,6 @@ def options_from_namespace(args: argparse.Namespace) -> MonthlyExitOptions:
         t100=tuple(args.t100),
         carrier_level=CarrierLevel(args.carrier_level),
         marketing_data=args.marketing_data,
-        download_marketing_data=args.download_marketing_data,
         output=args.output,
         excel_output=args.excel_output,
         min_absence_months=args.min_absence_months,

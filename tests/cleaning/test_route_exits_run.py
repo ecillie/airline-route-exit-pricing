@@ -1,21 +1,26 @@
 """The route_exits run function writes the three prep tables the command would compute."""
 
 import socket
+from unittest.mock import MagicMock
 
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from test_volume_storage import FakeFiles
 
+from airline_research import storage
 from airline_research.cleaning import output
+from airline_research.cleaning.on_time import source as on_time_source
 from airline_research.cleaning.output import read_table
 from airline_research.cleaning.route_exits import run as run_module
 from airline_research.cleaning.route_exits import run_route_exits
-from airline_research.ingestion.common.manifest import record_period
-from airline_research.ingestion.on_time import ON_TIME_SCHEMA
+from airline_research.ingestion.common.manifest import read_manifest, record_period
+from airline_research.ingestion.on_time import MARKETING_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
 from airline_research.route_exits import data as route_data
 from airline_research.route_exits.domain import MonthlyExitOptions
+from airline_research.util.paths import on_time_volume_dir
 
 TABLES = ("operator_monthly_routes", "marketing_monthly_routes", "marketing_operator_detail")
 
@@ -51,13 +56,13 @@ def segment(year, origin, destination, departures=5.0, service_class="F"):
 
 def flight(month, origin, destination, marketing="AA", cancelled=0.0):
     return {
-        "YEAR": 2021,
-        "MONTH": month,
-        "ORIGIN": origin,
-        "DEST": destination,
-        "MKT_UNIQUE_CARRIER": marketing,
-        "OP_UNIQUE_CARRIER": "MQ",
-        "CANCELLED": cancelled,
+        "Year": 2021,
+        "Month": month,
+        "Origin": origin,
+        "Dest": destination,
+        "Marketing_Airline_Network": marketing,
+        "Operating_Airline": "MQ",
+        "Cancelled": cancelled,
     }
 
 
@@ -82,12 +87,22 @@ def write_t100(folder):
 def write_on_time(folder):
     return write_periods(
         folder,
-        ON_TIME_SCHEMA,
+        MARKETING_SCHEMA,
         {
             "2021-01": [flight(1, "ORD", "ATL"), flight(1, "ATL", "ORD")],
             "2021-02": [flight(2, "DFW", "AUS", cancelled=1.0), flight(2, "BOS", "JFK", "ZZ")],
         },
     )
+
+
+def use_volume(monkeypatch, source):
+    """Publish the months of ``source`` to a fake volume behind the Databricks client."""
+    # The few months published here stand for a finished volume.
+    monkeypatch.setattr(on_time_source, "REQUIRED_THROUGH", "2021-01")
+    files = FakeFiles()
+    for period, record in read_manifest(source).items():
+        storage.upload_data_file(files, source / record.file, record, on_time_volume_dir(period))
+    monkeypatch.setattr("databricks.sdk.WorkspaceClient", lambda: MagicMock(files=files))
 
 
 def command_frames(t100, on_time):
@@ -118,7 +133,8 @@ def test_no_arguments_writes_the_default_tables(tmp_path, monkeypatch):
     raw = tmp_path / "raw"
     cleaned = tmp_path / "cleaned"
     t100 = write_t100(raw / "t100")
-    on_time = write_on_time(raw / "on_time")
+    on_time = write_on_time(tmp_path / "published")
+    use_volume(monkeypatch, on_time)
     monkeypatch.setattr(run_module, "raw_dir", lambda: raw)
     monkeypatch.setattr(output, "cleaned_dir", lambda: cleaned)
 
@@ -153,3 +169,18 @@ def test_a_missing_input_raises_and_writes_no_table(tmp_path, missing, message):
         run_route_exits(t100_folders=(t100,), marketing_folder=on_time, base_dir=tmp_path / "out")
 
     assert not (tmp_path / "out").exists()
+
+
+def test_an_incomplete_volume_leaves_earlier_files_as_they_were(tmp_path, monkeypatch):
+    t100 = write_t100(tmp_path / "t100")
+    on_time = write_on_time(tmp_path / "on_time")
+    out = tmp_path / "out"
+    paths = run_route_exits(t100_folders=(t100,), marketing_folder=on_time, base_dir=out)
+    before = {table: path.read_bytes() for table, path in paths.items()}
+    gap = write_periods(tmp_path / "gap", MARKETING_SCHEMA, {"2021-02": [flight(2, "ORD", "ATL")]})
+    use_volume(monkeypatch, gap)
+
+    with pytest.raises(ValueError, match="lacks On-Time months 2021-01"):
+        run_route_exits(t100_folders=(t100,), base_dir=out)
+
+    assert {table: path.read_bytes() for table, path in paths.items()} == before

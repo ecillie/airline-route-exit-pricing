@@ -5,8 +5,9 @@ Market data, and how it marks route exits.
 
 ## Build
 
-With the sources ingested, make the exit tables and the business-model scores.
-Then build the panel.
+The panel reads On-Time from the shared volume, as the cleaners do, so log in
+with `databricks auth login` first. With the sources ingested, make the exit
+tables and the business-model scores. Then build the panel.
 
 ```bash
 uv run airline-research clean --only route_exits
@@ -15,10 +16,22 @@ uv run airline-research model --only business_model
 uv run airline-research model --only flight_panel
 ```
 
+To build without Databricks, keep the data local, add `--local-only` to `clean`
+and give the panel the raw folder:
+
+```bash
+uv run airline-research ingest --local-only
+uv run airline-research clean --only route_exits --local-only
+uv run airline-research clean --only business_model --local-only
+uv run airline-research model --only business_model
+uv run airline-research model --only flight_panel --raw-data-dir data/raw
+```
+
 - The panel is built only when named. A plain `model` run and `all` leave it
   out.
-- The build reads `on_time`, `t100` and `db1b` under `data/raw`. It stops if a
-  period below is not in a folder's manifest.
+- The build fetches every published On-Time month from the volume and reads
+  `t100` and `db1b` under `data/raw`. With `--raw-data-dir`, it reads all three
+  under that folder and needs no login. It stops if a period below is missing.
 - It writes `data/models/flight_panel/flight_panel.parquet`. The quarter columns
   (`year_quarter`, `year_quarter_exit` and `year_quarter_return`) are text such
   as `2023Q1`.
@@ -34,7 +47,7 @@ uv run airline-research model --only flight_panel
 
 | Option | Default |
 | --- | --- |
-| `--raw-data-dir` | `data/raw`. Applies to flights only |
+| `--raw-data-dir` | `data/raw`, with On-Time from the shared volume. Applies to flights only |
 | `--score-path` | `data/models/business_model/carrier_spectrum_scores.parquet` |
 | `--output-path` | `data/models/flight_panel/flight_panel.parquet`. Must end in `.parquet` |
 | `--diagnostics-dir` | `outputs/flight_panel` |
@@ -45,7 +58,7 @@ The key is airport pair (either direction), year, quarter and marketing carrier.
 
 | Source | Periods | Carrier in the source | Supplies |
 | --- | --- | --- | --- |
-| On-Time | 2021-01 to 2025-12 | Marketing and operating | Base rows, flight counts, cancellations |
+| On-Time | 2021-01 to the newest month | Marketing and operating | Base rows, flight counts, cancellations |
 | T-100 | 2021 to 2025 | Operating | Departures, seats, passengers, distance, payload |
 | DB1B | 2021 Q1 to 2025 Q2 | Ticketing | Passengers, fare, distance |
 
@@ -54,6 +67,11 @@ The key is airport pair (either direction), year, quarter and marketing carrier.
 - A cancelled On-Time flight counts as scheduled, not as performed.
 - `uv run airline-research clean --only flights` writes the joined sources
   alone to `data/cleaned/flights/route_quarters.parquet`.
+- T-100 ends in 2025 and DB1B in 2025 Q2. The 2026 rows stay with blank T-100
+  and DB1B fields, and `t100_matched` and `db1b_matched` are 0.
+- The last quarter can be partial. When the newest On-Time month is not March,
+  June, September or December, that quarter's rows count only the months read.
+  The rows stay, and the build logs a warning.
 
 ## T-100 operator attribution
 

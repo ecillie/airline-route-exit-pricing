@@ -7,7 +7,7 @@ from test_volume_storage import FakeFiles
 from airline_research import storage
 from airline_research.ingestion.common import volume_sync
 from airline_research.ingestion.common.manifest import PeriodRecord, read_manifest, record_period
-from airline_research.util.paths import volume_dir
+from airline_research.util.paths import on_time_volume_dir, volume_dir
 
 
 def add_local(folder: Path, period: str, content: bytes) -> PeriodRecord:
@@ -168,3 +168,17 @@ def test_a_forced_period_replaces_the_volume_copy(tmp_path: Path) -> None:
 
     assert remote_data(files, "2024") == b"local"
     assert storage.read_record(files, volume_dir("gdp", "2024")).sha256 == record.sha256
+
+
+def test_on_time_months_move_through_their_year_and_month_folders(tmp_path: Path) -> None:
+    files = FakeFiles()
+    first = tmp_path / "first" / "on_time"
+    add_local(first, "2024-08", b"data")
+
+    assert volume_sync.publish(files, "on_time", first) == ["2024-08"]
+    assert volume_sync.publish(files, "on_time", first) == []
+    second = tmp_path / "second" / "on_time"
+    assert volume_sync.restore(files, "on_time", second) == ["2024-08"]
+
+    assert f"{on_time_volume_dir('2024-08')}/data.parquet" in files.stored
+    assert read_manifest(second) == read_manifest(first)

@@ -15,6 +15,8 @@ logger = logging.getLogger(__name__)
 
 def flight_pipeline(
     raw_data_dir: str | Path | None = None,
+    *,
+    on_time_dir: Path | None = None,
 ) -> pd.DataFrame:
     raw_data_dir = raw_dir() if raw_data_dir is None else Path(raw_data_dir)
 
@@ -22,6 +24,7 @@ def flight_pipeline(
     ontime_df, carrier_crosswalk = build_ontime_route_quarters(
         raw_data_dir,
         return_crosswalk=True,
+        on_time_dir=on_time_dir,
     )
     logger.info("On-Time cleaned: %s", ontime_df.shape)
 

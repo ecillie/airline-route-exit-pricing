@@ -15,8 +15,11 @@ so that one name means the same thing everywhere:
 - DB1B ``OriginStateName`` -> ``origin_state_nm``, as in T-100
 - DB1B ``DestState`` -> ``dest_state_abr``, as in T-100
 - DB1B ``DestStateName`` -> ``dest_state_nm``, as in T-100
-- On-Time ``MKT_UNIQUE_CARRIER`` -> ``marketing_carrier``
-- On-Time ``OP_UNIQUE_CARRIER`` -> ``operating_carrier``
+- On-Time ``Marketing_Airline_Network`` -> ``marketing_carrier``
+- On-Time ``Operating_Airline`` -> ``operating_carrier``
+- On-Time ``DepDelayMinutes`` -> ``dep_delay_new``
+- On-Time ``ArrDelayMinutes`` -> ``arr_delay_new``
 
-Cleaners read ingested files only: they write nothing and keep every row.
+Cleaners read ingested files only: they write nothing and keep every row. On-Time comes from a
+given folder, or from a temporary copy of the months published in the shared volume.
 """

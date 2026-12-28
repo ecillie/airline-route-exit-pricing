@@ -5,7 +5,7 @@ import pytest
 
 from airline_research.cleaning.on_time import load_ontime
 from airline_research.ingestion.common.manifest import record_period
-from airline_research.ingestion.on_time import ON_TIME_SCHEMA
+from airline_research.ingestion.on_time import MARKETING_SCHEMA
 
 CLEANED_NAMES = (
     "year month marketing_carrier operating_carrier origin dest dep_delay_new dep_del15 "
@@ -15,22 +15,26 @@ CLEANED_NAMES = (
 # Padded, lowercase, blank, null and repeated values: all of them must come back untouched.
 ROWS = [
     {
-        "YEAR": 2021,
-        "MONTH": 1,
-        "MKT_UNIQUE_CARRIER": " aa ",
-        "OP_UNIQUE_CARRIER": "MQ",
-        "ORIGIN": " jfk ",
-        "DEST": "LAX",
-        "DEP_DELAY_NEW": 0.0,
-        "ARR_DELAY_NEW": -1.0,
-        "CANCELLED": 0.0,
+        "Year": 2021,
+        "Month": 1,
+        "Marketing_Airline_Network": " aa ",
+        "Operating_Airline": "MQ",
+        "Origin": " jfk ",
+        "Dest": "LAX",
+        "DepDelayMinutes": 0.0,
+        "ArrDelayMinutes": -1.0,
+        "DepDelay": -7.0,
+        "ArrDelay": -9.0,
+        "IATA_Code_Marketing_Airline": "XX",
+        "IATA_Code_Operating_Airline": "YY",
+        "Cancelled": 0.0,
     },
-    {"MKT_UNIQUE_CARRIER": "", "CANCELLED": 1.0, "DIVERTED": 1.0},
-    {"MKT_UNIQUE_CARRIER": "", "CANCELLED": 1.0, "DIVERTED": 1.0},
+    {"Marketing_Airline_Network": "", "Cancelled": 1.0, "Diverted": 1.0},
+    {"Marketing_Airline_Network": "", "Cancelled": 1.0, "Diverted": 1.0},
     {},
 ]
 
-LATER_ROW = {"YEAR": 2021, "MONTH": 2, "MKT_UNIQUE_CARRIER": "ZZ", "DEP_DELAY_NEW": 2.0}
+LATER_ROW = {"Year": 2021, "Month": 2, "Marketing_Airline_Network": "ZZ", "DepDelayMinutes": 2.0}
 
 
 @pytest.fixture
@@ -39,9 +43,9 @@ def folder(tmp_path):
         table = pa.table(
             {
                 f.name: pa.array([row.get(f.name) for row in rows], type=f.type)
-                for f in ON_TIME_SCHEMA
+                for f in MARKETING_SCHEMA
             },
-            schema=ON_TIME_SCHEMA,
+            schema=MARKETING_SCHEMA,
         )
         staged = tmp_path / f".{period}.stage"
         pq.write_table(table, staged)
@@ -64,6 +68,7 @@ def test_returns_every_row_of_the_month_untouched(folder):
     assert frame["marketing_carrier"].tolist() == [" aa ", "", "", None]
     assert frame.loc[0, "operating_carrier"] == "MQ"
     assert frame.loc[0, "origin"] == " jfk "
+    assert frame.loc[0, "dep_delay_new"] == 0.0
     assert frame.loc[0, "arr_delay_new"] == -1.0
     assert frame["cancelled"].tolist()[1:3] == [1.0, 1.0]
 
@@ -77,6 +82,8 @@ def test_keeps_ingested_types(folder):
         "dep_delay_new": "float64",
         "year": "int32",
     }
+    month = load_ontime(folder, "2021-02", columns=["month"])["month"]
+    assert month.dtype == "int32"
     nulls = load_ontime(folder, "2021-01", columns=["dep_delay_new"])["dep_delay_new"]
     pd.testing.assert_series_equal(nulls, pd.Series([0.0, None, None, None], name="dep_delay_new"))
 
@@ -86,6 +93,29 @@ def test_returns_requested_columns_in_the_requested_order(folder):
 
     assert list(frame.columns) == ["year", "operating_carrier", "origin"]
     assert frame.loc[0].tolist() == [2021, "MQ", " jfk "]
+
+
+def test_reads_only_the_requested_columns_from_the_file(folder, monkeypatch):
+    read_table = pq.read_table
+    asked = []
+
+    def spy(path, *, columns):
+        asked.append(columns)
+        return read_table(path, columns=columns)
+
+    monkeypatch.setattr(pq, "read_table", spy)
+
+    load_ontime(folder, "2021-01", columns=["operating_carrier", "arr_delay_new"])
+
+    assert asked == [["Operating_Airline", "ArrDelayMinutes"]]
+
+
+def test_a_file_lacking_a_needed_column_names_it(folder):
+    path = folder / "2021-01.parquet"
+    pq.write_table(pq.read_table(path).drop_columns(["DepDelayMinutes"]), path)
+
+    with pytest.raises(ValueError, match="has no column DepDelayMinutes$"):
+        load_ontime(folder, "2021-01", columns=["year", "dep_delay_new"])
 
 
 @pytest.mark.parametrize("name", ["MKT_UNIQUE_CARRIER", "mkt_unique_carrier", "nope"])
