@@ -179,10 +179,32 @@ IATA code can be reused by different carriers.
 
 ### Measured comparison
 
-These 12 columns of the August 2024 file were checked against a second BTS
-extract of the same month, made on 2026-12-28 UTC. The full file's CSV is dated
-2024-10-21 inside its zip, and its zip has SHA-256
+The web-form download of August 2024 was compared with the full file for the
+same month. The web-form download was made on 2026-12-28 UTC. The full file's
+CSV is dated 2024-10-21 inside its zip, and its zip has SHA-256
 `1ca5f66b20a55ab993e10f51ce8c652abd4f56336dc77e8c6b6e86e7c33c6b8e`.
 
-Both had 660,639 rows and 290,938 distinct 12-value rows, with no row unmatched
-on either side. The check covers August 2024 only.
+The web form gave no row key, so rows cannot be paired one to one. The
+comparison counts each distinct 12-value row on both sides, with empty values
+kept as empty.
+
+| Measure | Web form | Full file |
+| --- | --- | --- |
+| Rows | 660,639 | 660,639 |
+| Distinct 12-value rows | 290,938 | 290,938 |
+| Rows with no match on the other side | 0 | 0 |
+| Empty `DEP_DELAY_NEW` and `DEP_DEL15`, each | 12,756 | 12,756 |
+| Empty `ARR_DELAY_NEW` and `ARR_DEL15`, each | 15,608 | 15,608 |
+
+There is no difference in any column. For comparison, the signed delay columns
+do not match: 366,074 values differ with `DepDelay` in place of
+`DepDelayMinutes`, and 385,357 with `ArrDelay` in place of `ArrDelayMinutes`.
+
+The data cannot choose between the two carrier code columns in this month:
+`Marketing_Airline_Network` equals `IATA_Code_Marketing_Airline`, and
+`Operating_Airline` equals `IATA_Code_Operating_Airline`, on all 660,639 rows.
+The mapping follows the file's `readme.html`: `Marketing_Airline_Network` and
+`Operating_Airline` are the unique carrier codes, which stay unique across
+years, while an IATA code can be reused by different carriers.
+
+These results cover August 2024 only.
