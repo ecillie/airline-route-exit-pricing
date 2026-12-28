@@ -23,7 +23,17 @@ mkdir -p data/raw/custom
 cp /path/to/your-distances.csv data/raw/custom/airport_cbd_distances.csv
 ```
 
-Then download the BTS data and run the pipeline:
+`ingest` also saves the data in the Databricks volume `workspace.raw.bts`, so log
+in first. It uses your default profile, or the one in
+`DATABRICKS_CONFIG_PROFILE`:
+
+```bash
+databricks auth login
+```
+
+To work without Databricks, add `--local-only` to `ingest` or `thesis`.
+
+Then download the data and run the pipeline:
 
 ```bash
 uv run airline-research ingest
@@ -36,8 +46,11 @@ uv run airline-research all
   `uv run airline-research thesis`. See [the run guide](docs/thesis-construction.md).
 - The combined flight panel (`flight_panel`) is built only when named:
   `uv run airline-research model --only flight_panel`.
-- Without the CSV, `ingest` reports a failure for `custom` and exits with an
-  error. The other sources still download, and distance measures stay blank.
+- `ingest` and `thesis` check the login before any download. On-Time is not
+  saved to the volume yet.
+- Without the CSV, `ingest` keeps the distances already saved, on disk or in the
+  volume. With none, it reports a failure for `custom` and exits with an error.
+  The other sources still download, and distance measures stay blank.
 - The `ulcc_thesis_adaptation` model stops unless its inputs hold 87 exits and
   741 fare cells. If `all` stops there, run `uv run airline-research robustness`
   and then `uv run airline-research visualize`.

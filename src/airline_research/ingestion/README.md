@@ -1,7 +1,8 @@
 # Ingestion
 
 Downloads the raw BTS and FRED data and converts it to Parquet, one folder per
-source under `data/raw/`. Only this stage downloads; `all` does not run it.
+source under `data/raw/`. Only this stage downloads; `all` does not run it. It
+also saves the data in the shared Databricks volume.
 
 ## Download
 
@@ -11,6 +12,7 @@ uv run airline-research ingest --only on_time   # one source
 uv run airline-research ingest --only t100 --start-year 2023 --end-year 2024
 uv run airline-research ingest --only db1b --force   # download again
 uv run airline-research ingest --only thesis_construction
+uv run airline-research ingest --local-only     # without the volume
 ```
 
 | Source | Data | Default range |
@@ -32,6 +34,29 @@ uv run airline-research ingest --only thesis_construction
   all four quarters, past the default end of 2025Q2.
 - A network or bad-response error is tried three times. A failed source does not
   stop the later ones, and the command exits with an error at the end.
+
+## Databricks volume
+
+`ingest` and `thesis` use the volume `workspace.raw.bts` by default. They check
+the login before any download and stop if the volume cannot be read; log in with
+`databricks auth login`. `--local-only` keeps everything on disk. The layout is
+in [the shared format](../../../docs/shared-raw-data.md). `on_time` is not saved
+to the volume yet
+([issue #57](https://github.com/ecillie/airline-route-exit-pricing/issues/57));
+it stays on disk, and the format keeps its `year=`/`month=` layout.
+
+For every other source:
+
+- Periods in the volume that are missing on disk are restored from it, so they
+  are not downloaded again.
+- Periods on disk that the volume lacks are uploaded.
+- A period whose data differs between disk and volume fails that source.
+  `--force` downloads it again and replaces the volume copy. The old volume copy
+  is lost. `--force` covers the default range unless you give years.
+- `custom` is different. With the CSV present, an edited CSV replaces the volume
+  copy without `--force`. The CSV itself is never uploaded. With no CSV, a
+  difference between the Parquet on disk and in the volume is not fixed by
+  `--force`; restore the CSV.
 
 ## Thesis inputs
 
@@ -57,10 +82,13 @@ uv run airline-research ingest --only custom
   `carrier_name`, `year`, `airport`, `airport_rank`, `departures`,
   `distance_to_cbd_miles`, `notes`, `cbd_name`, `distance_method`,
   `source_url`.
-- Ingest again after every edit. Reading the distances fails if the CSV is
-  missing or has changed since it was ingested.
+- Ingest again after every edit. Reading the distances fails if the CSV has
+  changed since it was ingested.
+- Without the CSV, such as after a restore from the volume, the distances are
+  read from the Parquet, which must match the SHA-256 in its manifest.
 - A rejected CSV leaves the previous Parquet and manifest as they were.
-- A run of every source reports a failure for `custom` when the CSV is absent.
+- When the CSV is absent, `ingest` keeps the saved Parquet. With no saved
+  Parquet, on disk or in the volume, it reports a failure for `custom`.
 
 ## Storage rules
 
@@ -74,4 +102,5 @@ uv run airline-research ingest --only custom
   file and manifest are kept.
 - `--force` removes each period's file just before downloading it again, so a
   failed download leaves that period missing until the next run. For
-  `airports`, the old file stays until the new one is ready.
+  `airports`, the old file stays until the new one is ready. If the volume has a
+  copy, the next run without `--force` restores it.

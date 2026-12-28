@@ -22,6 +22,33 @@ on_time/
 
 `MM` has two digits, for example `month=08`.
 
+This repository does not save On-Time to the volume yet
+([issue #57](https://github.com/ecillie/airline-route-exit-pricing/issues/57)).
+
+## Other sources
+
+This repository also saves its other sources in the volume, one folder per
+period:
+
+```text
+<source>/
+  period=<p>/
+    data.parquet
+    record.json
+```
+
+`<source>` is the source's folder name under `data/raw/`, such as `db1b`. `<p>`
+is the period as the source names it: a year (`2023`) or a quarter (`2023Q1`),
+and for the one-file sources `master` (`airports`), `gdp`, `jet_fuel` or
+`airport_cbd_distances` (`custom`).
+
+## Publishing and reading
+
+- The writer writes `record.json` last, after reading `data.parquet` back and
+  checking it. A period without `record.json` is not published.
+- A reader must reject data whose SHA-256 differs from the `sha256` in its
+  record.
+
 ## record.json
 
 `record.json` is one JSON object that describes the `data.parquet` beside it.
@@ -30,13 +57,13 @@ Its fields are those of `PeriodRecord` in
 
 | Field | Type | Holds |
 | --- | --- | --- |
-| `period` | string | The month, as `YYYY-MM` |
+| `period` | string | The month, as `YYYY-MM`; for other sources, `<p>` above |
 | `file` | string | The data file's name, `data.parquet` |
 | `rows` | integer | The number of rows in the data file |
 | `sha256` | string | SHA-256 of the data file, in hex |
-| `url` | string | The URL the source zip was downloaded from |
+| `url` | string | The URL the data was downloaded from; for `custom`, the CSV's file name |
 | `downloaded_at` | string | When it was downloaded, in UTC, ISO 8601 to the second, such as `2024-11-02T14:03:05+00:00` |
-| `source_sha256` | string | SHA-256 of the source zip, in hex |
+| `source_sha256` | string | SHA-256 of the downloaded zip or response, or of the CSV for `custom`, in hex. It may be empty for files downloaded before these hashes were recorded |
 
 ## Source
 
