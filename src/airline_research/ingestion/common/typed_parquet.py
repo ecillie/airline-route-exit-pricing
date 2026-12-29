@@ -1,5 +1,7 @@
 """Stream one CSV/TXT zip member into a single typed zstd Parquet file."""
 
+import csv
+import io
 import os
 import zipfile
 from collections.abc import Collection
@@ -25,6 +27,12 @@ def _select_member(archive: zipfile.ZipFile, source: Path, member: str | None) -
     return members[0]
 
 
+def _read_header(archive: zipfile.ZipFile, name: str) -> list[str]:
+    with archive.open(name) as stream:
+        text = io.TextIOWrapper(stream, encoding="utf-8-sig", errors="replace", newline="")
+        return next(csv.reader(text), [])
+
+
 def convert_zip_member_to_parquet(
     source: Path,
     destination: Path,
@@ -40,6 +48,8 @@ def convert_zip_member_to_parquet(
     built beside ``destination`` and moved into place only once it is complete and its row
     count matches the batches read. Returns the row count.
 
+    CSV header names are matched with surrounding whitespace stripped.
+
     ``ignore_columns`` names CSV columns the schema deliberately omits, such as the unnamed
     column a trailing comma on every row creates. They are skipped and not written; naming a
     column the CSV lacks or the schema requires raises ``ValueError``.
@@ -51,15 +61,20 @@ def convert_zip_member_to_parquet(
             zipfile.ZipFile(source) as archive,
             archive.open(_select_member(archive, source, member)) as stream,
         ):
+            types = {field.name: field.type for field in schema}
+            column_types = {
+                raw: types[raw.strip()]
+                for raw in _read_header(archive, stream.name)
+                if raw.strip() in types
+            }
             reader = pacsv.open_csv(
                 stream,
                 read_options=pacsv.ReadOptions(block_size=block_bytes),
                 parse_options=pacsv.ParseOptions(newlines_in_values=True),
-                convert_options=pacsv.ConvertOptions(
-                    column_types={field.name: field.type for field in schema}
-                ),
+                convert_options=pacsv.ConvertOptions(column_types=column_types),
             )
-            header = set(reader.schema.names)
+            names = [raw.strip() for raw in reader.schema.names]
+            header = set(names)
             expected = set(schema.names)
             ignored = set(ignore_columns)
             if ignored - header or ignored & expected:
@@ -77,7 +92,8 @@ def convert_zip_member_to_parquet(
             rows = 0
             with pq.ParquetWriter(temp, schema, compression="zstd") as writer:
                 for batch in reader:
-                    table = pa.Table.from_batches([batch]).select(schema.names)
+                    table = pa.Table.from_batches([batch]).rename_columns(names)
+                    table = table.select(schema.names)
                     writer.write_table(table.cast(schema), row_group_size=batch.num_rows)
                     rows += batch.num_rows
         if pq.ParquetFile(temp).metadata.num_rows != rows:

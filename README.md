@@ -23,19 +23,41 @@ mkdir -p data/raw/custom
 cp /path/to/your-distances.csv data/raw/custom/airport_cbd_distances.csv
 ```
 
-Then download the BTS data and run the pipeline:
+`ingest` saves the data in the Databricks volume `workspace.raw.bts`, and
+cleaning reads On-Time from it, so log in first. Both use your default profile,
+or the one in `DATABRICKS_CONFIG_PROFILE`:
+
+```bash
+databricks auth login
+```
+
+Then download the data and run the pipeline:
 
 ```bash
 uv run airline-research ingest
 uv run airline-research all
 ```
 
-- `all` runs `clean`, `model`, `robustness` and `visualize`. It does not
-  download, and it stops at the first stage that fails.
+To work without Databricks, add `--local-only` to `ingest`, `clean`, `all` or
+`thesis`. `ingest` then keeps On-Time in `data/raw/on_time`, and `clean` and `all`
+read it from there. Give the flight panel `--raw-data-dir data/raw`. In Python,
+the cleaners also
+[read On-Time from a folder you give](src/airline_research/cleaning/README.md#on-time).
+
+- `all` runs `clean`, `model`, `robustness` and `visualize`. It does not run
+  `ingest`, and it stops at the first stage that fails.
+- The thesis rebuild runs, downloads included, with
+  `uv run airline-research thesis`. See [the run guide](docs/thesis-construction.md).
 - The combined flight panel (`flight_panel`) is built only when named:
-  `uv run airline-research model --only flight_panel`.
-- Without the CSV, `ingest` reports a failure for `custom` and exits with an
-  error. The other sources still download, and distance measures stay blank.
+  `uv run airline-research model --only flight_panel`. It reads On-Time from the
+  volume, as cleaning does. See
+  [the methodology](docs/dataset-builder-methodology.md) to build it offline.
+- `ingest` and `thesis` check the login before any download.
+- T-100 and DB1B end in 2025, so 2026 rows of the flight tables have blank T-100
+  and DB1B fields.
+- Without the CSV, `ingest` keeps the distances already saved, on disk or in the
+  volume. With none, it reports a failure for `custom` and exits with an error.
+  The other sources still download, and distance measures stay blank.
 - The `ulcc_thesis_adaptation` model stops unless its inputs hold 87 exits and
   741 fare cells. If `all` stops there, run `uv run airline-research robustness`
   and then `uv run airline-research visualize`.
@@ -50,6 +72,37 @@ uv run ruff check
 uv run ruff format --check
 uv run ty check
 ```
+
+## Logs
+
+Each command logs to the terminal and to
+`.logs/airline-research-YYYY-MM-DD.log` under the project folder. Git ignores
+`.logs/`. Set `AIRLINE_RESEARCH_LOG_DIR` to write the files to another folder.
+
+The file holds one JSON object per line, for example:
+
+```json
+{"path": "/path/to/repo/data/cleaned/route_exits/events.parquet", "rows": 3, "columns": 2, "topic": "route_exits", "table": "events", "time": "2026-12-26T13:31:19.408-07:00", "level": "DEBUG", "service": "cleaning", "service_type": "route_exits", "msg": "wrote route_exits/events: 3 rows", "run_id": "56a3c5ded6df47129c7de95fe3dabb85", "logger": "airline_research.util.parquet_tables", "line": 53}
+```
+
+| Field | Holds |
+| --- | --- |
+| `time` | Local time with its UTC offset |
+| `level` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `service` | The part of the pipeline, such as `ingestion` or `modelling`; may be null |
+| `service_type` | The source, topic or check, such as `db1b` or `route_exits`; may be null |
+| `msg` | The message |
+| `run_id` | The same for every line from one run |
+| `logger`, `line` | The module and line that logged it |
+
+Some lines add fields of their own, such as `path` and `rows` for a written
+table. An error logged with its traceback adds `error_type` and `traceback`.
+A rejected command line, such as a misspelled stage or option, is filed as an
+`ERROR` with argparse's message and the `arguments` it was given.
+
+Terminal lines are plain text on stderr. Reports and progress messages go there
+and to the log file; a command writes no report to stdout. Debug
+messages are always in the file and show on the terminal only with `--debug`.
 
 ## Where to look
 

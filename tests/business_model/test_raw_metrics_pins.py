@@ -28,7 +28,7 @@ from airline_research.ingestion.b43 import B43_SCHEMA
 from airline_research.ingestion.custom import ingest_custom
 from airline_research.ingestion.custom.schema import CBD_SCHEMA
 from airline_research.ingestion.db1b import DB1B_SCHEMA
-from airline_research.ingestion.on_time import ON_TIME_SCHEMA
+from airline_research.ingestion.on_time import MARKETING_SCHEMA
 from airline_research.ingestion.p6 import P6_SCHEMA
 from airline_research.ingestion.p10 import P10_SCHEMA
 from airline_research.ingestion.p12 import P12_SCHEMA
@@ -190,15 +190,15 @@ DB1B_SECOND = {
 
 def ontime_month(month):
     """One punctual AA flight; DL flies eleven months and is late in January only."""
-    rows = [flight("AA", "AA", MONTH=month)]
+    rows = [flight("AA", "AA", Month=month)]
     if month <= 11:
         late = float(month == 1)
-        rows.append(flight("DL", "DL", late, late, MONTH=month))
+        rows.append(flight("DL", "DL", late, late, Month=month))
     return rows
 
 
 ONTIME_FIRST = {
-    "2020-12": [flight("AA", "AA", 1.0, 1.0, YEAR=2020, MONTH=12)],
+    "2020-12": [flight("AA", "AA", 1.0, 1.0, Year=2020, Month=12)],
     **{f"2021-{month:02}": ontime_month(month) for month in range(1, 13)},
 }
 # Operated by AA and marketed by DL, so the carrier basis moves these four flights.
@@ -208,7 +208,7 @@ ONTIME_SECOND = {
         flight("AA", "DL", 0.0, 1.0),
         flight("UA", "UA", 1.0, 1.0),
     ],
-    "2023-01": [flight("AA", "AA", 1.0, 1.0, YEAR=2023)],
+    "2023-01": [flight("AA", "AA", 1.0, 1.0, Year=2023)],
 }
 
 # Mean of AA's top five is 10 and the median 5; DL has four of five.
@@ -252,7 +252,7 @@ def every_input(tmp_path, t100_inputs):
     return {
         "t100_inputs": t100_inputs,
         "db1b_inputs": pair("db1b", DB1B_SCHEMA, DB1B_FIRST, DB1B_SECOND),
-        "ontime_inputs": pair("on_time", ON_TIME_SCHEMA, ONTIME_FIRST, ONTIME_SECOND),
+        "ontime_inputs": pair("on_time", MARKETING_SCHEMA, ONTIME_FIRST, ONTIME_SECOND),
         "p12_inputs": pair("p12", P12_SCHEMA, P12_FIRST, P12_SECOND),
         "p6_inputs": pair("p6", P6_SCHEMA, P6_FIRST, P6_SECOND),
         "p10_inputs": pair("p10", P10_SCHEMA, P10_FIRST, P10_SECOND),

@@ -1,16 +1,22 @@
 """Options of ``model --only flight_panel``, the flight, exit and carrier-type panel."""
 
 import argparse
+import logging
 from pathlib import Path
 
 from ...models.flight_panel import EXIT_SOURCE_NOTE, build_flight_panel
+
+logger = logging.getLogger(__name__)
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--raw-data-dir",
         type=Path,
-        help=f"Raw data folder (default: data/raw); applies to flights only. {EXIT_SOURCE_NOTE}",
+        help=(
+            "Raw data folder, On-Time included (default: data/raw, with On-Time from the "
+            f"shared volume); applies to flights only. {EXIT_SOURCE_NOTE}"
+        ),
     )
     parser.add_argument(
         "--score-path",
@@ -40,5 +46,5 @@ def run(args: argparse.Namespace) -> None:
         output_path=args.output_path,
         diagnostics_dir=args.diagnostics_dir,
     )
-    print(f"Wrote the flight panel to {paths['flight_panel'].resolve()}")
-    print(f"Wrote diagnostics to {paths['diagnostics'].parent.resolve()}")
+    logger.info("Wrote the flight panel to %s", paths["flight_panel"].resolve())
+    logger.info("Wrote diagnostics to %s", paths["diagnostics"].parent.resolve())

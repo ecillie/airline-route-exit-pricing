@@ -15,7 +15,7 @@ from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.custom import ingest_custom
 from airline_research.ingestion.custom.schema import CBD_SCHEMA
 from airline_research.ingestion.db1b import DB1B_SCHEMA
-from airline_research.ingestion.on_time import ON_TIME_SCHEMA
+from airline_research.ingestion.on_time import MARKETING_SCHEMA
 from airline_research.ingestion.p6 import P6_SCHEMA
 from airline_research.ingestion.p10 import P10_SCHEMA
 from airline_research.ingestion.p12 import P12_SCHEMA
@@ -122,14 +122,14 @@ def fare(year, quarter, rank, carrier):
 def flights(year, month):
     return [
         {
-            "YEAR": year,
-            "MONTH": month,
-            "MKT_UNIQUE_CARRIER": carrier,
-            "OP_UNIQUE_CARRIER": carrier,
-            "DEP_DEL15": float(flight < rank),
-            "ARR_DEL15": float(flight <= rank),
-            "CANCELLED": 0.0,
-            "DIVERTED": 0.0,
+            "Year": year,
+            "Month": month,
+            "Marketing_Airline_Network": carrier,
+            "Operating_Airline": carrier,
+            "DepDel15": float(flight < rank),
+            "ArrDel15": float(flight <= rank),
+            "Cancelled": 0.0,
+            "Diverted": 0.0,
         }
         for rank, carrier in enumerate(CARRIERS)
         for flight in range(7)
@@ -160,7 +160,7 @@ def write_sources(raw):
     )
     write_periods(
         raw / "on_time",
-        ON_TIME_SCHEMA,
+        MARKETING_SCHEMA,
         {f"{year}-{month:02}": flights(year, month) for year in YEARS for month in range(1, 13)},
     )
     for name, schema, filers, money in (

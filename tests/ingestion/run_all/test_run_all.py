@@ -1,18 +1,47 @@
 import io
+import json
+import re
 import traceback
 import zipfile
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
 
-from airline_research.ingestion import airports, b43, custom, db1b, on_time, p6, p10, p12, t100
+from airline_research.ingestion import (
+    airports,
+    b43,
+    custom,
+    db1b,
+    p6,
+    p10,
+    p12,
+    t100,
+    t100_mark,
+)
 from airline_research.ingestion.common.manifest import read_manifest
+from airline_research.ingestion.on_time.schema import MARKETING_SCHEMA
 from airline_research.ingestion.run_all import IngestError, run_all
+from airline_research.util import log
 
-ORDER = ["on_time", "t100", "db1b", "p12", "p6", "p10", "b43", "airports", "custom"]
+ORDER = [
+    "on_time",
+    "t100",
+    "t100_mark",
+    "db1b",
+    "p12",
+    "p6",
+    "p10",
+    "b43",
+    "airports",
+    "gdp",
+    "jet_fuel",
+    "custom",
+]
 SCHEMAS = {
-    "on_time": on_time.ON_TIME_SCHEMA,
+    "on_time": MARKETING_SCHEMA,
     "t100": t100.T100_SCHEMA,
+    "t100_mark": t100_mark.T100_MARK_SCHEMA,
     "db1b": db1b.DB1B_SCHEMA,
     "p12": p12.P12_SCHEMA,
     "p6": p6.P6_SCHEMA,
@@ -20,9 +49,11 @@ SCHEMAS = {
     "b43": b43.B43_SCHEMA,
     "airports": airports.MASTER_SCHEMA,
 }
+FRED_SOURCES = {"GDP": "gdp", "WPU057203": "jet_fuel"}
+SOURCES = [*SCHEMAS, *FRED_SOURCES.values()]
 FORM_CODES = {
-    "FGK": "on_time",
     "FIM": "t100",
+    "FIL": "t100_mark",
     "FMI": "p12",
     "FME": "p6",
     "GDF": "p10",
@@ -33,12 +64,15 @@ YEARS = ["2021", "2022", "2023", "2024", "2025"]
 PERIODS = {
     "on_time": [f"{year}-{month:02d}" for year in YEARS for month in range(1, 13)],
     "t100": YEARS,
+    "t100_mark": YEARS[:3],
     "db1b": [f"{year}Q{q}" for year in YEARS for q in range(1, 5)][:-2],
     "p12": YEARS,
     "p6": YEARS,
     "p10": YEARS,
     "b43": YEARS,
     "airports": ["master"],
+    "gdp": ["gdp"],
+    "jet_fuel": ["jet_fuel"],
     "custom": ["airport_cbd_distances"],
 }
 FORM_PAGE = "".join(
@@ -47,11 +81,20 @@ FORM_PAGE = "".join(
 )
 
 
+def fred_csv(url: str) -> str:
+    """FRED's answer for a series address: one value on the first day of each month asked about."""
+    query = parse_qs(urlsplit(url).query)
+    series = query["id"][0]
+    stamp = query.get("vintage_date", ["2026-12-01"])[0].replace("-", "")
+    months = [f"{year}-{month:02d}-01" for year in (2021, 2022, 2023) for month in range(1, 13)]
+    return "".join([f"observation_date,{series}_{stamp}\n", *(f"{day},1.0\n" for day in months)])
+
+
 def make_zip(source: str) -> bytes:
     """A one-row archive of empty cells under the source's real header."""
     names = list(SCHEMAS[source].names)
-    # DB1B rows end in a comma, which reads as an unnamed column.
-    if source == "db1b":
+    # DB1B and On-Time rows end in a comma, which reads as an unnamed column.
+    if source in ("db1b", "on_time"):
         names.append("")
     csv = ",".join(names) + "\n" + "," * (len(names) - 1) + "\n"
     buffer = io.BytesIO()
@@ -61,9 +104,11 @@ def make_zip(source: str) -> bytes:
 
 
 class FakeResponse:
-    def __init__(self, body: bytes = b"", text: str = "", url: str = ""):
+    def __init__(self, body: bytes = b"", text: str = "", url: str = "", status_code: int = 200):
+        self.status_code = status_code
         self.body = body
         self.text = text
+        self.content = text.encode()
         self.url = url
 
     def __enter__(self):
@@ -92,8 +137,17 @@ class FakeSession:
         self.errors = errors or {}
 
     def get(self, url, **kwargs):
+        if "On_Time_Marketing" in url:
+            # BTS has published up to December 2025.
+            if int(re.search(r"_(\d{4})_\d+\.zip$", url)[1]) > 2025:
+                return FakeResponse(status_code=404)
+            return self._archive("on_time")
         if "DB1BMarket_" in url:
             return self._archive("db1b")
+        if "alfredgraph" in url:
+            source = FRED_SOURCES[parse_qs(urlsplit(url).query)["id"][0]]
+            self.ran.append(source)
+            return FakeResponse(text=fred_csv(url))
         return FakeResponse(text=FORM_PAGE, url=url + "?landing")
 
     def post(self, url, **kwargs):
@@ -116,6 +170,20 @@ def write_cbd_csv(raw_folder):
     header = ",".join(custom.CBD_SCHEMA.names)
     row = "AA,American,2021,DFW,1.0,10.0,21.3,note,Dallas,driving,https://example.org"
     (folder / "airport_cbd_distances.csv").write_text(f"{header}\n{row}\n")
+
+
+def terminal_lines(capsys) -> list[str]:
+    """What the terminal showed since the last read, without the times."""
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    return [line.split(" ", 1)[1] for line in captured.err.splitlines()]
+
+
+@pytest.fixture(autouse=True)
+def this_month(monkeypatch):
+    monkeypatch.setattr(
+        "airline_research.ingestion.on_time.download._this_month", lambda: "2026-02"
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -171,6 +239,31 @@ def test_named_source_runs_alone(tmp_path, source):
     assert [path.name for path in tmp_path.iterdir()] == [source]
 
 
+@pytest.mark.parametrize(
+    ("years", "periods"),
+    [
+        ({"start_year": 2025}, PERIODS["on_time"][-12:]),
+        ({"start_year": 2025, "end_year": 2026}, PERIODS["on_time"][-12:]),
+        ({"end_year": 2021}, PERIODS["on_time"][:12]),
+    ],
+    ids=["start", "end-unpublished", "end"],
+)
+@pytest.mark.parametrize("force", [False, True], ids=["plain", "forced"])
+def test_on_time_years_stop_at_the_newest_published_month(tmp_path, years, periods, force):
+    fetched = run_all("on_time", raw_folder=tmp_path, session=FakeSession(), force=force, **years)
+
+    assert fetched == {"on_time": periods}
+    assert sorted(read_manifest(tmp_path / "on_time")) == periods
+
+
+def test_forced_on_time_run_downloads_every_published_month_again(tmp_path):
+    run_all("on_time", raw_folder=tmp_path, session=FakeSession())
+
+    fetched = run_all("on_time", raw_folder=tmp_path, session=FakeSession(), force=True)
+
+    assert fetched == {"on_time": PERIODS["on_time"]}
+
+
 def test_unknown_source_is_named_and_nothing_runs(tmp_path):
     session = FakeSession()
 
@@ -197,11 +290,11 @@ def test_retryable_error_gets_three_attempts(tmp_path, waits, capsys, error):
 
     assert fetched == {"p12": YEARS}
     assert waits == [2, 4]
-    lines = capsys.readouterr().out.splitlines()
+    lines = terminal_lines(capsys)
     assert len(lines) == 3
-    assert "attempt 1 failed" in lines[0] and str(error) in lines[0]
-    assert "attempt 2 failed" in lines[1]
-    assert lines[2] == "p12: 5 downloaded, 0 reused"
+    assert lines[0].startswith("INFO ingestion/p12  attempt 1 failed") and str(error) in lines[0]
+    assert lines[1].startswith("INFO ingestion/p12  attempt 2 failed")
+    assert lines[2] == "INFO ingestion/p12  5 downloaded, 0 reused"
 
 
 def test_exhausted_source_is_reported_after_the_others_run(tmp_path, waits):
@@ -288,7 +381,7 @@ def test_retry_keeps_periods_saved_by_failed_attempts(tmp_path, capsys):
     fetched = run_all("p12", raw_folder=tmp_path, session=session)
 
     assert fetched == {"p12": YEARS}
-    assert capsys.readouterr().out.splitlines()[-1] == "p12: 5 downloaded, 0 reused"
+    assert terminal_lines(capsys)[-1] == "INFO ingestion/p12  5 downloaded, 0 reused"
 
 
 def test_rewritten_periods_count_as_downloaded_not_reused(tmp_path, capsys):
@@ -301,21 +394,47 @@ def test_rewritten_periods_count_as_downloaded_not_reused(tmp_path, capsys):
     fetched = run_all("p12", raw_folder=tmp_path, session=session)
 
     assert fetched == {"p12": ["2021", "2022"]}
-    assert capsys.readouterr().out.splitlines()[-1] == "p12: 2 downloaded, 3 reused"
+    assert terminal_lines(capsys)[-1] == "INFO ingestion/p12  2 downloaded, 3 reused"
 
 
-def test_each_source_prints_one_line(tmp_path, capsys):
+def test_each_source_logs_one_line(tmp_path, capsys):
     write_cbd_csv(tmp_path)
     run_all(raw_folder=tmp_path, session=FakeSession())
-    first = capsys.readouterr().out.splitlines()
+    first = terminal_lines(capsys)
     run_all(raw_folder=tmp_path, session=FakeSession())
-    second = capsys.readouterr().out.splitlines()
+    second = terminal_lines(capsys)
 
-    assert first == [f"{name}: {len(PERIODS[name])} downloaded, 0 reused" for name in ORDER]
-    assert second == [
-        *(f"{name}: 0 downloaded, {len(PERIODS[name])} reused" for name in ORDER[:-1]),
-        "custom: 1 downloaded, 0 reused",
+    assert first == [
+        f"INFO ingestion/{name}  {len(PERIODS[name])} downloaded, 0 reused" for name in ORDER
     ]
+    assert second == [
+        *(
+            f"INFO ingestion/{name}  0 downloaded, {len(PERIODS[name])} reused"
+            for name in ORDER[:-1]
+        ),
+        "INFO ingestion/custom  1 downloaded, 0 reused",
+    ]
+
+
+def test_log_file_holds_the_counts_and_the_traceback_of_a_failed_source(tmp_path, capsys):
+    path = log.configure()
+    assert path is not None
+    errors = [requests.ConnectionError("reset") for _ in range(3)]
+    run_all("p12", raw_folder=tmp_path / "raw", session=FakeSession())
+    capsys.readouterr()
+
+    with pytest.raises(IngestError):
+        run_all("p6", raw_folder=tmp_path / "raw", session=FakeSession({"p6": list(errors)}))
+
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    counts, failure = records[0], records[-1]
+    assert (counts["service"], counts["service_type"]) == ("ingestion", "p12")
+    assert (counts["downloaded"], counts["reused"]) == (5, 0)
+    assert (failure["service"], failure["service_type"]) == ("ingestion", "p6")
+    assert failure["error_type"] == "ConnectionError"
+    assert "in _archive" in failure["traceback"]
+    # The raised IngestError is what shows the failure on the terminal.
+    assert [line.split()[2] for line in terminal_lines(capsys)] == ["attempt", "attempt"]
 
 
 def test_keyboard_interrupt_stops_the_run(tmp_path):

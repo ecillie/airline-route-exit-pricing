@@ -1,5 +1,6 @@
 """Collect observed airport identity evidence from input sources."""
 
+import logging
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -46,6 +47,8 @@ SOURCE_READERS = {
     "t100": (read_t100, T100_COLUMNS),
     "db1b": (read_db1b, DB1B_COLUMNS),
 }
+
+logger = logging.getLogger(__name__)
 
 
 def normalize_column_name(value: object) -> str:
@@ -184,9 +187,13 @@ def collect_observed_airports(
     pieces: list[pd.DataFrame] = []
     rows_scanned = 0
     for index, (source, period) in enumerate(jobs, start=1):
-        print(
-            f"[{index}/{len(jobs)}] Reading {source.label} {period} from {source.folder}",
-            flush=True,
+        logger.info(
+            "[%d/%d] Reading %s %s from %s",
+            index,
+            len(jobs),
+            source.label,
+            period,
+            source.folder,
         )
         period_pieces, period_rows = _observed_period_pieces(source, period, chunksize)
         pieces.extend(period_pieces)

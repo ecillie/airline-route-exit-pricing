@@ -9,7 +9,7 @@ from pathlib import Path
 import pyarrow as pa
 import requests
 
-from .manifest import missing_periods, record_period
+from .manifest import _sha256, missing_periods, record_period
 from .typed_parquet import convert_zip_member_to_parquet
 
 CHUNK_BYTES = 1024 * 1024
@@ -51,8 +51,9 @@ def ingest_periods(
     """Fetch each wanted period missing from the manifest and record it; return those fetched.
 
     ``fetch(period, zip_path)`` downloads the period's zip to ``zip_path`` and returns the
-    source URL. Each zip is staged in a temporary folder inside ``target`` that is removed
-    on success and on failure; a period is recorded only after its conversion succeeds.
+    source URL. The entry's ``source_sha256`` is that zip's SHA-256. Each zip is staged in a
+    temporary folder inside ``target`` that is removed on success and on failure; a period is
+    recorded only after its conversion succeeds.
     """
     todo = missing_periods(target, wanted)
     if not todo:
@@ -72,6 +73,7 @@ def ingest_periods(
                 member=pick_member(zip_path),
                 ignore_columns=ignore_columns,
             )
+            source_sha256 = _sha256(zip_path)
             zip_path.unlink()
             record_period(
                 target,
@@ -80,5 +82,6 @@ def ingest_periods(
                 rows=rows,
                 url=url,
                 downloaded_at=datetime.now(UTC).isoformat(timespec="seconds"),
+                source_sha256=source_sha256,
             )
     return todo

@@ -78,5 +78,6 @@ def download_master(
             rows=fresh.rows,
             url=fresh.url,
             downloaded_at=fresh.downloaded_at,
+            source_sha256=fresh.source_sha256,
         )
     return [PERIOD]

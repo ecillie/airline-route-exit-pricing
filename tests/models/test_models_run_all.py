@@ -1,5 +1,6 @@
 """run_all and `airline-research model` run the models and skip what a failure feeds."""
 
+import json
 from pathlib import Path
 from unittest.mock import create_autospec
 
@@ -9,6 +10,7 @@ from test_ulcc_followup_run import write_exits
 from airline_research.cli import main
 from airline_research.models import run_all as run_module
 from airline_research.models.run_all import ModelError, run_all
+from airline_research.util import log
 
 # Each run's name and the function it calls, in the order they run.
 FUNCTIONS = {
@@ -55,6 +57,11 @@ def paths(*runs):
     return {run: {"table": Path(run, "table.parquet")} for run in runs}
 
 
+def records(path):
+    """The records of the log file at ``path``."""
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
 def folder_arguments(cleaned, base_dir):
     return {
         run: ({"cleaned_base_dir": cleaned} if run in READS_CLEANED else {})
@@ -98,8 +105,9 @@ def test_every_run_happens_in_order_with_only_the_folders(folders, calls):
         ("ulcc_thesis_adaptation", {}),
     ],
 )
-def test_a_failure_skips_only_the_runs_that_need_it(failed, skipped, calls, errors, capsys):
+def test_a_failure_skips_only_the_runs_that_need_it(failed, skipped, calls, errors):
     errors[failed] = ValueError("bad\n  input")
+    path = log.configure()
 
     with pytest.raises(ModelError) as raised:
         run_all()
@@ -110,8 +118,20 @@ def test_a_failure_skips_only_the_runs_that_need_it(failed, skipped, calls, erro
     assert raised.value.skipped == skipped
     assert raised.value.written == paths(*(run for run in ran if run != failed))
     assert f"{failed} (ValueError: bad input)" in str(raised.value)
-    out = capsys.readouterr().out
-    assert all(f"{run}: skipped: needs {needed}\n" in out for run, needed in skipped.items())
+    logged = records(path)
+    assert {entry["service"] for entry in logged} == {"modelling"}
+    assert [(entry["service_type"], entry["level"], entry["msg"]) for entry in logged] == [
+        (run, "INFO", f"skipped: needs {skipped[run]}")
+        if run in skipped
+        else (run, "DEBUG", "failed")
+        if run == failed
+        else (run, "INFO", "1 files written")
+        for run in RUNS
+    ]
+    assert [entry["files"] for entry in logged if "files" in entry] == [1] * (len(ran) - 1)
+    [failure] = [entry for entry in logged if entry["level"] == "DEBUG"]
+    assert failure["error_type"] == "ValueError"
+    assert "bad\n  input" in failure["traceback"]
 
 
 @pytest.mark.usefixtures("runners")
@@ -120,6 +140,18 @@ def test_a_named_model_runs_alone(run, calls):
     run_all(run)
 
     assert [name for name, _ in calls] == [run]
+
+
+def test_the_thesis_model_runs_only_when_named(monkeypatch, runners, calls):
+    spec = create_autospec(run_module.run_thesis_construction_model)
+    spec.return_value = {"table": Path("thesis_construction", "table.parquet")}
+    monkeypatch.setattr(run_module, "run_thesis_construction_model", spec)
+
+    run_all()
+    spec.assert_not_called()
+
+    main(["model", "--only", "thesis_construction"])
+    spec.assert_called_once_with(cleaned_base_dir=None, base_dir=None)
 
 
 @pytest.mark.usefixtures("runners")

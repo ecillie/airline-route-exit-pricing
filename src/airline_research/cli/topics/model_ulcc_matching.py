@@ -1,9 +1,12 @@
 """Options for ``model --only ulcc_matching``: risk-set control matching."""
 
 import argparse
+import logging
 
 from ...models.ulcc.matching import run_ulcc_matching
 from ...ulcc.matching.domain import matching_options_from_namespace
+
+logger = logging.getLogger(__name__)
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -85,7 +88,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def run(args: argparse.Namespace) -> None:
-    """Match controls for the saved ULCC exits, then print the diagnostics.
+    """Match controls for the saved ULCC exits, then log the diagnostics.
 
     A flag that only global balance matching reads raises ``ValueError`` unless
     ``--no-prospective-controls`` is given.
@@ -99,5 +102,5 @@ def run(args: argparse.Namespace) -> None:
                 raise ValueError(f"{flag} applies only with --no-prospective-controls")
     options = matching_options_from_namespace(args)
     paths = run_ulcc_matching(rules=options.exit_rules, settings=options.match_settings)
-    print(paths["diagnostics"].read_text(encoding="utf-8"), end="")
-    print(f"\nWrote control-matching outputs to {paths['diagnostics'].parent.resolve()}")
+    logger.info("%s", paths["diagnostics"].read_text(encoding="utf-8").removesuffix("\n"))
+    logger.info("Wrote control-matching outputs to %s", paths["diagnostics"].parent.resolve())

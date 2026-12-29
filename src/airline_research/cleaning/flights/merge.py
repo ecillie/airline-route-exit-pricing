@@ -1,5 +1,6 @@
 """Merge the on-time, T-100 and DB1B route-quarters."""
 
+import logging
 from pathlib import Path
 
 import pandas as pd
@@ -9,32 +10,37 @@ from .db1b import build_db1b_route_quarters
 from .on_time import MERGE_KEYS, build_ontime_route_quarters
 from .t100 import attribute_t100_to_marketing, build_t100_route_quarters
 
+logger = logging.getLogger(__name__)
+
 
 def flight_pipeline(
     raw_data_dir: str | Path | None = None,
+    *,
+    on_time_dir: Path | None = None,
 ) -> pd.DataFrame:
     raw_data_dir = raw_dir() if raw_data_dir is None else Path(raw_data_dir)
 
-    print("Loading On-Time data...")
+    logger.info("Loading On-Time data...")
     ontime_df, carrier_crosswalk = build_ontime_route_quarters(
         raw_data_dir,
         return_crosswalk=True,
+        on_time_dir=on_time_dir,
     )
-    print(f"On-Time cleaned: {ontime_df.shape}")
+    logger.info("On-Time cleaned: %s", ontime_df.shape)
 
-    print("Loading T100 data...")
+    logger.info("Loading T100 data...")
     t100_operating = build_t100_route_quarters(raw_data_dir)
     t100_df = attribute_t100_to_marketing(
         t100_operating,
         carrier_crosswalk,
     )
-    print(f"T100 cleaned: {t100_df.shape}")
+    logger.info("T100 cleaned: %s", t100_df.shape)
 
-    print("Loading DB1B data...")
+    logger.info("Loading DB1B data...")
     db1b_df = build_db1b_route_quarters(raw_data_dir)
-    print(f"DB1B cleaned: {db1b_df.shape}")
+    logger.info("DB1B cleaned: %s", db1b_df.shape)
 
-    print("Merging datasets...")
+    logger.info("Merging datasets...")
 
     final_df = merge_datasets(
         ontime_df=ontime_df,

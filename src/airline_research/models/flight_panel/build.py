@@ -1,10 +1,12 @@
 """Build the research-ready flight, exit, and carrier-type panel as a Parquet table."""
 
+import logging
 from pathlib import Path
 
 import pandas as pd
 
 from ...cleaning.flights import flight_pipeline
+from ...cleaning.on_time import on_time_folder
 from ...util.parquet_tables import write_table
 from ...util.paths import models_dir, outputs_dir
 from .carrier_type import add_carrier_type, default_score_path
@@ -16,6 +18,8 @@ EXIT_SOURCE_NOTE = (
     "(refresh it with uv run airline-research clean --only route_exits)."
 )
 _QUARTER_COLUMNS = ("year_quarter", "year_quarter_exit", "year_quarter_return")
+
+logger = logging.getLogger(__name__)
 
 
 def build_flight_panel(
@@ -31,10 +35,11 @@ def build_flight_panel(
 
     The exit model is rerun with its default settings, reading under ``cleaned_base_dir`` and
     writing under ``base_dir``, which also holds the default ``score_path`` and
-    ``output_path``. ``raw_data_dir`` applies to flights only and defaults to ``raw_dir()``;
-    ``diagnostics_dir`` defaults to ``outputs_dir() / "flight_panel"``. The quarter columns
-    are text such as ``2023Q1``. An ``output_path`` that is not ``.parquet`` raises
-    ``ValueError`` before anything is built.
+    ``output_path``. ``raw_data_dir`` applies to flights only. When it is given, On-Time is read
+    from its ``on_time`` folder; without it, every published month is fetched from the shared
+    volume and the other sources are read from ``raw_dir()``. ``diagnostics_dir`` defaults to
+    ``outputs_dir() / "flight_panel"``. The quarter columns are text such as ``2023Q1``. An
+    ``output_path`` that is not ``.parquet`` raises ``ValueError`` before anything is built.
     """
     models = models_dir() if base_dir is None else base_dir
     if score_path is None and base_dir is not None:
@@ -50,8 +55,10 @@ def build_flight_panel(
         outputs_dir() / "flight_panel" if diagnostics_dir is None else Path(diagnostics_dir)
     )
 
-    flights = flight_pipeline(raw_data_dir)
-    print(EXIT_SOURCE_NOTE)
+    given = None if raw_data_dir is None else Path(raw_data_dir) / "on_time"
+    with on_time_folder(given) as on_time:
+        flights = flight_pipeline(raw_data_dir, on_time_dir=on_time)
+    logger.info("%s", EXIT_SOURCE_NOTE)
     exits = exits_pipeline(cleaned_base_dir=cleaned_base_dir, base_dir=base_dir)
     flights = match_flights_exit(flights, exits)
     flights = add_carrier_type(flights, score_path=score_path)

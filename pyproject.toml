@@ -3,6 +3,8 @@ name = "airline-research"
 version = "0.1.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "databricks-sdk>=0.180.0",
+    "linearmodels==7.0",
     "lxml==6.1.3",
     "matplotlib==3.10.8",
     "numpy==2.4.4",
@@ -54,7 +56,12 @@ extend-exclude = [
 ]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
+select = ["E", "F", "I", "B", "UP", "T20"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["T20"]
+# Ticket scratch scripts, which Git ignores.
+".mightymodels/**" = ["T20"]
 
 [tool.ty.src]
 include = [

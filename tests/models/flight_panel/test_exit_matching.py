@@ -80,15 +80,19 @@ def test_flights_are_flagged_against_events_read_back_from_parquet(models):
 
 
 def test_panel_build_takes_its_exits_from_the_model(models, tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(build, "flight_pipeline", lambda raw_data_dir: flight_rows())
+    monkeypatch.setattr(
+        build, "flight_pipeline", lambda raw_data_dir, on_time_dir=None: flight_rows()
+    )
     monkeypatch.setattr(build, "add_carrier_type", lambda flights, score_path: flights)
     monkeypatch.setattr(build, "write_diagnostics", lambda flights, folder: {})
 
-    build_flight_panel(output_path=tmp_path / "panel.parquet", diagnostics_dir=tmp_path)
+    build_flight_panel(
+        raw_data_dir=tmp_path, output_path=tmp_path / "panel.parquet", diagnostics_dir=tmp_path
+    )
 
     panel = read_table(tmp_path.name, "panel", base_dir=tmp_path.parent)
     assert panel["affected"].tolist() == EXPECTED
-    assert EXIT_SOURCE_NOTE in capsys.readouterr().out
+    assert EXIT_SOURCE_NOTE in capsys.readouterr().err
 
 
 def test_missing_cleaned_table_names_the_cleaning_command(tmp_path, monkeypatch):

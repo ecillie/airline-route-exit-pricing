@@ -1,5 +1,6 @@
 """Route-quarter passengers and fares from DB1B."""
 
+import logging
 from pathlib import Path
 
 import pandas as pd
@@ -20,6 +21,8 @@ DB1B_COLUMNS = (
     "mkt_coupons",
 )
 
+logger = logging.getLogger(__name__)
+
 
 def build_db1b_route_quarters(
     raw_data_dir: str | Path | None = None,
@@ -29,7 +32,7 @@ def build_db1b_route_quarters(
     cleaned_dfs = []
 
     for period in expand("quarter", "2021Q1", "2025Q2"):
-        print(f"  Loading DB1B {period[:4]} Q{period[-1]}...")
+        logger.info("  Loading DB1B %s Q%s...", period[:4], period[-1])
 
         raw = load_db1b(folder, period, columns=DB1B_COLUMNS)
         raw = raw.astype({"year": "int64", "quarter": "int64"})

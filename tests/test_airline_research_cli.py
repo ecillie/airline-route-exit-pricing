@@ -1,4 +1,5 @@
 import importlib
+import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -212,13 +213,13 @@ def fail(*args: object, **kwargs: object) -> None:
 
 @pytest.fixture
 def failing_clean_topic(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setitem(cleaning._TOPICS, "route_exits", fail)
+    monkeypatch.setitem(cleaning._TOPICS, "ulcc", fail)
 
 
 @pytest.mark.usefixtures("failing_clean_topic")
 def test_failing_topic_exits_with_one_line() -> None:
     with pytest.raises(SystemExit) as exit_info:
-        main(["clean", "--only", "route_exits"])
+        main(["clean", "--only", "ulcc"])
 
     message = exit_info.value.code
     assert isinstance(message, str)
@@ -231,7 +232,7 @@ def test_failing_topic_exits_with_one_line() -> None:
     ("stage", "table", "topic"),
     [
         ("ingest", ingestion._SOURCES, "p12"),
-        ("clean", cleaning._TOPICS, "route_exits"),
+        ("clean", cleaning._TOPICS, "ulcc"),
         ("model", models._RUNS, "ulcc_exits"),
         ("visualize", visualizations._REPORTS, "scoring"),
     ],
@@ -253,15 +254,17 @@ def test_failing_topic_is_named_on_one_line_across_both_streams(
     captured = capsys.readouterr()
     # The interpreter writes a string exit code to stderr.
     lines = f"{captured.out}{captured.err}{exit_info.value.code}\n".splitlines()
-    assert sum(topic in line for line in lines) == 1
+    # INFO log lines report progress, so they do not state the failure.
+    statements = [line for line in lines if not re.match(r"\d\d:\d\d:\d\d INFO ", line)]
+    assert sum(topic in line for line in statements) == 1
 
 
 @pytest.mark.usefixtures("failing_clean_topic")
 @pytest.mark.parametrize(
     "argv",
     [
-        ["--debug", "clean", "--only", "route_exits"],
-        ["clean", "--only", "route_exits", "--debug"],
+        ["--debug", "clean", "--only", "ulcc"],
+        ["clean", "--only", "ulcc", "--debug"],
     ],
 )
 def test_debug_lets_the_failure_propagate(argv: list[str]) -> None:

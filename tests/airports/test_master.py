@@ -282,4 +282,4 @@ def test_the_command_builds_the_report_from_synthetic_folders(master_folder, tmp
     assert diagnostics["master_coordinate_folder"] == str(master_folder.resolve())
     assert "master_coordinate_cache" not in diagnostics
     assert diagnostics["airport_rows"] == 2
-    assert f"Wrote {output.resolve()}" in capsys.readouterr().out
+    assert f"Wrote {output.resolve()}" in capsys.readouterr().err

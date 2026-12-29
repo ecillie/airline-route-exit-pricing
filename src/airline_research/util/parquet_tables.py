@@ -6,6 +6,7 @@ keeps NaN apart from null, so it can hold NaN beside ``pd.NA`` or ``None``.
 """
 
 import json
+import logging
 import os
 from collections.abc import Iterator
 from pathlib import Path
@@ -14,6 +15,8 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
+
+logger = logging.getLogger(__name__)
 
 _OBJECT_COLUMNS_KEY = b"airline_research.object_columns"
 _MISSING = {"na": pd.NA, "nan": np.nan, "none": None}
@@ -47,6 +50,19 @@ def write_table(frame: pd.DataFrame, topic: str, table: str, *, base_dir: Path) 
     except BaseException:
         temp.unlink(missing_ok=True)
         raise
+    logger.debug(
+        "wrote %s/%s: %d rows",
+        topic,
+        table,
+        len(frame),
+        extra={
+            "path": destination,
+            "rows": len(frame),
+            "columns": len(frame.columns),
+            "topic": topic,
+            "table": table,
+        },
+    )
     return destination
 
 

@@ -1,10 +1,13 @@
 """Route-quarter flight counts and the carrier crosswalk from on-time data."""
 
+import logging
 from pathlib import Path
 
 import pandas as pd
 
+from ...ingestion.common.manifest import read_manifest
 from ...ingestion.common.periods import expand
+from ...ingestion.on_time.download import FIRST_MONTH
 from ...util.paths import raw_dir
 from ..on_time import load_ontime
 
@@ -27,18 +30,30 @@ ONTIME_COLUMNS = (
     "cancelled",
 )
 
+logger = logging.getLogger(__name__)
+
 
 def build_ontime_route_quarters(
     raw_data_dir: str | Path | None = None,
     *,
     return_crosswalk: bool = False,
+    on_time_dir: Path | None = None,
 ) -> pd.DataFrame | tuple[pd.DataFrame, pd.DataFrame]:
     raw_data_dir = raw_dir() if raw_data_dir is None else Path(raw_data_dir)
-    folder = raw_data_dir / "on_time"
+    folder = raw_data_dir / "on_time" if on_time_dir is None else on_time_dir
+    newest = max([FIRST_MONTH, *read_manifest(folder)])
     cleaned_dfs = []
 
-    for period in expand("month", "2021-01", "2025-12"):
-        print(f"  Loading On-Time {period}...")
+    logger.info("  On-Time months %s to %s", FIRST_MONTH, newest)
+    if int(newest[-2:]) % 3:
+        logger.warning(
+            "  The last quarter is partial: On-Time ends at %s, so that quarter's rows hold "
+            "only some of its months",
+            newest,
+        )
+
+    for period in expand("month", FIRST_MONTH, newest):
+        logger.info("  Loading On-Time %s...", period)
 
         raw = load_ontime(folder, period, columns=ONTIME_COLUMNS)
         raw = raw.rename(columns={"marketing_carrier": "carrier"})
