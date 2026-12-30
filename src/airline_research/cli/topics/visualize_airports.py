@@ -1,4 +1,4 @@
-"""Options of ``visualize --only airports``: the raw folders read and the files written."""
+"""Options of ``visualize --only airports``: the files written."""
 
 import argparse
 import logging
@@ -12,22 +12,6 @@ logger = logging.getLogger(__name__)
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     defaults = AirportLocationOptions()
-    parser.add_argument(
-        "--input",
-        nargs="+",
-        type=Path,
-        default=list(defaults.inputs),
-        help=(
-            "Input folders named t100 or db1b, each with a manifest. "
-            "Defaults to data/raw/t100 and data/raw/db1b."
-        ),
-    )
-    parser.add_argument(
-        "--master-folder",
-        type=Path,
-        default=defaults.master_folder,
-        help="Folder holding the recorded official BTS Master Coordinate Parquet file.",
-    )
     parser.add_argument(
         "--output", type=Path, default=defaults.output, help="Airport locations workbook."
     )
