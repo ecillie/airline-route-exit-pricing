@@ -3,7 +3,6 @@
 from collections.abc import Iterable
 from pathlib import Path
 
-from ...util.paths import raw_dir
 from ..output import write_table
 from .db1b import load_db1b_aggregated
 from .t100 import load_t100_aggregated
@@ -15,21 +14,22 @@ DEFAULT_FARE_MAX = 5000
 
 def run_ulcc(
     *,
-    t100_folders: Iterable[str | Path] | None = None,
-    db1b_folders: Iterable[str | Path] | None = None,
+    t100_folders: Iterable[str | Path],
+    db1b_folders: Iterable[str | Path],
     base_dir: Path | None = None,
 ) -> dict[str, Path]:
     """Write every recorded period of the two ulcc tables and return their paths.
 
-    The folders default to ``t100`` and ``db1b`` under ``raw_dir()``, and ``base_dir`` to
-    ``cleaned_dir()``. Nothing is downloaded. Both sources are prepared before any table is
-    written, so a missing input leaves the earlier files as they were.
+    The T-100 and DB1B files are read from ``t100_folders`` and ``db1b_folders``, and
+    ``base_dir`` defaults to ``cleaned_dir()``. Nothing is downloaded. Both sources are
+    prepared before any table is written, so a missing input leaves the earlier files as they
+    were.
     """
-    t100 = (raw_dir() / "t100",) if t100_folders is None else t100_folders
-    db1b = (raw_dir() / "db1b",) if db1b_folders is None else db1b_folders
-    carrier_market, _ = load_t100_aggregated([str(folder) for folder in t100], start=None, end=None)
+    carrier_market, _ = load_t100_aggregated(
+        [str(folder) for folder in t100_folders], start=None, end=None
+    )
     fares, _ = load_db1b_aggregated(
-        [str(folder) for folder in db1b],
+        [str(folder) for folder in db1b_folders],
         start=None,
         end=None,
         fare_min=DEFAULT_FARE_MIN,
