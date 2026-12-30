@@ -58,6 +58,20 @@ class FakeFiles:
             yield DirectoryEntry(name=name, path=prefix + name, is_directory=is_directory)
 
 
+class UnlistableFiles(FakeFiles):
+    """A volume whose listings raise ``error``; with ``source``, only that source's folder does."""
+
+    def __init__(self, error: Exception, source: str | None = None) -> None:
+        super().__init__()
+        self.error = error
+        self.source = source
+
+    def list_directory_contents(self, directory_path: str) -> Iterator[DirectoryEntry]:
+        if self.source is None or directory_path.endswith(f"/{self.source}"):
+            raise self.error
+        return super().list_directory_contents(directory_path)
+
+
 def local_month(tmp_path: Path, content: bytes = CONTENT) -> tuple[Path, PeriodRecord]:
     data = tmp_path / "2024-08.parquet"
     data.write_bytes(content)

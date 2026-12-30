@@ -3,7 +3,7 @@ import shutil
 import pytest
 import requests
 from test_run_all import ORDER, PERIODS, FakeSession, write_cbd_csv
-from test_volume_storage import FakeFiles
+from test_volume_storage import FakeFiles, UnlistableFiles
 
 from airline_research import storage
 from airline_research.ingestion.common.manifest import read_manifest
@@ -111,16 +111,11 @@ def test_a_thesis_run_publishes_and_restores_its_inputs(tmp_path):
 
 
 def test_a_volume_error_fails_only_its_source(tmp_path):
-    class RefusingFiles(FakeFiles):
-        def list_directory_contents(self, directory_path):
-            if directory_path.endswith("/p12"):
-                raise requests.HTTPError("403 refused")
-            return super().list_directory_contents(directory_path)
-
+    files = UnlistableFiles(requests.HTTPError("403 refused"), source="p12")
     write_cbd_csv(tmp_path)
 
     with pytest.raises(IngestError) as raised:
-        run_all(raw_folder=tmp_path, session=FakeSession(), volume=RefusingFiles())
+        run_all(raw_folder=tmp_path, session=FakeSession(), volume=files)
 
     assert list(raised.value.failures) == ["p12"]
     assert list(raised.value.fetched) == [name for name in ORDER if name != "p12"]

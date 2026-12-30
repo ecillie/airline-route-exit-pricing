@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from databricks.sdk.errors import NotFound
-from test_volume_storage import FakeFiles
+from test_volume_storage import FakeFiles, UnlistableFiles
 
 from airline_research import storage
 from airline_research.ingestion.common import volume_sync
@@ -80,15 +80,22 @@ def test_a_skipped_period_is_neither_compared_nor_restored(tmp_path: Path) -> No
     assert contents(folder) == before
 
 
-class UnlistableFiles(FakeFiles):
-    def list_directory_contents(self, directory_path):
-        raise AssertionError(f"listed {directory_path}")
+def test_a_skipped_period_is_not_restored_even_when_named(tmp_path: Path) -> None:
+    files = FakeFiles()
+    add_remote(files, tmp_path, "2023", b"volume")
+    add_remote(files, tmp_path, "2024", b"volume")
+    folder = tmp_path / "gdp"
+
+    restored = volume_sync.restore(files, "gdp", folder, periods=["2023", "2024"], skip=("2024",))
+
+    assert restored == ["2023"]
+    assert sorted(contents(folder)) == ["2023.parquet", "manifest.json"]
 
 
 def test_named_periods_are_restored_without_listing_and_others_are_left_alone(
     tmp_path: Path,
 ) -> None:
-    files = UnlistableFiles()
+    files = UnlistableFiles(AssertionError("the volume was listed"))
     for period in ("2021", "2022", "2023", "2024"):
         add_remote(files, tmp_path, period, b"volume")
     folder = tmp_path / "gdp"
@@ -106,7 +113,7 @@ def test_named_periods_are_restored_without_listing_and_others_are_left_alone(
 
 
 def test_a_named_period_that_is_not_published_raises(tmp_path: Path) -> None:
-    files = UnlistableFiles()
+    files = UnlistableFiles(AssertionError("the volume was listed"))
 
     with pytest.raises(NotFound):
         volume_sync.restore(files, "gdp", tmp_path / "gdp", periods=["2024"])
