@@ -22,7 +22,7 @@ from ..ingestion.p10.download import DEFAULT_RANGE as P10_RANGE
 from ..ingestion.p12.download import DEFAULT_RANGE as P12_RANGE
 from ..ingestion.t100.download import DEFAULT_RANGE as T100_RANGE
 from ..ingestion.thesis_construction.download import INPUTS as THESIS_PERIODS
-from ..util.paths import VOLUME_ROOT
+from ..storage import VolumeAccessError
 
 logger = logging.getLogger(__name__)
 
@@ -47,10 +47,6 @@ _DEFAULT_RANGES: dict[str, tuple[Kind, tuple[str, str]]] = {
 
 class IncompleteSourceError(ValueError):
     """A source lacks a published period that a topic needs."""
-
-
-class VolumeAccessError(RuntimeError):
-    """The Databricks volume could not be read, so no raw data was fetched."""
 
 
 class SourceFetchError(RuntimeError):
@@ -202,11 +198,11 @@ def _list_published(
             files = client.files
         published = {source: storage.published_periods(files, source) for source in sources}
     except Exception as error:
-        login = "databricks auth login" + (f" --profile {profile}" if profile else "")
-        raise VolumeAccessError(
-            f"Cannot read {VOLUME_ROOT}, so no raw data was fetched. If the login has expired, "
-            f"run `{login}`; to use local files instead, run `clean --local-only` or give a raw "
-            f"folder. Databricks said: {error}"
+        raise VolumeAccessError.from_error(
+            error,
+            profile=profile,
+            not_done="no raw data was fetched",
+            stay_local="to use local files instead, run `clean --local-only` or give a raw folder",
         ) from error
     return files, published
 
