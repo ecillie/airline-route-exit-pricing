@@ -68,6 +68,7 @@ class UnlistableFiles(FakeFiles):
 
     def list_directory_contents(self, directory_path: str) -> Iterator[DirectoryEntry]:
         if self.source is None or directory_path.endswith(f"/{self.source}"):
+            self.error.add_note(f"listed folder: {directory_path}")
             raise self.error
         return super().list_directory_contents(directory_path)
 

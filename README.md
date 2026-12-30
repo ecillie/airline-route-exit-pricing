@@ -40,8 +40,8 @@ uv run airline-research all
 To work without Databricks, add `--local-only` to `ingest`, `clean`, `all` or
 `thesis`. `ingest` then keeps every source under `data/raw/` and saves nothing in
 the volume. `clean` and `all` read every source from `data/raw/`. In Python, the
-cleaners can also
-[read every source from a folder you give](src/airline_research/cleaning/README.md#raw-data).
+cleaners can also [read every source from a folder you
+give](src/airline_research/cleaning/README.md#raw-data).
 
 - `all` runs `clean`, `model`, `robustness` and `visualize`. It does not run
   `ingest`, and it stops at the first stage that fails.
