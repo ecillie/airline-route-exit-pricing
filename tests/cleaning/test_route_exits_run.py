@@ -1,26 +1,20 @@
 """The route_exits run function writes the three prep tables the command would compute."""
 
 import socket
-from unittest.mock import MagicMock
 
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from test_volume_storage import FakeFiles
 
-from airline_research import storage
 from airline_research.cleaning import output
-from airline_research.cleaning.on_time import source as on_time_source
 from airline_research.cleaning.output import read_table
-from airline_research.cleaning.route_exits import run as run_module
 from airline_research.cleaning.route_exits import run_route_exits
-from airline_research.ingestion.common.manifest import read_manifest, record_period
+from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.on_time import MARKETING_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
 from airline_research.route_exits import data as route_data
 from airline_research.route_exits.domain import MonthlyExitOptions
-from airline_research.util.paths import on_time_volume_dir
 
 TABLES = ("operator_monthly_routes", "marketing_monthly_routes", "marketing_operator_detail")
 
@@ -95,16 +89,6 @@ def write_on_time(folder):
     )
 
 
-def use_volume(monkeypatch, source):
-    """Publish the months of ``source`` to a fake volume behind the Databricks client."""
-    # The few months published here stand for a finished volume.
-    monkeypatch.setattr(on_time_source, "REQUIRED_THROUGH", "2021-01")
-    files = FakeFiles()
-    for period, record in read_manifest(source).items():
-        storage.upload_data_file(files, source / record.file, record, on_time_volume_dir(period))
-    monkeypatch.setattr("databricks.sdk.WorkspaceClient", lambda: MagicMock(files=files))
-
-
 def command_frames(t100, on_time):
     """The preparation of the raw-data route-exit analysis with its default options."""
     options = MonthlyExitOptions(t100=(t100,), marketing_data=on_time)
@@ -129,16 +113,27 @@ def no_network(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
 
 
-def test_no_arguments_writes_the_default_tables(tmp_path, monkeypatch):
-    raw = tmp_path / "raw"
+@pytest.mark.parametrize("missing", ["t100_folders", "marketing_folder"])
+def test_each_folder_argument_is_required(tmp_path, missing):
+    folders = {
+        "t100_folders": (write_t100(tmp_path / "t100"),),
+        "marketing_folder": write_on_time(tmp_path / "on_time"),
+    }
+    del folders[missing]
+
+    with pytest.raises(TypeError, match=missing):
+        run_route_exits(**folders, base_dir=tmp_path / "out")
+
+    assert not (tmp_path / "out").exists()
+
+
+def test_without_base_dir_writes_the_default_tables(tmp_path, monkeypatch):
     cleaned = tmp_path / "cleaned"
-    t100 = write_t100(raw / "t100")
-    on_time = write_on_time(tmp_path / "published")
-    use_volume(monkeypatch, on_time)
-    monkeypatch.setattr(run_module, "raw_dir", lambda: raw)
+    t100 = write_t100(tmp_path / "t100")
+    on_time = write_on_time(tmp_path / "on_time")
     monkeypatch.setattr(output, "cleaned_dir", lambda: cleaned)
 
-    paths = run_route_exits()
+    paths = run_route_exits(t100_folders=(t100,), marketing_folder=on_time)
 
     assert paths == {table: cleaned / "route_exits" / f"{table}.parquet" for table in TABLES}
     assert_tables_match(cleaned, command_frames(t100, on_time))
@@ -169,18 +164,3 @@ def test_a_missing_input_raises_and_writes_no_table(tmp_path, missing, message):
         run_route_exits(t100_folders=(t100,), marketing_folder=on_time, base_dir=tmp_path / "out")
 
     assert not (tmp_path / "out").exists()
-
-
-def test_an_incomplete_volume_leaves_earlier_files_as_they_were(tmp_path, monkeypatch):
-    t100 = write_t100(tmp_path / "t100")
-    on_time = write_on_time(tmp_path / "on_time")
-    out = tmp_path / "out"
-    paths = run_route_exits(t100_folders=(t100,), marketing_folder=on_time, base_dir=out)
-    before = {table: path.read_bytes() for table, path in paths.items()}
-    gap = write_periods(tmp_path / "gap", MARKETING_SCHEMA, {"2021-02": [flight(2, "ORD", "ATL")]})
-    use_volume(monkeypatch, gap)
-
-    with pytest.raises(ValueError, match="lacks On-Time months 2021-01"):
-        run_route_exits(t100_folders=(t100,), base_dir=out)
-
-    assert {table: path.read_bytes() for table, path in paths.items()} == before
