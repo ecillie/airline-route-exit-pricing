@@ -52,17 +52,23 @@ class VolumeAccessError(RuntimeError):
 
     @classmethod
     def from_error(
-        cls, error: Exception, *, profile: str | None, not_done: str, stay_local: str
+        cls,
+        error: Exception,
+        *,
+        profile: str | None,
+        not_done: str,
+        stay_local: str | None = None,
     ) -> Self:
         """The error for a read that failed with ``error``, with how to log in to ``profile``.
 
         ``not_done`` says what the failure prevented, and ``stay_local`` how to do without the
-        volume.
+        volume, when there is a way.
         """
         login = "databricks auth login" + (f" --profile {profile}" if profile else "")
+        local = f"; {stay_local}" if stay_local else ""
         return cls(
-            f"Cannot read {VOLUME_ROOT}, so {not_done}. If the login has expired, run `{login}`; "
-            f"{stay_local}. Databricks said: {error}"
+            f"Cannot read {VOLUME_ROOT}, so {not_done}. If the login has expired, run `{login}`"
+            f"{local}. Databricks said: {error}"
         )
 
 

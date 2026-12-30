@@ -1,4 +1,4 @@
-"""The raw sources each cleaning topic needs, and fetching them from the shared volume."""
+"""The raw sources of each cleaning topic and the airport report, fetched from the shared volume."""
 
 import logging
 import os
@@ -11,6 +11,7 @@ from pathlib import Path
 from databricks import sdk
 
 from .. import storage
+from ..ingestion.airports.download import PERIOD as AIRPORTS_PERIOD
 from ..ingestion.b43.download import DEFAULT_RANGE as B43_RANGE
 from ..ingestion.common import volume_sync
 from ..ingestion.common.periods import Kind, expand
@@ -26,11 +27,13 @@ from ..storage import VolumeAccessError
 
 logger = logging.getLogger(__name__)
 
+# The cleaning topics, and ``airports`` for the airport report, which is not a cleaning topic.
 TOPIC_SOURCES: dict[str, tuple[str, ...]] = {
     "route_exits": ("t100", "on_time"),
     "ulcc": ("t100", "db1b"),
     "business_model": ("t100", "db1b", "on_time", "p12", "p6", "p10", "b43", "custom"),
     "thesis_construction": ("db1b", "t100_mark", "gdp", "jet_fuel"),
+    "airports": ("t100", "db1b", "airports"),
 }
 # The month On-Time must reach: one that ends earlier is a backfill that has not finished.
 REQUIRED_THROUGH = "2025-12"
@@ -57,6 +60,8 @@ def _required(source: str, published: list[str]) -> list[str]:
     """The periods a whole source must hold, through its newest published one if that is later."""
     if source == "custom":
         return [CBD_PERIOD]
+    if source == "airports":
+        return [AIRPORTS_PERIOD]
     kind, (start, end) = (
         ("month", (FIRST_MONTH, REQUIRED_THROUGH))
         if source == "on_time"
@@ -195,7 +200,7 @@ class RawSources:
 
 
 def _list_published(
-    sources: Sequence[str], files: storage.Files | None
+    sources: Sequence[str], files: storage.Files | None, *, stay_local: str | None
 ) -> tuple[storage.Files, dict[str, list[str]]]:
     """The volume's files API and each source's published periods, which show the login works."""
     profile = os.environ.get("DATABRICKS_CONFIG_PROFILE")
@@ -210,7 +215,7 @@ def _list_published(
             error,
             profile=profile,
             not_done="no raw data was fetched",
-            stay_local="to use local files instead, run `clean --local-only` or give a raw folder",
+            stay_local=stay_local,
         ) from error
     return files, published
 
@@ -223,10 +228,16 @@ def open_raw_sources(
 
     Every source the topics need is listed here, before any data is downloaded; ``files`` is the
     volume's files API, by default that of a new ``WorkspaceClient``. ``VolumeAccessError`` is
-    raised when the volume cannot be read. The fetched files are kept in a temporary folder that
-    is removed when the block ends.
+    raised when the volume cannot be read; its message says how to use local files instead, except
+    for ``airports``, whose report reads only the volume. The fetched files are kept in a
+    temporary folder that is removed when the block ends.
     """
     sources = list(dict.fromkeys(source for topic in topics for source in TOPIC_SOURCES[topic]))
-    files, published = _list_published(sources, files)
+    stay_local = (
+        None
+        if "airports" in topics
+        else "to use local files instead, run `clean --local-only` or give a raw folder"
+    )
+    files, published = _list_published(sources, files, stay_local=stay_local)
     with tempfile.TemporaryDirectory(prefix="raw-") as temporary:
         yield RawSources(files, Path(temporary), topics, published)
