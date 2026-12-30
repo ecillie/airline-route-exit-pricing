@@ -47,6 +47,22 @@ def error_for(topic: str, source: str, published: list[str]) -> str:
     return str(raised.value)
 
 
+def missing_error(source: str, missing: str, years: str = "") -> str:
+    """The error for ``missing`` periods, up to what only some sources add."""
+    return (
+        f"The volume lacks {source} periods {missing}; "
+        f"run `uv run airline-research ingest --only {source}{years}` to publish them"
+    )
+
+
+def unpublished_quarters(year: str) -> str:
+    """What the error for DB1B adds when its command asks for the quarters of ``year``."""
+    return (
+        f". That fails if BTS lacks a quarter of {year}; "
+        "`uv run airline-research ingest --only db1b` then publishes the quarters it saved"
+    )
+
+
 def test_each_topic_needs_the_sources_of_the_readme_table():
     assert {topic: set(sources) for topic, sources in TOPIC_SOURCES.items()} == {
         "route_exits": {"t100", "on_time"},
@@ -63,44 +79,54 @@ def test_a_complete_source_gives_every_published_period_sorted(source):
     assert periods_to_fetch("business_model", source, published) == COMPLETE[source]
 
 
-@pytest.mark.parametrize("source", COMPLETE)
+@pytest.mark.parametrize("source", [source for source in COMPLETE if source != "custom"])
 def test_every_missing_period_is_named_with_the_source_and_the_ingest_command(source):
     complete = COMPLETE[source]
-    absent = sorted({complete[0], complete[len(complete) // 2], complete[-1]})
+    absent = [complete[0], complete[len(complete) // 2], complete[-1]]
 
     message = error_for("business_model", source, [p for p in complete if p not in absent])
 
-    assert f"{source} periods {', '.join(absent)};" in message
-    assert f"airline-research ingest --only {source}`" in message
+    assert message == missing_error(source, ", ".join(absent))
 
 
 @pytest.mark.parametrize(
-    ("source", "later", "gap", "years"),
+    ("source", "later", "gap", "years", "added"),
     [
-        ("t100", "2027", "2026", " --start-year 2026 --end-year 2026"),
-        ("db1b", "2025Q4", "2025Q3", " --start-year 2025 --end-year 2025"),
-        ("on_time", "2026-02", "2026-01", ""),  # ingest already runs to the newest month
+        ("t100", "2027", "2026", " --start-year 2026 --end-year 2026", ""),
+        (
+            "db1b",
+            "2025Q4",
+            "2025Q3",
+            " --start-year 2025 --end-year 2025",
+            unpublished_quarters("2025"),
+        ),
+        ("on_time", "2026-02", "2026-01", "", ""),  # ingest already runs to the newest month
     ],
 )
-def test_a_gap_before_the_newest_published_period_is_missing(source, later, gap, years):
+def test_a_gap_before_the_newest_published_period_is_missing(source, later, gap, years, added):
     message = error_for("business_model", source, [*COMPLETE[source], later])
 
-    assert f"{source} periods {gap};" in message
-    assert f"airline-research ingest --only {source}{years}`" in message
+    assert message == missing_error(source, gap, years) + added
 
 
 @pytest.mark.parametrize(
-    ("source", "published", "missing"),
+    ("source", "published", "missing", "added"),
     [
-        ("t100", ["2021", "2023", "2024", "2025", "2028"], "2022, 2026, 2027"),
-        ("db1b", [q for q in DB1B_QUARTERS if q != "2022Q4"] + ["2027Q2"], "2022Q4, 2025Q3"),
+        ("t100", ["2021", "2023", "2024", "2025", "2028"], "2022, 2026, 2027", ""),
+        (
+            "db1b",
+            [q for q in DB1B_QUARTERS if q != "2022Q4"] + ["2027Q2"],
+            "2022Q4, 2025Q3, 2025Q4, 2026Q1, 2026Q2, 2026Q3, 2026Q4, 2027Q1",
+            unpublished_quarters("2027"),
+        ),
     ],
 )
-def test_the_ingest_years_run_from_the_first_to_the_last_missing_period(source, published, missing):
+def test_the_ingest_years_run_from_the_first_to_the_last_missing_period(
+    source, published, missing, added
+):
     message = error_for("ulcc", source, published)
 
-    assert f"{source} periods {missing}" in message
-    assert f"ingest --only {source} --start-year 2022 --end-year 2027`" in message
+    assert message == missing_error(source, missing, " --start-year 2022 --end-year 2027") + added
 
 
 @pytest.mark.parametrize(
@@ -160,21 +186,17 @@ def test_the_thesis_gets_only_its_own_periods(source, published, expected):
 def test_the_thesis_fails_when_one_of_its_periods_is_missing(source, published, missing):
     message = error_for("thesis_construction", source, published)
 
-    assert f"{source} periods {missing};" in message
-    assert f"ingest --only {source}`" in message
+    assert message == missing_error(source, missing)
 
 
 def test_missing_airport_distances_say_how_to_publish_or_to_make_the_template():
     message = error_for("business_model", "custom", [])
 
-    assert "hand-made CSV" in message
-    assert "ingest --only custom" in message
-    assert "airport template" in message
-    assert "--local-only" in message
-
-
-def test_other_sources_do_not_mention_the_template():
-    assert "template" not in error_for("business_model", "p12", [])
+    assert message == missing_error("custom", "airport_cbd_distances") + (
+        ". That publishes the hand-made CSV data/raw/custom/airport_cbd_distances.csv; "
+        "to make the airport template for it first, run "
+        "`uv run airline-research clean --only business_model --local-only`"
+    )
 
 
 class CountingFiles(FakeFiles):
@@ -392,11 +414,13 @@ def test_a_login_failure_says_how_to_log_in_or_stay_local(
         with open_raw_sources(["ulcc"]):
             pytest.fail("the block must not run")
 
-    message = str(raised.value)
     suffix = f" --profile {profile}" if profile else ""
-    assert f"`databricks auth login{suffix}`" in message
-    assert "`clean --local-only`" in message
-    assert "token expired" in message
+    assert str(raised.value) == (
+        f"Cannot read {VOLUME_ROOT}, so no raw data was fetched. "
+        f"If the login has expired, run `databricks auth login{suffix}`; "
+        "to use local files instead, run `clean --local-only` or give a raw folder. "
+        "Databricks said: token expired"
+    )
 
 
 def test_a_listing_that_fails_late_downloads_nothing(tmp_path: Path) -> None:
