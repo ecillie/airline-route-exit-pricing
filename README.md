@@ -2,8 +2,7 @@
 
 Python pipelines for studying U.S. airline route exits with Bureau of
 Transportation Statistics (BTS) On-Time, T-100 and DB1B data: monthly route
-exits, a quarterly ULCC exit study, an airline business-model spectrum and a
-combined flight panel.
+exits, a quarterly ULCC exit study and an airline business-model spectrum.
 
 ## Quick start
 
@@ -40,21 +39,14 @@ uv run airline-research all
 
 To work without Databricks, add `--local-only` to `ingest`, `clean`, `all` or
 `thesis`. `ingest` then keeps On-Time in `data/raw/on_time`, and `clean` and `all`
-read it from there. Give the flight panel `--raw-data-dir data/raw`. In Python,
-the cleaners also
+read it from there. In Python, the cleaners also
 [read On-Time from a folder you give](src/airline_research/cleaning/README.md#on-time).
 
 - `all` runs `clean`, `model`, `robustness` and `visualize`. It does not run
   `ingest`, and it stops at the first stage that fails.
 - The thesis rebuild runs, downloads included, with
   `uv run airline-research thesis`. See [the run guide](docs/thesis-construction.md).
-- The combined flight panel (`flight_panel`) is built only when named:
-  `uv run airline-research model --only flight_panel`. It reads On-Time from the
-  volume, as cleaning does. See
-  [the methodology](docs/dataset-builder-methodology.md) to build it offline.
 - `ingest` and `thesis` check the login before any download.
-- T-100 and DB1B end in 2025, so 2026 rows of the flight tables have blank T-100
-  and DB1B fields.
 - Without the CSV, `ingest` keeps the distances already saved, on disk or in the
   volume. With none, it reports a failure for `custom` and exits with an error.
   The other sources still download, and distance measures stay blank.
@@ -115,7 +107,6 @@ Add `--help` to any `uv run airline-research` stage for its options.
 | Models and exit rules | [Models](src/airline_research/models/README.md) |
 | Robustness checks | [Robustness](src/airline_research/robustness/README.md) |
 | Reports and figures | [Reports](src/airline_research/visualizations/README.md) |
-| Combined flight panel | [Flight panel methodology](docs/dataset-builder-methodology.md) |
 | ULCC control designs and results | [Control designs](docs/ulcc-control-designs.md) |
 | ULCC follow-up comparison | [Follow-up](docs/ulcc-followup.md) |
 | ULCC checks on the thesis | [Thesis checks](docs/ulcc-thesis-checks.md) |

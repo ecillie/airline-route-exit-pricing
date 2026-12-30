@@ -12,8 +12,8 @@ from airline_research.cleaning.run_all import CleaningError, run_all
 from airline_research.cli import main
 from airline_research.util import log
 
-PLAIN = ["route_exits", "ulcc", "business_model", "flights"]
-ON_TIME = ["route_exits", "business_model", "flights"]
+PLAIN = ["route_exits", "ulcc", "business_model"]
+ON_TIME = ["route_exits", "business_model"]
 TOPICS = [*PLAIN, "thesis_construction"]
 
 
@@ -95,7 +95,6 @@ def folder_arguments(raw, on_time, base_dir):
             "base_dir": base_dir,
         },
         "business_model": {"raw_folder": raw, "on_time_dir": on_time, "base_dir": base_dir},
-        "flights": {"raw_folder": raw, "on_time_dir": on_time, "base_dir": base_dir},
         "thesis_construction": {"raw_folder": raw, "base_dir": base_dir},
     }
 
@@ -133,17 +132,17 @@ def test_failed_topics_do_not_stop_the_others_and_are_reported_together(calls, e
 
     assert [topic for topic, _ in calls] == PLAIN
     assert raised.value.failures == errors
-    assert raised.value.written == paths("ulcc", "flights")
+    assert raised.value.written == paths("ulcc")
     message = str(raised.value)
     assert "route_exits (FileNotFoundError: no t100 manifest)" in message
     assert "business_model (ValueError: bad carrier year)" in message
 
 
 def test_a_failed_named_topic_raises_the_same_error(errors):
-    errors["flights"] = KeyError("carrier")
+    errors["business_model"] = KeyError("carrier")
 
     with pytest.raises(CleaningError) as raised:
-        run_all("flights")
+        run_all("business_model")
 
     assert raised.value.failures == errors
     assert raised.value.written == {}
@@ -263,7 +262,6 @@ def test_the_log_counts_each_topics_tables_and_traces_a_failed_one(errors):
         ("route_exits", "INFO", "1 tables written", 1),
         ("ulcc", "DEBUG", "failed", None),
         ("business_model", "INFO", "1 tables written", 1),
-        ("flights", "INFO", "1 tables written", 1),
     ]
     assert logged[1]["error_type"] == "ValueError"
     assert "bad carrier year" in logged[1]["traceback"]

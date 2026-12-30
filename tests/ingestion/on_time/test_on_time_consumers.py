@@ -7,7 +7,6 @@ import pyarrow.parquet as pq
 import pytest
 
 from airline_research.business_model import data as business_data
-from airline_research.cleaning import flights
 from airline_research.ingestion.common.manifest import read_manifest
 from airline_research.ingestion.on_time import MARKETING_SCHEMA, download_on_time
 from airline_research.ingestion.run_all import run_all
@@ -284,53 +283,3 @@ def test_business_model_loader_returns_empty_for_a_folder_without_months(tmp_pat
         "arrival_punctuality_pct",
         "ontime_months",
     ]
-
-
-def test_flights_cleaning_reads_the_sixty_months_with_integer_keys(tmp_path):
-    folder = tmp_path / "on_time"
-    rows = [
-        {},
-        {"Cancelled": "1.00"},
-        {"Operating_Airline": "OO"},
-        {
-            "Origin": "LAX",
-            "Dest": "DFW",
-            "Marketing_Airline_Network": "UA",
-            "Operating_Airline": "UA",
-        },
-    ]
-    rows_by_month = {(year, month): rows for year in range(2021, 2026) for month in range(1, 13)}
-    fetch(folder, rows_by_month, "2021-01", "2025-12")
-
-    marketing, crosswalk = flights.build_ontime_route_quarters(tmp_path, return_crosswalk=True)
-
-    assert len(marketing) == 2 * 5 * 4
-    q1 = marketing[(marketing["year"] == 2021) & (marketing["quarter"] == 1)]
-    aa = q1[q1["carrier"] == "AA"]
-    assert aa["route"].tolist() == ["DFW-LAX"]
-    assert aa["scheduled_flights"].tolist() == [9]
-    assert aa["performed_flights"].tolist() == [6]
-    assert aa["cancellations"].tolist() == [3.0]
-    assert marketing["year"].dtype == "int64"
-    assert marketing["quarter"].dtype == "int8"
-    assert marketing["scheduled_flights"].dtype == "int64"
-    assert marketing["performed_flights"].dtype == "int8"
-    assert marketing["cancellations"].dtype == "float64"
-    assert crosswalk["year"].dtype == "int64"
-    assert crosswalk["quarter"].dtype == "int8"
-    assert crosswalk["attribution_share"].dtype == "float64"
-    mq = crosswalk[
-        (crosswalk["year"] == 2021)
-        & (crosswalk["quarter"] == 1)
-        & (crosswalk["operating_carrier"] == "MQ")
-    ]
-    assert mq["marketing_carrier"].tolist() == ["AA"]
-    assert mq["attribution_share"].tolist() == [1.0]
-
-
-def test_flights_cleaning_names_a_month_missing_from_the_manifest(tmp_path):
-    fetch(tmp_path / "on_time", {}, "2021-01", "2021-01")
-    fetch(tmp_path / "on_time", {}, "2021-03", "2021-03")
-
-    with pytest.raises(ValueError, match="2021-02"):
-        flights.build_ontime_route_quarters(tmp_path)

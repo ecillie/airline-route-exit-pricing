@@ -8,7 +8,6 @@ from pathlib import Path
 from ..util.log import log_context
 from ..util.paths import raw_dir
 from .business_model import run_business_model
-from .flights import run_flights
 from .on_time import on_time_folder
 from .route_exits import run_route_exits
 from .thesis_construction import run_thesis_construction
@@ -28,15 +27,12 @@ _TOPICS: dict[str, Callable[[Path, Path | None, Path | None], dict[str, Path]]] 
     "business_model": lambda raw, on_time, base_dir: run_business_model(
         raw_folder=raw, on_time_dir=on_time, base_dir=base_dir
     ),
-    "flights": lambda raw, on_time, base_dir: run_flights(
-        raw_folder=raw, on_time_dir=on_time, base_dir=base_dir
-    ),
     "thesis_construction": lambda raw, on_time, base_dir: run_thesis_construction(
         raw_folder=raw, base_dir=base_dir
     ),
 }
 
-_ON_TIME_TOPICS = frozenset({"route_exits", "business_model", "flights"})
+_ON_TIME_TOPICS = frozenset({"route_exits", "business_model"})
 
 # Topics run only when named, so a run of every topic leaves them out.
 _NAMED_ONLY = frozenset({"thesis_construction"})
