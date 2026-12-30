@@ -219,7 +219,8 @@ def test_local_only_help_covers_every_raw_source(
     assert exit_info.value.code == 0
     # argparse wraps the help to the terminal width.
     help_text = " ".join(capsys.readouterr().out.split())
-    assert "read every raw source from the raw-data folder, without the Databricks" in help_text
+    expected = "read every raw source from the raw-data folder, without the Databricks volume"
+    assert expected in help_text
 
 
 def fail(*args: object, **kwargs: object) -> None:

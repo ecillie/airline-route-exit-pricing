@@ -171,6 +171,8 @@ def test_given_folders_reach_the_topic_without_opening_the_volume(topic, tmp_pat
 
     assert calls == [(topic, folder_arguments(raw, cleaned)[topic])]
     assert events == [("run", topic)]
+    # A missing raw folder stays missing.
+    assert not raw.exists()
 
 
 @pytest.mark.parametrize("topic", TOPICS)
