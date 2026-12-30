@@ -2,8 +2,10 @@ import importlib
 import re
 import sys
 from collections.abc import Iterator
+from contextlib import nullcontext
 from pathlib import Path
 from textwrap import dedent
+from types import SimpleNamespace
 
 import pytest
 
@@ -212,7 +214,14 @@ def fail(*args: object, **kwargs: object) -> None:
 
 
 @pytest.fixture
-def failing_clean_topic(monkeypatch: pytest.MonkeyPatch) -> None:
+def no_volume(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stand in for the raw sources, so that ``clean`` does not connect to Databricks."""
+    sources = SimpleNamespace(topic=lambda name: nullcontext(Path(name)))
+    monkeypatch.setattr(cleaning, "open_raw_sources", lambda topics: nullcontext(sources))
+
+
+@pytest.fixture
+def failing_clean_topic(no_volume: None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(cleaning._TOPICS, "ulcc", fail)
 
 
@@ -228,6 +237,7 @@ def test_failing_topic_exits_with_one_line() -> None:
     assert exit_info.value.__suppress_context__
 
 
+@pytest.mark.usefixtures("no_volume")
 @pytest.mark.parametrize(
     ("stage", "table", "topic"),
     [

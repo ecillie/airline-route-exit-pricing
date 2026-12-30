@@ -8,12 +8,12 @@ from unittest.mock import create_autospec
 import pytest
 
 from airline_research.cleaning import run_all as run_module
+from airline_research.cleaning.raw_sources import IncompleteSourceError, VolumeAccessError
 from airline_research.cleaning.run_all import CleaningError, run_all
 from airline_research.cli import main
 from airline_research.util import log
 
 PLAIN = ["route_exits", "ulcc", "business_model"]
-ON_TIME = ["route_exits", "business_model"]
 TOPICS = [*PLAIN, "thesis_construction"]
 
 
@@ -29,13 +29,19 @@ def errors():
     return {}
 
 
+@pytest.fixture
+def events():
+    """The opening of the sources, each topic's folder and each topic's run, in order."""
+    return []
+
+
 @pytest.fixture(autouse=True)
-def runners(monkeypatch, tmp_path, calls, errors):
+def runners(monkeypatch, calls, errors, events):
     """Replace each topic's run function with one that keeps its signature and touches no data."""
-    monkeypatch.setattr(run_module, "raw_dir", lambda: tmp_path / "usual_raw")
     for topic in TOPICS:
 
         def fake(topic=topic, **kwargs):
+            events.append(("run", topic))
             calls.append((topic, kwargs))
             if topic in errors:
                 raise errors[topic]
@@ -47,29 +53,38 @@ def runners(monkeypatch, tmp_path, calls, errors):
         monkeypatch.setattr(run_module, name, spec)
 
 
-class OnTime:
-    """A stand-in for ``on_time_folder``: a given folder, or a fetched one that ``broken`` fails."""
+class Sources:
+    """A stand-in for ``open_raw_sources``: a fetched folder for each topic, without a volume."""
 
-    def __init__(self, fetched):
+    def __init__(self, fetched, events):
         self.fetched = fetched
-        self.opened = []
-        self.is_open = False
-        self.broken = None
+        self.events = events
+        self.unreadable = None
+        self.incomplete = {}
 
     @contextmanager
-    def __call__(self, folder=None):
-        self.opened.append(folder)
-        if folder is None and self.broken:
-            raise self.broken
-        self.is_open = True
-        yield self.fetched if folder is None else folder
-        self.is_open = False
+    def __call__(self, topics):
+        self.events.append(("open", list(topics)))
+        if self.unreadable:
+            raise self.unreadable
+        yield self
+        self.events.append(("close",))
+
+    @contextmanager
+    def topic(self, name):
+        if name in self.incomplete:
+            raise self.incomplete[name]
+        self.events.append(("enter", name))
+        try:
+            yield self.fetched / name
+        finally:
+            self.events.append(("exit", name))
 
 
 @pytest.fixture(autouse=True)
-def on_time(monkeypatch, tmp_path):
-    fake = OnTime(tmp_path / "fetched")
-    monkeypatch.setattr(run_module, "on_time_folder", fake)
+def sources(monkeypatch, tmp_path, events):
+    fake = Sources(tmp_path / "fetched", events)
+    monkeypatch.setattr(run_module, "open_raw_sources", fake)
     return fake
 
 
@@ -82,11 +97,11 @@ def records(path):
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
-def folder_arguments(raw, on_time, base_dir):
+def folder_arguments(raw, base_dir):
     return {
         "route_exits": {
             "t100_folders": (raw / "t100",),
-            "marketing_folder": on_time,
+            "marketing_folder": raw / "on_time",
             "base_dir": base_dir,
         },
         "ulcc": {
@@ -94,7 +109,7 @@ def folder_arguments(raw, on_time, base_dir):
             "db1b_folders": (raw / "db1b",),
             "base_dir": base_dir,
         },
-        "business_model": {"raw_folder": raw, "on_time_dir": on_time, "base_dir": base_dir},
+        "business_model": {"raw_folder": raw, "base_dir": base_dir},
         "thesis_construction": {"raw_folder": raw, "base_dir": base_dir},
     }
 
@@ -149,74 +164,67 @@ def test_a_failed_named_topic_raises_the_same_error(errors):
 
 
 @pytest.mark.parametrize("topic", TOPICS)
-def test_given_folders_reach_the_topic(topic, tmp_path, calls):
+def test_given_folders_reach_the_topic_without_opening_the_volume(topic, tmp_path, calls, events):
     raw, cleaned = tmp_path / "raw", tmp_path / "cleaned"
 
     run_all(topic, raw_folder=raw, base_dir=cleaned)
 
-    assert calls == [(topic, folder_arguments(raw, raw / "on_time", cleaned)[topic])]
+    assert calls == [(topic, folder_arguments(raw, cleaned)[topic])]
+    assert events == [("run", topic)]
 
 
 @pytest.mark.parametrize("topic", TOPICS)
-def test_without_folders_the_topic_uses_the_usual_ones(topic, tmp_path, calls):
+def test_without_folders_the_topic_reads_the_folder_fetched_for_it(topic, tmp_path, calls):
     run_all(topic)
 
     # A base_dir of None is each topic's own default, the cleaned folder.
-    expected = folder_arguments(tmp_path / "usual_raw", tmp_path / "fetched", None)
+    expected = folder_arguments(tmp_path / "fetched" / topic, None)
     assert calls == [(topic, expected[topic])]
 
 
-def test_a_full_run_opens_on_time_once_and_keeps_it_open_for_every_reader(monkeypatch, on_time):
-    seen = {}
-    for topic in ON_TIME:
-        monkeypatch.setitem(
-            run_module._TOPICS,
-            topic,
-            lambda raw, folder, base_dir, topic=topic: (
-                seen.update({topic: (folder, on_time.is_open)}) or {}
-            ),
-        )
-
+def test_a_full_run_opens_the_sources_once_and_runs_each_topic_inside_its_own(events):
     run_all()
 
-    assert on_time.opened == [None]
-    assert seen == dict.fromkeys(ON_TIME, (on_time.fetched, True))
-    assert not on_time.is_open
+    inside = [(step, topic) for topic in PLAIN for step in ("enter", "run", "exit")]
+    assert events == [("open", PLAIN), *inside, ("close",)]
 
 
-@pytest.mark.parametrize("topic", ["ulcc", "thesis_construction"])
-def test_a_topic_without_on_time_never_opens_it(topic, on_time):
-    run_all(topic)
-
-    assert on_time.opened == []
-
-
-def test_an_unfetchable_on_time_fails_its_topics_and_runs_the_others(calls, on_time):
-    on_time.broken = ValueError("no published months")
+def test_a_topic_with_an_incomplete_source_fails_and_the_others_run(calls, sources):
+    missing = IncompleteSourceError("The volume lacks p12 periods 2024")
+    sources.incomplete["business_model"] = missing
 
     with pytest.raises(CleaningError) as raised:
         run_all()
 
-    assert [topic for topic, _ in calls] == ["ulcc"]
-    assert raised.value.failures == dict.fromkeys(ON_TIME, on_time.broken)
-    assert raised.value.written == paths("ulcc")
-    assert on_time.opened == [None]
+    assert [topic for topic, _ in calls] == ["route_exits", "ulcc"]
+    assert raised.value.failures == {"business_model": missing}
+    assert raised.value.written == paths("route_exits", "ulcc")
 
 
-def test_clean_local_only_reads_the_usual_raw_folder(monkeypatch, tmp_path, calls, on_time):
+def test_an_unreadable_volume_ends_the_run_with_its_own_error(calls, sources):
+    sources.unreadable = VolumeAccessError("Cannot read the volume")
+
+    with pytest.raises(VolumeAccessError) as raised:
+        run_all()
+
+    assert raised.value is sources.unreadable
+    assert calls == []
+
+
+def test_clean_local_only_reads_the_usual_raw_folder(monkeypatch, tmp_path, calls, events):
     monkeypatch.setattr("airline_research.cli.raw_dir", lambda: tmp_path / "local")
 
     main(["clean", "--local-only"])
 
-    assert on_time.opened == [tmp_path / "local" / "on_time"]
-    expected = folder_arguments(tmp_path / "local", tmp_path / "local" / "on_time", None)
+    expected = folder_arguments(tmp_path / "local", None)
     assert calls == [(topic, expected[topic]) for topic in PLAIN]
+    assert events == [("run", topic) for topic in PLAIN]
 
 
-def test_clean_reads_on_time_from_the_volume(on_time):
+def test_clean_reads_the_sources_from_the_volume(events):
     main(["clean"])
 
-    assert on_time.opened == [None]
+    assert events[0] == ("open", PLAIN)
 
 
 @pytest.mark.parametrize("name", ["route-exits", ""])
