@@ -75,17 +75,48 @@ def test_every_missing_period_is_named_with_the_source_and_the_ingest_command(so
 
 
 @pytest.mark.parametrize(
-    ("source", "later", "gap"),
+    ("source", "later", "gap", "years"),
     [
-        ("t100", "2027", "2026"),
-        ("db1b", "2025Q4", "2025Q3"),
-        ("on_time", "2026-02", "2026-01"),
+        ("t100", "2027", "2026", " --start-year 2026 --end-year 2026"),
+        ("db1b", "2025Q4", "2025Q3", " --start-year 2025 --end-year 2025"),
+        ("on_time", "2026-02", "2026-01", ""),  # ingest already runs to the newest month
     ],
 )
-def test_a_gap_before_the_newest_published_period_is_missing(source, later, gap):
+def test_a_gap_before_the_newest_published_period_is_missing(source, later, gap, years):
     message = error_for("business_model", source, [*COMPLETE[source], later])
 
     assert f"{source} periods {gap};" in message
+    assert f"airline-research ingest --only {source}{years}`" in message
+
+
+@pytest.mark.parametrize(
+    ("source", "published", "missing"),
+    [
+        ("t100", ["2021", "2023", "2024", "2025", "2028"], "2022, 2026, 2027"),
+        ("db1b", [q for q in DB1B_QUARTERS if q != "2022Q4"] + ["2027Q2"], "2022Q4, 2025Q3"),
+    ],
+)
+def test_the_ingest_years_run_from_the_first_to_the_last_missing_period(source, published, missing):
+    message = error_for("ulcc", source, published)
+
+    assert f"{source} periods {missing}" in message
+    assert f"ingest --only {source} --start-year 2022 --end-year 2027`" in message
+
+
+@pytest.mark.parametrize(
+    ("topic", "source"),
+    [
+        ("no_such_topic", "t100"),
+        ("route_exits", "db1b"),
+        ("thesis_construction", "t100"),
+        ("ulcc", "no_such_source"),
+    ],
+)
+def test_a_topic_that_does_not_read_the_source_is_refused(topic, source):
+    with pytest.raises(ValueError, match=f"{topic}.*{source}") as raised:
+        periods_to_fetch(topic, source, YEARS)
+
+    assert not isinstance(raised.value, IncompleteSourceError)
 
 
 def test_periods_outside_the_default_range_are_fetched_too():

@@ -69,18 +69,35 @@ def _required(source: str, published: list[str]) -> list[str]:
     return expand(kind, start, max([end, *published]))
 
 
+def _ingest_command(source: str, missing: list[str]) -> str:
+    """The command that publishes the ``missing`` periods of ``source``, which are sorted.
+
+    Without years, ingest stops at the end of the source's default range. On-Time has no such
+    end: its range runs to the newest month BTS has published.
+    """
+    command = f"uv run airline-research ingest --only {source}"
+    if source in _DEFAULT_RANGES:
+        _, (_, end) = _DEFAULT_RANGES[source]
+        if missing[-1] > end:
+            command += f" --start-year {missing[0][:4]} --end-year {missing[-1][:4]}"
+    return command
+
+
 def periods_to_fetch(topic: str, source: str, published: list[str]) -> list[str]:
     """The periods of ``source`` to fetch for ``topic``, sorted, out of the ``published`` ones.
 
     ``thesis_construction`` gets only its own periods; every other topic gets all published
-    ones. ``IncompleteSourceError`` is raised when a required period is not published.
+    ones. ``IncompleteSourceError`` is raised when a required period is not published, and a
+    plain ``ValueError`` when ``TOPIC_SOURCES`` does not give ``topic`` that ``source``.
     """
+    if source not in TOPIC_SOURCES.get(topic, ()):
+        raise ValueError(f"Topic {topic!r} is unknown or does not read the source {source!r}")
     thesis = topic == "thesis_construction"
     required = THESIS_PERIODS[source] if thesis else _required(source, published)
     if missing := sorted(set(required) - set(published)):
         message = (
             f"The volume lacks {source} periods {', '.join(missing)}; "
-            f"run `uv run airline-research ingest --only {source}` to publish them"
+            f"run `{_ingest_command(source, missing)}` to publish them"
         )
         if source == "custom":
             message += (
