@@ -15,10 +15,6 @@ from ...ingestion import run_all as ingestion
 from ...util.paths import VOLUME_ROOT
 
 
-class VolumeAccessError(RuntimeError):
-    """The Databricks volume could not be read, so nothing was downloaded."""
-
-
 def _volume_files() -> storage.Files:
     """The volume's files API, after one read to show that the login works."""
     profile = os.environ.get("DATABRICKS_CONFIG_PROFILE")
@@ -28,10 +24,11 @@ def _volume_files() -> storage.Files:
         # The listing is lazy, so asking for an entry is what sends the request.
         next(iter(client.files.list_directory_contents(VOLUME_ROOT)), None)
     except Exception as error:
-        login = "databricks auth login" + (f" --profile {profile}" if profile else "")
-        raise VolumeAccessError(
-            f"Cannot read {VOLUME_ROOT}, so nothing was downloaded. If the login has expired, "
-            f"run `{login}`; --local-only skips the volume. Databricks said: {error}"
+        raise storage.VolumeAccessError.from_error(
+            error,
+            profile=profile,
+            not_done="nothing was downloaded",
+            stay_local="--local-only skips the volume",
         ) from error
     return client.files
 

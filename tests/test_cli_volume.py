@@ -83,6 +83,15 @@ def test_thesis_local_only_creates_no_client_and_cleans_locally(
     assert cleaned == [("thesis_construction", {"raw_folder": raw_dir()})]
 
 
+def unreadable_volume(login: str, reason: str) -> str:
+    """What ingest prints, on one line, when the volume cannot be read."""
+    return (
+        f"VolumeAccessError: Cannot read {VOLUME_ROOT}, so nothing was downloaded. "
+        f"If the login has expired, run `{login}`; --local-only skips the volume. "
+        f"Databricks said: {reason}"
+    )
+
+
 @pytest.mark.parametrize("command", ["ingest", "thesis"])
 def test_an_expired_login_stops_before_any_download(
     command: str, client: FakeClient, runs: list
@@ -92,10 +101,9 @@ def test_an_expired_login_stops_before_any_download(
     with pytest.raises(SystemExit) as exit_info:
         main([command])
 
-    message = str(exit_info.value.code)
-    assert "`databricks auth login --profile work`" in message
-    assert "token expired" in message
-    assert "\n" not in message
+    assert exit_info.value.code == unreadable_volume(
+        "databricks auth login --profile work", "token expired"
+    )
     assert runs == []
 
 
@@ -115,8 +123,8 @@ def test_a_client_that_cannot_sign_in_names_the_known_profile(
     with pytest.raises(SystemExit) as exit_info:
         main(["ingest"])
 
-    message = str(exit_info.value.code)
     suffix = f" --profile {profile}" if profile else ""
-    assert f"`databricks auth login{suffix}`" in message
-    assert "default auth: no credentials" in message
+    assert exit_info.value.code == unreadable_volume(
+        f"databricks auth login{suffix}", "default auth: no credentials"
+    )
     assert runs == []

@@ -2,7 +2,8 @@ import hashlib
 from pathlib import Path
 
 import pytest
-from test_volume_storage import FakeFiles
+from databricks.sdk.errors import NotFound
+from test_volume_storage import FakeFiles, UnlistableFiles
 
 from airline_research import storage
 from airline_research.ingestion.common import volume_sync
@@ -77,6 +78,45 @@ def test_a_skipped_period_is_neither_compared_nor_restored(tmp_path: Path) -> No
     assert volume_sync.restore(files, "gdp", folder, skip=("2023", "2024")) == []
 
     assert contents(folder) == before
+
+
+def test_a_skipped_period_is_not_restored_even_when_named(tmp_path: Path) -> None:
+    files = FakeFiles()
+    add_remote(files, tmp_path, "2023", b"volume")
+    add_remote(files, tmp_path, "2024", b"volume")
+    folder = tmp_path / "gdp"
+
+    restored = volume_sync.restore(files, "gdp", folder, periods=["2023", "2024"], skip=("2024",))
+
+    assert restored == ["2023"]
+    assert sorted(contents(folder)) == ["2023.parquet", "manifest.json"]
+
+
+def test_named_periods_are_restored_without_listing_and_others_are_left_alone(
+    tmp_path: Path,
+) -> None:
+    files = UnlistableFiles(AssertionError("the volume was listed"))
+    for period in ("2021", "2022", "2023", "2024"):
+        add_remote(files, tmp_path, period, b"volume")
+    folder = tmp_path / "gdp"
+    add_local(folder, "2022", b"local, differs")
+    add_local(folder, "2020", b"only on disk")
+    before = contents(folder)
+
+    restored = volume_sync.restore(files, "gdp", folder, periods=["2024", "2023"])
+
+    assert restored == ["2023", "2024"]
+    assert sorted(read_manifest(folder)) == ["2020", "2022", "2023", "2024"]
+    assert "2021.parquet" not in contents(folder)
+    for name in ("2020.parquet", "2022.parquet"):
+        assert contents(folder)[name] == before[name]
+
+
+def test_a_named_period_that_is_not_published_raises(tmp_path: Path) -> None:
+    files = UnlistableFiles(AssertionError("the volume was listed"))
+
+    with pytest.raises(NotFound):
+        volume_sync.restore(files, "gdp", tmp_path / "gdp", periods=["2024"])
 
 
 def test_a_period_only_on_disk_is_uploaded_once(tmp_path: Path) -> None:

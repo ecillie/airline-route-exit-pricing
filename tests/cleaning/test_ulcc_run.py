@@ -10,7 +10,6 @@ import pytest
 from airline_research.cleaning import output
 from airline_research.cleaning.output import read_table
 from airline_research.cleaning.ulcc import DEFAULT_FARE_MAX, DEFAULT_FARE_MIN, run_ulcc
-from airline_research.cleaning.ulcc import run as run_module
 from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.db1b import DB1B_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
@@ -99,15 +98,13 @@ def no_network(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
 
 
-def test_no_arguments_writes_the_default_tables(tmp_path, monkeypatch):
-    raw = tmp_path / "raw"
+def test_no_base_dir_writes_the_default_tables(tmp_path, monkeypatch):
     cleaned = tmp_path / "cleaned"
-    t100 = write_t100(raw / "t100")
-    db1b = write_db1b(raw / "db1b")
-    monkeypatch.setattr(run_module, "raw_dir", lambda: raw)
+    t100 = write_t100(tmp_path / "t100")
+    db1b = write_db1b(tmp_path / "db1b")
     monkeypatch.setattr(output, "cleaned_dir", lambda: cleaned)
 
-    paths = run_ulcc()
+    paths = run_ulcc(t100_folders=(t100,), db1b_folders=(db1b,))
 
     assert paths == {table: cleaned / "ulcc" / f"{table}.parquet" for table in TABLES}
     assert_tables_match(cleaned, expected_frames(t100, db1b))
@@ -120,6 +117,15 @@ def test_given_folders_and_base_dir_are_used(tmp_path):
     run_ulcc(t100_folders=(t100,), db1b_folders=(db1b,), base_dir=tmp_path / "out")
 
     assert_tables_match(tmp_path / "out", expected_frames(t100, db1b))
+
+
+@pytest.mark.parametrize("argument", ["t100_folders", "db1b_folders"])
+def test_leaving_out_a_folder_raises_a_type_error_naming_it(tmp_path, argument):
+    folders = {"t100_folders": (tmp_path,), "db1b_folders": (tmp_path,)}
+    del folders[argument]
+
+    with pytest.raises(TypeError, match=argument):
+        run_ulcc(base_dir=tmp_path / "out", **folders)
 
 
 @pytest.mark.parametrize(

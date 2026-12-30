@@ -52,18 +52,28 @@ def _check_match(files: storage.Files, source: str, period: str, data: Path) -> 
 
 
 def restore(
-    files: storage.Files, source: str, folder: Path, *, skip: Collection[str] = ()
+    files: storage.Files,
+    source: str,
+    folder: Path,
+    *,
+    skip: Collection[str] = (),
+    periods: Collection[str] | None = None,
 ) -> list[str]:
     """Bring the published periods of ``source`` that are missing locally into ``folder``.
+
+    With ``periods``, only those are compared or restored, the volume is not listed, and one that
+    is not published raises ``NotFound``.
 
     Every period both on disk and published is compared first, so ``VolumeMismatchError`` is
     raised before anything changes. Periods in ``skip`` are neither compared nor restored.
     Returns the restored periods, sorted.
     """
-    published = [p for p in storage.published_periods(files, source) if p not in skip]
+    if periods is None:
+        periods = storage.published_periods(files, source)
+    selected = sorted(set(periods).difference(skip))
     records = read_manifest(folder)
     wanted = []
-    for period in published:
+    for period in selected:
         data = _local_file(folder, records, period)
         if data.is_file():
             _check_match(files, source, period, data)

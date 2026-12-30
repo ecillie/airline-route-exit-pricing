@@ -10,6 +10,7 @@ import pytest
 
 from airline_research.cleaning.output import read_table
 from airline_research.cleaning.run_all import CleaningError, run_all
+from airline_research.cleaning.thesis_construction import run_thesis_construction
 from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.db1b import DB1B_SCHEMA
 from airline_research.ingestion.gdp import GDP_SCHEMA
@@ -171,3 +172,8 @@ def test_a_missing_gdp_or_fuel_period_stops_the_run_and_writes_nothing(tmp_path,
         run_all("thesis_construction", raw_folder=tmp_path / "raw", base_dir=tmp_path / "cleaned")
 
     assert not (tmp_path / "cleaned").exists()
+
+
+def test_leaving_out_the_raw_folder_raises_a_type_error_naming_it(tmp_path):
+    with pytest.raises(TypeError, match="raw_folder"):
+        run_thesis_construction(base_dir=tmp_path / "out")
