@@ -237,7 +237,7 @@ def test_extraction_finds_the_known_hard_cases() -> None:
         # A placeholder, a comment to strip and a named-only topic.
         "model --only TOPIC --help",
         "ingest --only on_time",
-        "model --only flight_panel",
+        "model --only thesis_construction",
     }
 
 

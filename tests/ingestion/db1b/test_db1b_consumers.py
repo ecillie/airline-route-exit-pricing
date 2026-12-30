@@ -6,7 +6,6 @@ import pyarrow as pa
 import pytest
 
 from airline_research.business_model import data as business_data
-from airline_research.cleaning import flights
 from airline_research.ingestion.common.manifest import read_manifest
 from airline_research.ingestion.db1b.schema import DB1B_SCHEMA, HEADER
 from airline_research.ingestion.run_all import run_all
@@ -226,37 +225,3 @@ def test_business_model_loader_skips_a_missing_folder(tmp_path):
 
     assert rows_read == 0
     assert result.empty
-
-
-def test_flights_cleaning_reads_the_published_quarters_with_integer_keys(tmp_path):
-    folder = tmp_path / "db1b"
-    rows = [
-        {"MktFare": "100.00", "Passengers": "3.00"},
-        {"MktFare": "200.00", "Passengers": "1.00"},
-        {"MktFare": "999.00", "MktCoupons": "2"},
-    ]
-    fetch(
-        folder,
-        {f"{y}Q{q}": rows for y in range(2021, 2026) for q in range(1, 5)},
-        "2021Q1",
-        "2025Q2",
-    )
-
-    result = flights.build_db1b_route_quarters(tmp_path)
-
-    assert len(result) == 18
-    assert result["year"].dtype == "int64"
-    assert result["quarter"].dtype == "int64"
-    assert result["db1b_passengers"].dtype == "float64"
-    assert result["avg_fare"].dtype == "float64"
-    assert result["db1b_passengers"].eq(4.0).all()
-    assert result["avg_fare"].eq(125.0).all()
-    assert result["carrier"].eq("AA").all()
-    assert result["route"].eq("JFK-LAX").all()
-
-
-def test_flights_cleaning_names_a_quarter_missing_from_the_manifest(tmp_path):
-    fetch(tmp_path / "db1b", {}, "2021Q1", "2021Q1")
-
-    with pytest.raises(ValueError, match="2021Q2"):
-        flights.build_db1b_route_quarters(tmp_path)

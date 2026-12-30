@@ -8,7 +8,6 @@ import pyarrow.parquet as pq
 import pytest
 
 from airline_research.business_model import data as business_data
-from airline_research.cleaning import flights
 from airline_research.ingestion.common.manifest import read_manifest
 from airline_research.ingestion.run_all import run_all
 from airline_research.ingestion.t100 import T100_SCHEMA, download_t100
@@ -264,38 +263,6 @@ def test_business_model_loader_reports_a_folder_without_years(tmp_path):
         business_data.summarize_t100_carrier_years(
             [tmp_path / "absent"], start_year=None, end_year=None, carriers=None, min_departures=1
         )
-
-
-def test_flights_cleaning_reads_the_five_years_with_integer_keys(tmp_path):
-    folder = tmp_path / "t100"
-    rows = [
-        {"QUARTER": "1", "DEPARTURES_PERFORMED": "10.00", "DISTANCE": "2400.00"},
-        {"QUARTER": "1", "DEPARTURES_PERFORMED": "5.00", "DISTANCE": "2500.00"},
-        {"QUARTER": "2", "DEPARTURES_PERFORMED": "7.00"},
-    ]
-    fetch(folder, {year: rows for year in range(2021, 2026)}, "2021", "2025")
-
-    result = flights.build_t100_route_quarters(tmp_path)
-
-    assert len(result) == 10
-    assert result["year"].dtype == "int64"
-    assert result["quarter"].dtype == "int64"
-    for name in ("departures", "scheduled_departures", "seats", "t100_passengers"):
-        assert result[name].dtype == "float64", name
-    assert result["t100_distance"].dtype == "float64"
-    assert result["payload"].dtype == "float64"
-    q1 = result[(result["year"] == 2021) & (result["quarter"] == 1)]
-    assert q1["departures"].tolist() == [15.0]
-    assert q1["t100_distance"].tolist() == [2450.0]
-    assert result["carrier"].eq("AA").all()
-    assert result["route"].eq("JFK-LAX").all()
-
-
-def test_flights_cleaning_names_a_year_missing_from_the_manifest(tmp_path):
-    fetch(tmp_path / "t100", {}, "2021", "2021")
-
-    with pytest.raises(ValueError, match="2022"):
-        flights.build_t100_route_quarters(tmp_path)
 
 
 def test_route_exits_loader_builds_monthly_routes_from_the_manifest_years(folder):

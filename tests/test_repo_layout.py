@@ -5,7 +5,6 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import airline_research
-from airline_research.models.flight_panel import carrier_type, exits
 from airline_research.util import paths
 
 REPO_ROOT = next(
@@ -33,15 +32,7 @@ def test_the_repo_root_holds_no_python_scripts() -> None:
 def test_repo_root_is_the_directory_holding_pyproject() -> None:
     assert (REPO_ROOT / "pyproject.toml").is_file()
     assert REPO_ROOT / "src" / "airline_research" == Path(airline_research.__file__).parent
-    resolved = {
-        "flight_panel.exits": exits.PROJECT_ROOT,
-        "flight_panel.carrier_type": carrier_type.PROJECT_ROOT,
-        "util.paths": paths.default_project_root(),
-    }
-
-    assert {name: root.resolve() for name, root in resolved.items()} == {
-        name: REPO_ROOT for name in resolved
-    }
+    assert paths.default_project_root().resolve() == REPO_ROOT
 
 
 def test_ingestion_packages_do_not_count_directory_levels() -> None:
