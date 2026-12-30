@@ -1,13 +1,29 @@
-"""Which sources each cleaning topic needs, and when a published source is complete."""
+"""Which sources each cleaning topic needs, when one is complete, and fetching them."""
 
+from collections import Counter
+from collections.abc import Iterator
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
+from databricks.sdk.service.files import DirectoryEntry
+from test_volume_storage import FakeFiles, Response
 
+from airline_research import storage
+from airline_research.cleaning.on_time import load_ontime
 from airline_research.cleaning.raw_sources import (
     REQUIRED_THROUGH,
     TOPIC_SOURCES,
     IncompleteSourceError,
+    SourceFetchError,
+    VolumeAccessError,
+    open_raw_sources,
     periods_to_fetch,
 )
+from airline_research.ingestion.common.manifest import read_manifest, record_period
+from airline_research.util.paths import VOLUME_ROOT, on_time_volume_dir, volume_dir
 
 YEARS = ["2021", "2022", "2023", "2024", "2025"]
 MONTHS = [f"{year}-{month:02d}" for year in YEARS for month in range(1, 13)]
@@ -128,3 +144,286 @@ def test_missing_airport_distances_say_how_to_publish_or_to_make_the_template():
 
 def test_other_sources_do_not_mention_the_template():
     assert "template" not in error_for("business_model", "p12", [])
+
+
+class CountingFiles(FakeFiles):
+    def __init__(self) -> None:
+        super().__init__()
+        self.downloads: Counter[str] = Counter()
+        self.listings: Counter[str] = Counter()
+
+    def download(self, file_path: str) -> Response:
+        self.downloads[file_path] += 1
+        return super().download(file_path)
+
+    def list_directory_contents(self, directory_path: str) -> Iterator[DirectoryEntry]:
+        self.listings[directory_path] += 1
+        return super().list_directory_contents(directory_path)
+
+    def data_downloads(self) -> dict[str, int]:
+        return {
+            path: count for path, count in self.downloads.items() if path.endswith("data.parquet")
+        }
+
+
+def volume_folder(source: str, period: str) -> str:
+    return on_time_volume_dir(period) if source == "on_time" else volume_dir(source, period)
+
+
+def data_path(source: str, period: str) -> str:
+    return f"{volume_folder(source, period)}/data.parquet"
+
+
+def volume(tmp_path: Path, **sources: list[str]) -> CountingFiles:
+    files = CountingFiles()
+    for source, periods in sources.items():
+        folder = tmp_path / "other_machine" / source
+        for period in periods:
+            staged = tmp_path / "staged.parquet"
+            pq.write_table(pa.table({"Origin": [period]}), staged)
+            record = record_period(
+                folder,
+                period,
+                staged,
+                rows=1,
+                url=f"https://example.test/{source}/{period}.zip",
+                downloaded_at="2024-11-02T14:03:05+00:00",
+            )
+            storage.upload_data_file(
+                files, folder / record.file, record, volume_folder(source, period)
+            )
+    files.downloads.clear()
+    files.listings.clear()
+    return files
+
+
+def complete_volume(tmp_path: Path, *sources: str) -> CountingFiles:
+    return volume(tmp_path, **{source: COMPLETE[source] for source in sources})
+
+
+def thesis_volume(tmp_path: Path, **others: list[str]) -> CountingFiles:
+    thesis = {
+        "db1b": THESIS_QUARTERS,
+        "t100_mark": ["2021", "2022", "2023"],
+        "gdp": ["gdp"],
+        "jet_fuel": ["jet_fuel"],
+    }
+    return volume(tmp_path, **{**thesis, **others})
+
+
+def fetched(root: Path) -> set[str]:
+    return {path.name for path in root.iterdir()}
+
+
+def test_shared_sources_are_listed_once_and_each_file_is_downloaded_once(tmp_path: Path) -> None:
+    files = complete_volume(tmp_path, "t100", "db1b", "on_time")
+
+    with open_raw_sources(["route_exits", "ulcc"], files=files) as sources:
+        assert files.data_downloads() == {}
+        with sources.topic("route_exits") as root:
+            assert fetched(root) == {"t100", "on_time"}
+            assert sorted(read_manifest(root / "on_time")) == MONTHS
+            month = load_ontime(root / "on_time", "2025-12", columns=["origin"])
+            assert month["origin"].tolist() == ["2025-12"]
+        with sources.topic("ulcc") as root:
+            assert sorted(read_manifest(root / "t100")) == YEARS
+            assert sorted(read_manifest(root / "db1b")) == DB1B_QUARTERS
+
+    assert files.data_downloads() == {
+        data_path(source, period): 1
+        for source in ("t100", "db1b", "on_time")
+        for period in COMPLETE[source]
+    }
+    assert f"{VOLUME_ROOT}/t100" in files.listings
+    assert set(files.listings.values()) == {1}
+
+
+@pytest.mark.parametrize(
+    "order", [("thesis_construction", "ulcc"), ("ulcc", "thesis_construction")]
+)
+def test_a_shared_source_holds_the_periods_of_every_topic(
+    tmp_path: Path, order: tuple[str, str]
+) -> None:
+    files = thesis_volume(tmp_path, t100=YEARS, db1b=DB1B_QUARTERS)
+
+    with open_raw_sources(order, files=files) as sources:
+        for topic in order:
+            with sources.topic(topic) as root:
+                assert sorted(read_manifest(root / "db1b")) == DB1B_QUARTERS
+
+    assert files.downloads[data_path("db1b", THESIS_QUARTERS[0])] == 1
+
+
+def test_an_incomplete_topic_adds_no_periods_to_a_shared_source(tmp_path: Path) -> None:
+    files = thesis_volume(tmp_path, db1b=DB1B_QUARTERS)
+
+    with open_raw_sources(["business_model", "thesis_construction"], files=files) as sources:
+        with pytest.raises(IncompleteSourceError):
+            with sources.topic("business_model"):
+                pytest.fail("the block must not run")
+        assert files.data_downloads() == {}
+        with sources.topic("thesis_construction") as root:
+            assert sorted(read_manifest(root / "db1b")) == THESIS_QUARTERS
+
+
+def test_a_source_is_deleted_after_the_last_topic_that_needs_it(tmp_path: Path) -> None:
+    files = complete_volume(tmp_path, "t100", "db1b", "on_time")
+
+    with open_raw_sources(["route_exits", "ulcc"], files=files) as sources:
+        with sources.topic("route_exits") as root:
+            pass
+        assert fetched(root) == {"t100"}
+        with sources.topic("ulcc"):
+            pass
+        assert fetched(root) == set()
+
+    assert not root.exists()
+
+
+@pytest.mark.parametrize("fails", [False, True], ids=["succeeds", "raises"])
+def test_the_temporary_folder_is_gone_after_the_run(tmp_path: Path, fails: bool) -> None:
+    files = complete_volume(tmp_path, "t100", "db1b")
+    seen: list[Path] = []
+
+    def use() -> None:
+        with open_raw_sources(["ulcc"], files=files) as sources:
+            with sources.topic("ulcc") as root:
+                seen.append(root)
+                if fails:
+                    raise RuntimeError("boom")
+
+    if fails:
+        with pytest.raises(RuntimeError, match="boom"):
+            use()
+    else:
+        use()
+
+    assert not seen[0].exists()
+
+
+@pytest.mark.parametrize(
+    ("source", "period", "folder", "later"),
+    [
+        ("t100", "2022", "t100/period=2022", ["ulcc"]),
+        ("on_time", "2021-02", "on_time/year=2021/month=02", []),
+    ],
+)
+def test_a_wrong_checksum_fails_only_the_topics_that_need_the_source(
+    tmp_path: Path, source: str, period: str, folder: str, later: list[str]
+) -> None:
+    files = thesis_volume(tmp_path, t100=YEARS, db1b=DB1B_QUARTERS, on_time=MONTHS)
+    files.stored[data_path(source, period)] = b"damaged"
+    topics = ["route_exits", "thesis_construction", *later]
+    errors = []
+
+    with open_raw_sources(topics, files=files) as sources:
+        with pytest.raises(SourceFetchError) as raised:
+            with sources.topic("route_exits"):
+                pytest.fail("the block must not run")
+        errors.append(raised.value)
+        with sources.topic("thesis_construction") as root:
+            assert fetched(root) == {"db1b", "t100_mark", "gdp", "jet_fuel"}
+        for topic in later:
+            with pytest.raises(SourceFetchError) as raised:
+                with sources.topic(topic):
+                    pytest.fail("the block must not run")
+            errors.append(raised.value)
+
+    for error in errors:
+        assert f"Cannot fetch {source} " in str(error)
+        assert folder in str(error)
+        assert isinstance(error.__cause__, storage.ChecksumError)
+    assert files.downloads[data_path(source, period)] == 1
+
+
+@pytest.mark.parametrize("fails_at", ["sign-in", "read"])
+@pytest.mark.parametrize("profile", ["work", None])
+def test_a_login_failure_says_how_to_log_in_or_stay_local(
+    fails_at: str, profile: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = MagicMock()
+    client.config.profile = profile
+    client.files.list_directory_contents.side_effect = PermissionError("token expired")
+
+    def connect() -> MagicMock:
+        if fails_at == "sign-in":
+            raise ValueError("token expired")
+        return client
+
+    monkeypatch.setattr("databricks.sdk.WorkspaceClient", connect)
+    # A client that cannot sign in has no profile of its own to name.
+    if profile:
+        monkeypatch.setenv("DATABRICKS_CONFIG_PROFILE", profile)
+    else:
+        monkeypatch.delenv("DATABRICKS_CONFIG_PROFILE", raising=False)
+
+    with pytest.raises(VolumeAccessError) as raised:
+        with open_raw_sources(["ulcc"]):
+            pytest.fail("the block must not run")
+
+    message = str(raised.value)
+    suffix = f" --profile {profile}" if profile else ""
+    assert f"`databricks auth login{suffix}`" in message
+    assert "`clean --local-only`" in message
+    assert "token expired" in message
+
+
+def test_a_listing_that_fails_late_downloads_nothing(tmp_path: Path) -> None:
+    class RefusesDb1b(CountingFiles):
+        def list_directory_contents(self, directory_path: str) -> Iterator[DirectoryEntry]:
+            if directory_path.endswith("/db1b"):
+                raise PermissionError("denied")
+            return super().list_directory_contents(directory_path)
+
+    files = RefusesDb1b()
+    files.stored = complete_volume(tmp_path, "t100").stored
+
+    with pytest.raises(VolumeAccessError, match="denied"):
+        with open_raw_sources(["ulcc"], files=files):
+            pytest.fail("the block must not run")
+
+    assert files.data_downloads() == {}
+
+
+def test_the_client_files_are_used_when_none_are_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = MagicMock(files=complete_volume(tmp_path, "t100", "db1b"))
+    monkeypatch.setattr("databricks.sdk.WorkspaceClient", lambda: client)
+
+    with open_raw_sources(["ulcc"]) as sources:
+        with sources.topic("ulcc") as root:
+            assert sorted(read_manifest(root / "t100")) == YEARS
+
+
+@pytest.mark.parametrize(
+    ("months", "missing"),
+    [
+        ([], "2021-01, 2021-02"),
+        (MONTHS[1:], "2021-01;"),
+        ([*MONTHS[:1], *MONTHS[3:]], "2021-02, 2021-03;"),
+        (["2020-12"], "2021-01, 2021-02"),
+        (MONTHS[:-2], "2025-11, 2025-12;"),
+    ],
+    ids=["none", "no first month", "gap", "only before the first month", "ends early"],
+)
+def test_an_incomplete_volume_fails_the_topic_before_it_fetches(
+    tmp_path: Path, months: list[str], missing: str
+) -> None:
+    files = volume(tmp_path, t100=YEARS, on_time=months)
+
+    with open_raw_sources(["route_exits"], files=files) as sources:
+        with pytest.raises(IncompleteSourceError, match=f"on_time periods {missing}"):
+            with sources.topic("route_exits"):
+                pytest.fail("the block must not run")
+
+    assert files.data_downloads() == {}
+
+
+def test_months_after_2025_12_are_fetched_too(tmp_path: Path) -> None:
+    months = [*MONTHS, "2026-01", "2026-02"]
+    files = volume(tmp_path, t100=YEARS, on_time=months)
+
+    with open_raw_sources(["route_exits"], files=files) as sources:
+        with sources.topic("route_exits") as root:
+            assert sorted(read_manifest(root / "on_time")) == months

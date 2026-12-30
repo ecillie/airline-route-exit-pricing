@@ -1,6 +1,18 @@
-"""Which raw sources each cleaning topic needs, and which periods make each source complete."""
+"""The raw sources each cleaning topic needs, and fetching them from the shared volume."""
 
+import logging
+import os
+import shutil
+import tempfile
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
+from pathlib import Path
+
+from databricks import sdk
+
+from .. import storage
 from ..ingestion.b43.download import DEFAULT_RANGE as B43_RANGE
+from ..ingestion.common import volume_sync
 from ..ingestion.common.periods import Kind, expand
 from ..ingestion.custom.schema import PERIOD as CBD_PERIOD
 from ..ingestion.db1b.download import DEFAULT_RANGE as DB1B_RANGE
@@ -10,6 +22,9 @@ from ..ingestion.p10.download import DEFAULT_RANGE as P10_RANGE
 from ..ingestion.p12.download import DEFAULT_RANGE as P12_RANGE
 from ..ingestion.t100.download import DEFAULT_RANGE as T100_RANGE
 from ..ingestion.thesis_construction.download import INPUTS as THESIS_PERIODS
+from ..util.paths import VOLUME_ROOT
+
+logger = logging.getLogger(__name__)
 
 TOPIC_SOURCES: dict[str, tuple[str, ...]] = {
     "route_exits": ("t100", "on_time"),
@@ -32,6 +47,14 @@ _DEFAULT_RANGES: dict[str, tuple[Kind, tuple[str, str]]] = {
 
 class IncompleteSourceError(ValueError):
     """A source lacks a published period that a topic needs."""
+
+
+class VolumeAccessError(RuntimeError):
+    """The Databricks volume could not be read, so no raw data was fetched."""
+
+
+class SourceFetchError(RuntimeError):
+    """A source could not be fetched from the volume."""
 
 
 def _required(source: str, published: list[str]) -> list[str]:
@@ -67,3 +90,122 @@ def periods_to_fetch(topic: str, source: str, published: list[str]) -> list[str]
             )
         raise IncompleteSourceError(message)
     return sorted(required if thesis else published)
+
+
+class RawSources:
+    """The raw sources of one run, each fetched when first needed and deleted after its last use."""
+
+    def __init__(
+        self,
+        files: storage.Files,
+        root: Path,
+        topics: Sequence[str],
+        published: dict[str, list[str]],
+    ) -> None:
+        self._files = files
+        self._root = root
+        self._topics = tuple(topics)
+        self._periods: dict[str, set[str]] = {}
+        self._incomplete: dict[str, IncompleteSourceError] = {}
+        self._fetched: set[str] = set()
+        self._failed: dict[str, Exception] = {}
+        for topic in self._topics:
+            try:
+                wanted = {
+                    source: periods_to_fetch(topic, source, published[source])
+                    for source in TOPIC_SOURCES[topic]
+                }
+            except IncompleteSourceError as error:
+                self._incomplete[topic] = error
+                continue
+            for source, periods in wanted.items():
+                self._periods.setdefault(source, set()).update(periods)
+
+    @contextmanager
+    def topic(self, name: str) -> Generator[Path]:
+        """Yield a folder that holds one folder per source that the topic ``name`` needs.
+
+        ``IncompleteSourceError`` is raised when the volume lacks a period that the topic needs,
+        and ``SourceFetchError`` when one of its sources cannot be fetched. When the block ends,
+        or on either error, the sources that no later topic needs are deleted.
+        """
+        try:
+            if name in self._incomplete:
+                raise self._incomplete[name]
+            for source in TOPIC_SOURCES[name]:
+                self._check_not_failed(source)
+            for source in TOPIC_SOURCES[name]:
+                self._fetch(source)
+            yield self._root
+        finally:
+            self._delete_after(name)
+
+    def _check_not_failed(self, source: str) -> None:
+        if error := self._failed.get(source):
+            raise SourceFetchError(f"Cannot fetch {source} from the volume: {error}") from error
+
+    def _fetch(self, source: str) -> None:
+        if source in self._fetched:
+            return
+        logger.info("Fetching %s from the volume", source)
+        try:
+            volume_sync.restore(
+                self._files, source, self._root / source, periods=self._periods[source]
+            )
+        except Exception as error:
+            self._failed[source] = error
+            self._delete(source)
+            self._check_not_failed(source)
+        self._fetched.add(source)
+
+    def _delete_after(self, name: str) -> None:
+        later = self._topics[self._topics.index(name) + 1 :]
+        needed = {source for topic in later for source in TOPIC_SOURCES[topic]}
+        for source in TOPIC_SOURCES[name]:
+            if source not in needed:
+                self._delete(source)
+
+    def _delete(self, source: str) -> None:
+        self._fetched.discard(source)
+        folder = self._root / source
+        if folder.exists():
+            shutil.rmtree(folder)
+            logger.info("Deleted the fetched %s files", source)
+
+
+def _list_published(
+    sources: Sequence[str], files: storage.Files | None
+) -> tuple[storage.Files, dict[str, list[str]]]:
+    """The volume's files API and each source's published periods, which show the login works."""
+    profile = os.environ.get("DATABRICKS_CONFIG_PROFILE")
+    try:
+        if files is None:
+            client = sdk.WorkspaceClient()
+            profile = client.config.profile
+            files = client.files
+        published = {source: storage.published_periods(files, source) for source in sources}
+    except Exception as error:
+        login = "databricks auth login" + (f" --profile {profile}" if profile else "")
+        raise VolumeAccessError(
+            f"Cannot read {VOLUME_ROOT}, so no raw data was fetched. If the login has expired, "
+            f"run `{login}`; to use local files instead, run `clean --local-only` or give a raw "
+            f"folder. Databricks said: {error}"
+        ) from error
+    return files, published
+
+
+@contextmanager
+def open_raw_sources(
+    topics: Sequence[str], *, files: storage.Files | None = None
+) -> Generator[RawSources]:
+    """Yield the raw sources of ``topics``, to be entered one topic at a time in the given order.
+
+    Every source the topics need is listed here, before any data is downloaded; ``files`` is the
+    volume's files API, by default that of a new ``WorkspaceClient``. ``VolumeAccessError`` is
+    raised when the volume cannot be read. The fetched files are kept in a temporary folder that
+    is removed when the block ends.
+    """
+    sources = list(dict.fromkeys(source for topic in topics for source in TOPIC_SOURCES[topic]))
+    files, published = _list_published(sources, files)
+    with tempfile.TemporaryDirectory(prefix="raw-") as temporary:
+        yield RawSources(files, Path(temporary), topics, published)
