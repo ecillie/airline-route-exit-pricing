@@ -43,6 +43,10 @@ Each step reads what the earlier ones wrote. Plain `ingest`, `clean`, `model`,
 | 4 | `data/models/thesis_construction/`: `event_study` and `model_columns_without_2022q4`; LaTeX in `outputs/thesis_construction/` |
 | 5 | PNG files in `outputs/thesis_construction/` |
 
+Step 2 copies its four sources from the Databricks volume into a temporary
+folder and reads them there. When `clean` or `thesis` is given `--local-only`,
+it reads them from `data/raw/` instead.
+
 ## Downloads
 
 - The downloads come from BTS and the St. Louis Fed, so they need a network.
