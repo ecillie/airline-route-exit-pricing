@@ -22,9 +22,9 @@ mkdir -p data/raw/custom
 cp /path/to/your-distances.csv data/raw/custom/airport_cbd_distances.csv
 ```
 
-`ingest` saves the data in the Databricks volume `workspace.raw.bts`, and
-cleaning reads On-Time from it, so log in first. Both use your default profile,
-or the one in `DATABRICKS_CONFIG_PROFILE`:
+`ingest` saves the data in the Databricks volume `workspace.raw.bts`. Cleaning
+copies every source it needs from that volume into a temporary folder, so log in
+first. Both use your default profile, or the one in `DATABRICKS_CONFIG_PROFILE`:
 
 ```bash
 databricks auth login
@@ -39,8 +39,8 @@ uv run airline-research all
 
 To work without Databricks, add `--local-only` to `ingest`, `clean`, `all` or
 `thesis`. `ingest` then keeps On-Time in `data/raw/on_time`, and `clean` and `all`
-read it from there. In Python, the cleaners also
-[read On-Time from a folder you give](src/airline_research/cleaning/README.md#on-time).
+read every source from `data/raw/`. In Python, the cleaners can also
+[read every source from a folder you give](src/airline_research/cleaning/README.md#raw-data).
 
 - `all` runs `clean`, `model`, `robustness` and `visualize`. It does not run
   `ingest`, and it stops at the first stage that fails.
@@ -49,7 +49,10 @@ read it from there. In Python, the cleaners also
 - `ingest` and `thesis` check the login before any download.
 - Without the CSV, `ingest` keeps the distances already saved, on disk or in the
   volume. With none, it reports a failure for `custom` and exits with an error.
-  The other sources still download, and distance measures stay blank.
+  The other sources still download. `business_model` cleaning from the volume
+  then fails until the
+  [distances](src/airline_research/cleaning/README.md#cbd-distances) are
+  published.
 - The `ulcc_thesis_adaptation` model stops unless its inputs hold 87 exits and
   741 fare cells. If `all` stops there, run `uv run airline-research robustness`
   and then `uv run airline-research visualize`.

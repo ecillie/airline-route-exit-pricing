@@ -51,7 +51,7 @@ in [the shared format](../../../docs/shared-raw-data.md).
   months already uploaded.
 - A month already in the volume is skipped, even if BTS has since revised it.
   `--only on_time --force` downloads it again and replaces the volume copy.
-- [Cleaning](../cleaning/README.md#on-time) reads the months from the volume.
+- [Cleaning](../cleaning/README.md#raw-data) reads the months from the volume.
 - With `--local-only`, the months are kept in `data/raw/on_time` instead.
 
 For every other source:
