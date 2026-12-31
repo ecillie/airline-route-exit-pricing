@@ -71,6 +71,13 @@ def test_names_the_four_sources():
     assert SOURCES == ("on_time", "t100", "t100_mark", "db1b")
 
 
+def test_an_unknown_source_is_refused(tmp_path):
+    data = write(tmp_path, "t100", [ROWS["t100"]])
+
+    with pytest.raises(ValueError, match="^Unknown source: 'p12'$"):
+        clean_period("p12", "2021", data)
+
+
 def test_on_time_keeps_the_columns_in_use_with_int32_year_and_month(tmp_path):
     frame = clean_period("on_time", "2021-03", write(tmp_path, "on_time", [ROWS["on_time"]]))
 

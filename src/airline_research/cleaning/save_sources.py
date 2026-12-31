@@ -10,19 +10,12 @@ from pathlib import Path
 from .. import storage, table_storage
 from ..ingestion.common import volume_sync
 from ..ingestion.common.manifest import read_manifest
-from ..ingestion.common.periods import Kind, expand
+from ..ingestion.common.periods import expand
 from ..util.paths import cleaned_table_dir
-from .raw_sources import _list_published
+from .raw_sources import PERIOD_KINDS, _list_published
 from .source_tables import SOURCES, clean_period
 
 logger = logging.getLogger(__name__)
-
-_KINDS: dict[str, Kind] = {
-    "on_time": "month",
-    "t100": "year",
-    "t100_mark": "year",
-    "db1b": "quarter",
-}
 
 
 class SaveError(RuntimeError):
@@ -74,7 +67,7 @@ def save_source(
     published = listed[source]
     missing = []
     if published:
-        every = expand(_KINDS[source], published[0], published[-1])
+        every = expand(PERIOD_KINDS[source], published[0], published[-1])
         missing = sorted(set(every) - set(published))
     saved_before = set() if force else set(table_storage.saved_periods(files, source))
 
