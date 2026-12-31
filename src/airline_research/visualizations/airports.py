@@ -1,4 +1,4 @@
-"""Write the airport-location workbook and diagnostics from raw data already on disk."""
+"""Write the airport-location workbook and diagnostics from the raw data in Databricks."""
 
 import json
 import logging
@@ -8,19 +8,11 @@ from ..airports import dimension, observations, source_service
 from ..airports.domain import AirportLocationOptions
 from ..airports.policy import AirportChunkPolicy
 from ..airports.use_cases import AirportDependencies, run_airport_location_analysis
+from ..cleaning.raw_sources import open_raw_sources
 from ..ingestion.airports.download import PERIOD as MASTER_PERIOD
-from ..ingestion.common.manifest import read_manifest
+from ..util.paths import volume_dir
 
 logger = logging.getLogger(__name__)
-
-
-def _require_master(folder: Path) -> None:
-    record = read_manifest(folder).get(MASTER_PERIOD)
-    if record is None or not (folder / record.file).is_file():
-        raise FileNotFoundError(
-            f"The BTS airport master table is not in {folder}; "
-            "run `uv run airline-research ingest --only airports`"
-        )
 
 
 def _report_discovery(file_count: int) -> None:
@@ -28,14 +20,15 @@ def _report_discovery(file_count: int) -> None:
 
 
 def write_airport_reports(options: AirportLocationOptions) -> tuple[Path, Path]:
-    """Write the locations workbook and diagnostics; return their paths. Downloads nothing.
+    """Write the locations workbook and diagnostics; return their paths.
 
-    A master table that is not on disk raises ``FileNotFoundError``. With ``options.strict``,
-    a location that is not matched raises ``RuntimeError`` after both files are written.
+    The raw data is fetched from the shared volume into a temporary folder, which is deleted
+    once it has been read. A volume that lacks a needed period raises ``IncompleteSourceError``
+    before anything is fetched. With ``options.strict``, a location that is not matched raises
+    ``RuntimeError`` after both files are written.
     """
     if violation := AirportChunkPolicy(options=options).find_violation():
         raise violation
-    _require_master(options.master_folder)
     dependencies = AirportDependencies(
         discover=source_service.discover_airport_sources,
         collect=observations.collect_observed_airports,
@@ -44,7 +37,10 @@ def write_airport_reports(options: AirportLocationOptions) -> tuple[Path, Path]:
         build_dimension=dimension.build_airport_dimension,
         report_discovery=_report_discovery,
     )
-    airports, file_count, rows_scanned = run_airport_location_analysis(options, dependencies)
+    with open_raw_sources(["airports"]) as sources, sources.topic("airports") as folder:
+        airports, file_count, rows_scanned = run_airport_location_analysis(
+            options, folder, dependencies
+        )
 
     options.output.parent.mkdir(parents=True, exist_ok=True)
     options.diagnostics.parent.mkdir(parents=True, exist_ok=True)
@@ -57,7 +53,7 @@ def write_airport_reports(options: AirportLocationOptions) -> tuple[Path, Path]:
         "input_files": file_count,
         "input_rows_scanned": int(rows_scanned),
         "location_status": status_counts,
-        "master_coordinate_folder": str(options.master_folder.resolve()),
+        "master_coordinate_folder": volume_dir("airports", MASTER_PERIOD),
         "output": str(options.output.resolve()),
         "note": (
             "source_record_count counts endpoint rows in source files; it is an "

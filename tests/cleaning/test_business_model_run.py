@@ -1,22 +1,17 @@
 """The business_model run function writes the carrier-year metrics table and CBD template."""
 
-import shutil
 import socket
-from unittest.mock import MagicMock
 
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from test_volume_storage import FakeFiles
 
-from airline_research import storage
 from airline_research.cleaning import output
 from airline_research.cleaning.business_model import build_raw_metrics, run_business_model
-from airline_research.cleaning.business_model import run as run_module
 from airline_research.cleaning.output import read_table
 from airline_research.ingestion.b43 import B43_SCHEMA
-from airline_research.ingestion.common.manifest import read_manifest, record_period
+from airline_research.ingestion.common.manifest import record_period
 from airline_research.ingestion.custom import ingest_custom
 from airline_research.ingestion.custom.schema import CBD_SCHEMA
 from airline_research.ingestion.db1b import DB1B_SCHEMA
@@ -25,7 +20,6 @@ from airline_research.ingestion.p6 import P6_SCHEMA
 from airline_research.ingestion.p10 import P10_SCHEMA
 from airline_research.ingestion.p12 import P12_SCHEMA
 from airline_research.ingestion.t100 import T100_SCHEMA
-from airline_research.util.paths import on_time_volume_dir
 
 TABLE = "carrier_year_raw_metrics"
 TEMPLATE = "airport_cbd_distance_template"
@@ -169,21 +163,15 @@ def write_sources(raw):
     ingest_custom(csv, custom)
 
 
-def volume_of(folder):
-    """A fake volume that has the months of the On-Time ``folder`` published."""
-    files = FakeFiles()
-    for period, record in read_manifest(folder).items():
-        storage.upload_data_file(files, folder / record.file, record, on_time_volume_dir(period))
-    return files
-
-
-def default_metrics(on_time="data/raw/on_time"):
+def default_metrics():
     """The preparation of the sources under data/raw with every setting left at its default."""
     sources = {
         f"{name}_inputs": (f"data/raw/{name}",)
         for name in ("t100", "db1b", "p12", "p6", "p10", "b43")
     }
-    return build_raw_metrics(**sources, ontime_inputs=(on_time,), cbd_folder="data/raw/custom")[0]
+    return build_raw_metrics(
+        **sources, ontime_inputs=("data/raw/on_time",), cbd_folder="data/raw/custom"
+    )[0]
 
 
 @pytest.fixture(autouse=True)
@@ -202,40 +190,18 @@ def raw(tmp_path, monkeypatch):
     return tmp_path / "data" / "raw"
 
 
-def test_no_arguments_reads_on_time_from_the_volume(tmp_path, raw, monkeypatch):
+def test_a_given_folder_and_no_base_dir_writes_the_default_output(tmp_path, raw, monkeypatch):
     write_sources(raw)
-    published = tmp_path / "published"
-    shutil.move(raw / "on_time", published)
-    # The volume must hold every month from 2021-01 on; 2026 is past every other source.
-    later = [f"{year}-{month:02}" for year in (2021, 2022, 2023, 2025) for month in range(1, 13)]
-    for period in [*later, "2024-12", "2026-01"]:
-        year, month = map(int, period.split("-"))
-        row = flight(year, month, "AA", 1.0)
-        if period == "2024-12":
-            row["Operating_Airline"] = "XX"  # leaves AA one month short of 2024
-        write_periods(tmp_path / period, MARKETING_SCHEMA, {period: [row]})
-        record = read_manifest(tmp_path / period)[period]
-        record_period(
-            published,
-            period,
-            tmp_path / period / record.file,
-            rows=1,
-            url="synthetic",
-            downloaded_at="2024-01-01",
-        )
-    client = MagicMock(files=volume_of(published))
-    monkeypatch.setattr("databricks.sdk.WorkspaceClient", lambda: client)
     cleaned = tmp_path / "cleaned"
-    monkeypatch.setattr(run_module, "raw_dir", lambda: raw)
     monkeypatch.setattr(output, "cleaned_dir", lambda: cleaned)
 
-    paths = run_business_model()
+    paths = run_business_model(raw_folder=raw)
 
     assert paths == {
         name: cleaned / "business_model" / f"{name}.parquet" for name in (TABLE, TEMPLATE)
     }
     written = read_table("business_model", TABLE, base_dir=cleaned)
-    pd.testing.assert_frame_equal(written, default_metrics(published), check_exact=True)
+    pd.testing.assert_frame_equal(written, default_metrics(), check_exact=True)
     # Every source reached the table, and the default thresholds took effect.
     assert written["carrier"].tolist() == ["AA", "AA"]
     assert written["year"].tolist() == list(YEARS)
@@ -249,28 +215,11 @@ def test_no_arguments_reads_on_time_from_the_volume(tmp_path, raw, monkeypatch):
     )
 
 
-@pytest.mark.parametrize("with_raw_folder", [True, False], ids=["raw folder", "default raw"])
-def test_on_time_dir_is_the_only_on_time_read(tmp_path, raw, monkeypatch, with_raw_folder):
-    write_sources(raw)
-    local = tmp_path / "local_on_time"
-    shutil.copytree(raw / "on_time", local)
-    shutil.rmtree(raw / "on_time")
-    write_periods(
-        raw / "on_time",
-        MARKETING_SCHEMA,
-        {f"2019-{month:02}": [flight(2019, month, "AA", 1.0)] for month in range(1, 13)},
-    )
-    monkeypatch.setattr(run_module, "raw_dir", lambda: raw)
+def test_leaving_out_raw_folder_raises_a_type_error_naming_it(tmp_path):
+    with pytest.raises(TypeError, match="raw_folder"):
+        run_business_model(base_dir=tmp_path / "out")
 
-    run_business_model(
-        raw_folder=raw if with_raw_folder else None,
-        base_dir=tmp_path / "out",
-        on_time_dir=local,
-    )
-
-    written = read_table("business_model", TABLE, base_dir=tmp_path / "out")
-    pd.testing.assert_frame_equal(written, default_metrics(local), check_exact=True)
-    assert written["departure_punctuality_pct"].iloc[0] == 50.0
+    assert not (tmp_path / "out").exists()
 
 
 def test_the_template_lists_each_carrier_years_top_airports(tmp_path, raw):

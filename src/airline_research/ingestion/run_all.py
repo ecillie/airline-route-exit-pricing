@@ -1,9 +1,10 @@
 """Run every ingestion source in order, or one named source."""
 
 import logging
+import tempfile
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 
@@ -29,11 +30,12 @@ from . import (
 )
 from .airports.download import PERIOD as AIRPORTS_PERIOD
 from .b43.download import DEFAULT_RANGE as B43_RANGE
-from .common import volume_sync
 from .common.manifest import read_manifest
 from .common.periods import Kind, resolve
+from .common.volume_sync import publish_period
 from .custom.schema import PERIOD as CBD_PERIOD
 from .db1b.download import DEFAULT_RANGE as DB1B_RANGE
+from .gdp.download import source_url as gdp_url
 from .on_time.download import default_range as on_time_range
 from .on_time.publish import publish_on_time
 from .p6.download import DEFAULT_RANGE as P6_RANGE
@@ -41,7 +43,7 @@ from .p10.download import DEFAULT_RANGE as P10_RANGE
 from .p12.download import DEFAULT_RANGE as P12_RANGE
 from .t100.download import DEFAULT_RANGE as T100_RANGE
 from .t100_mark.download import DEFAULT_RANGE as T100_MARK_RANGE
-from .thesis_construction.download import INPUTS, RETRYABLE
+from .thesis_construction.download import INPUTS, RETRYABLE, raise_input_failures
 
 logger = logging.getLogger(__name__)
 
@@ -160,8 +162,8 @@ def _year_bounds(
     return start, end
 
 
-def _forced_periods(name: str, *, start_year: int | None, end_year: int | None) -> list[str]:
-    """The periods a forced run of ``name`` downloads again; the custom source has none."""
+def _wanted_periods(name: str, *, start_year: int | None, end_year: int | None) -> list[str]:
+    """The periods a run of ``name`` covers; the custom source and the runner have none."""
     if name == "airports":
         return [AIRPORTS_PERIOD]
     if name in SINGLE_FILE:
@@ -188,7 +190,7 @@ def _downloader(
     if periods is None:
         return download
     if force:
-        wanted = _forced_periods(name, start_year=start_year, end_year=end_year)
+        wanted = _wanted_periods(name, start_year=start_year, end_year=end_year)
         return _refetch(download, wanted)
     start, end = _year_bounds(periods, start_year, end_year)
     return partial(download, start=start, end=end)
@@ -256,19 +258,80 @@ def _log_counts(downloaded: int, reused: int) -> None:
     )
 
 
-def _publish_on_time(
+def _publish_periods(
     volume: storage.Files,
+    name: str,
+    uploaded: list[str],
+    *,
+    wanted: list[str],
+    session: requests.Session | None,
+    force: bool,
+) -> list[str]:
+    """Upload each wanted period of ``name`` that the volume lacks; return the periods reused.
+
+    A published period is downloaded again and replaced with ``force``, or when it is a GDP file
+    of another as-of date. Like ``publish_on_time``, each period is added to ``uploaded`` once it
+    is published and is then left alone, so a repeated call carries on from the one that failed.
+    """
+    published = set(storage.published_periods(volume, name))
+    for period in wanted:
+        if period in uploaded:
+            continue
+        if period in published and not force:
+            if name != "gdp":
+                continue
+            if storage.read_record(volume, volume_dir(name, period)).url == gdp_url():
+                continue
+        bounds = {"start": period, "end": period} if name in _PERIODS else {}
+        download = partial(_SOURCES[name], session=session, **bounds)
+        publish_period(volume, name, period, download, overwrite=period in published)
+        uploaded.append(period)
+    return sorted(published - set(uploaded))
+
+
+def _publish_custom(volume: storage.Files, folder: Path, uploaded: list[str]) -> list[str]:
+    """Publish the CBD CSV in ``folder``, converted in a temporary folder; return what was reused.
+
+    The volume copy is replaced when its data differs from the conversion. Without the CSV, a
+    published period is reused and an unpublished one raises ``FileNotFoundError``.
+    """
+    csv_path = folder / CBD_CSV_NAME
+    published = CBD_PERIOD in storage.published_periods(volume, "custom")
+    target = volume_dir("custom", CBD_PERIOD)
+    if not csv_path.is_file():
+        if not published:
+            raise FileNotFoundError(f"No CBD distances CSV; expected it at {csv_path}")
+        logger.info("No CBD distances CSV; keeping the volume copy")
+        return [CBD_PERIOD]
+    with tempfile.TemporaryDirectory() as temporary:
+        converted = Path(temporary)
+        custom.ingest_custom(csv_path, converted)
+        # The recorded url is relative to the temporary folder, so give the plain name.
+        record = replace(read_manifest(converted)[CBD_PERIOD], url=CBD_CSV_NAME)
+        if published and storage.read_record(volume, target).sha256 == record.sha256:
+            return [CBD_PERIOD]
+        storage.upload_data_file(
+            volume, converted / record.file, record, target, overwrite=published
+        )
+    uploaded.append(CBD_PERIOD)
+    return []
+
+
+def _publish_source(
+    volume: storage.Files,
+    name: str,
+    folder: Path,
     *,
     start_year: int | None,
     end_year: int | None,
     session: requests.Session | None,
     force: bool,
 ) -> list[str]:
-    """Publish On-Time to the volume, retrying as every source does; return the months uploaded."""
-    start, end = _year_bounds(_PERIODS["on_time"], start_year, end_year)
+    """Publish ``name`` to the volume with the usual retries; return the periods uploaded."""
     uploaded: list[str] = []
-    reused = _with_retries(
-        partial(
+    if name == "on_time":
+        start, end = _year_bounds(_PERIODS[name], start_year, end_year)
+        publish = partial(
             publish_on_time,
             volume,
             uploaded,
@@ -277,79 +340,56 @@ def _publish_on_time(
             session=session,
             force=force,
         )
-    )
+    elif name == "custom":
+        publish = partial(_publish_custom, volume, folder, uploaded)
+    else:
+        wanted = _wanted_periods(name, start_year=start_year, end_year=end_year)
+        publish = partial(
+            _publish_periods,
+            volume,
+            name,
+            uploaded,
+            wanted=wanted,
+            session=session,
+            force=force,
+        )
+    reused = _with_retries(publish)
     _log_counts(len(uploaded), len(reused))
     return sorted(uploaded)
 
 
-def _volume_sources(name: str) -> list[str]:
-    """The source folders that running ``name`` syncs with the volume."""
-    return list(INPUTS) if name == RUNNER else [name]
+def _publish_thesis(volume: storage.Files, *, session: requests.Session | None) -> list[str]:
+    """Publish the thesis periods of every input that the volume lacks.
 
-
-def _rewritten(
-    folder: Path, before: dict[str, tuple[object, int | None]], periods: list[str]
-) -> list[str]:
-    """Those of ``periods`` whose file has been written since ``before`` was taken."""
-    after = _folder_state(folder)
-    return [
-        period
-        for period in periods
-        if period in after and after[period][1] is not None and after[period] != before.get(period)
-    ]
-
-
-def _replace_published(
-    volume: storage.Files, source: str, folder: Path, periods: list[str]
-) -> None:
-    """Upload ``periods`` over their volume copies, without comparing any other period."""
-    records = read_manifest(folder)
-    for period in periods:
-        record = records[period]
-        storage.upload_data_file(
-            volume, folder / record.file, record, volume_dir(source, period), overwrite=True
+    Each input has the usual retries, and one that fails does not stop the others. Returns the
+    periods uploaded as ``source/period``.
+    """
+    fetched: list[str] = []
+    reused = 0
+    failures: dict[str, Exception] = {}
+    for name, periods in INPUTS.items():
+        uploaded: list[str] = []
+        publish = partial(
+            _publish_periods,
+            volume,
+            name,
+            uploaded,
+            wanted=periods,
+            session=session,
+            force=False,
         )
-
-
-def _differing_from_volume(volume: storage.Files, folder: Path) -> list[str]:
-    """The CBD period, if it is published with data other than what ``folder`` records."""
-    if CBD_PERIOD not in storage.published_periods(volume, "custom"):
-        return []
-    published = storage.read_record(volume, volume_dir("custom", CBD_PERIOD))
-    return [] if read_manifest(folder)[CBD_PERIOD].sha256 == published.sha256 else [CBD_PERIOD]
-
-
-def _sync_source(
-    name: str,
-    ingest: Callable[..., list[str]],
-    root: Path,
-    *,
-    session: requests.Session | None,
-    volume: storage.Files,
-    forced: list[str],
-) -> list[str]:
-    """Run one source between restoring its folders from the volume and publishing them."""
-    sources = _volume_sources(name)
-    # A present CBD CSV decides the data, so the volume copy is neither restored nor compared.
-    from_csv = name == "custom" and (root / name / CBD_CSV_NAME).is_file()
-    skip = [CBD_PERIOD] if from_csv else forced
-    for source in sources:
-        volume_sync.restore(volume, source, root / source, skip=skip)
-    before = {source: _folder_state(root / source) for source in sources}
-    try:
-        fetched = _ingest_source(name, ingest, root / name, session=session)
-    except Exception:
-        # What a forced run has already downloaded again must not differ from the volume.
-        for source in sources:
-            renewed = _rewritten(root / source, before[source], forced)
-            _replace_published(volume, source, root / source, renewed)
-        raise
-    if from_csv:
-        forced = _differing_from_volume(volume, root / name)
-    for source in sources:
-        renewed = _rewritten(root / source, before[source], forced)
-        volume_sync.publish(volume, source, root / source, forced=renewed)
-    return fetched
+        try:
+            _with_retries(publish)
+        except Exception as exc:
+            failures[name] = exc
+        else:
+            # Not what _publish_periods returns, which counts periods the thesis does not need.
+            reused += len(periods) - len(uploaded)
+            fetched.extend(f"{name}/{period}" for period in uploaded)
+    if failures:
+        raise_input_failures(failures)
+    _log_counts(len(fetched), reused)
+    return sorted(fetched)
 
 
 def run_all(
@@ -364,24 +404,32 @@ def run_all(
 ) -> dict[str, list[str]]:
     """Ingest ``source``, or every source when it is None; return the periods fetched by source.
 
-    ``thesis_construction`` runs only when named: it writes to the folders of its inputs and
-    returns its periods as ``source/period``. It does not take ``force``.
+    ``thesis_construction`` runs only when named: it covers the periods the thesis needs from its
+    inputs and returns them as ``source/period``. It does not take ``force``. Without a volume it
+    writes to the folders of its inputs.
 
     Every other source writes to ``raw_folder / name``. The custom source reads its CSV from its own
-    folder and reconverts it on every run; without the CSV it keeps the Parquet already there.
-    An unknown ``source`` raises ``ValueError``.
+    folder; without a volume it reconverts it on every run, and without the CSV it keeps the
+    Parquet already there. An unknown ``source`` raises ``ValueError``.
 
     ``start_year`` and ``end_year`` limit the periods of a named source; the one not given stays
     at the source's default. They raise ``ValueError`` for a source without periods. ``force``
     downloads again what is already on disk.
 
-    With ``volume``, ``on_time`` keeps nothing under ``raw_folder``: each month the volume lacks
-    is downloaded, uploaded and deleted before the next one starts; with ``force`` published
-    months are downloaded again and replaced. Every other source first restores the periods
-    published there that are missing on disk, then publishes those the volume lacks; with
-    ``force`` what was downloaded again replaces the volume copy. ``thesis_construction`` does
-    this for the folders of its inputs. With the CBD CSV present, its conversion replaces a
-    differing volume copy without ``force``; the CSV itself is not uploaded.
+    With ``volume``, every source keeps nothing it downloads or
+    converts under ``raw_folder`` and ignores such files already there: each period the volume
+    lacks is downloaded into a temporary folder, uploaded and deleted before the next one starts.
+    With ``force`` published periods are downloaded again and replaced, and one whose download
+    fails keeps its volume copy. ``gdp`` is also replaced when its published file is for another
+    as-of date. The periods returned are those uploaded.
+
+    With ``volume``, ``custom`` converts its CSV in a temporary folder and uploads it when the
+    volume lacks it or has other data; ``force`` changes nothing here. The CSV is left as it is
+    and is not uploaded. Without the CSV the volume copy is kept.
+
+    With ``volume``, ``thesis_construction`` publishes each input the same way, limited to the
+    periods the thesis needs. An input that fails does not stop the others, and the error names
+    each failed input.
 
     A network or bad-response error is tried ``ATTEMPTS`` times. A source that fails does not
     stop the later ones; ``IngestError`` is raised once all have run.
@@ -401,25 +449,23 @@ def run_all(
     for name in names:
         with log_context(service="ingestion", service_type=name):
             try:
-                if volume is not None and name == "on_time":
-                    fetched[name] = _publish_on_time(
+                if volume is None:
+                    ingest = _downloader(
+                        name, start_year=start_year, end_year=end_year, force=force
+                    )
+                    fetched[name] = _ingest_source(name, ingest, root / name, session=session)
+                elif name == RUNNER:
+                    fetched[name] = _publish_thesis(volume, session=session)
+                else:
+                    fetched[name] = _publish_source(
                         volume,
+                        name,
+                        root / name,
                         start_year=start_year,
                         end_year=end_year,
                         session=session,
                         force=force,
                     )
-                    continue
-                ingest = _downloader(name, start_year=start_year, end_year=end_year, force=force)
-                if volume is None:
-                    fetched[name] = _ingest_source(name, ingest, root / name, session=session)
-                    continue
-                forced = (
-                    _forced_periods(name, start_year=start_year, end_year=end_year) if force else []
-                )
-                fetched[name] = _sync_source(
-                    name, ingest, root, session=session, volume=volume, forced=forced
-                )
             except Exception as exc:
                 # Debug, because the raised IngestError already shows the failure.
                 logger.debug("failed: %s", _describe(exc), exc_info=True)

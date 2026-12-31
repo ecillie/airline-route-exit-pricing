@@ -216,7 +216,9 @@ def test_collect_brings_t100_identity_columns_and_counts_repeated_endpoints(inpu
     assert set(observed["source_dataset"]) == {"t100"}
     assert dfw["input_country_code"].isna().all()
     assert observed["source_record_count"].sum() == 6
-    assert set(observed["source_file"]) == {str(t100 / "2021.parquet")}
+    assert set(observed["source_file"]) == {
+        "/Volumes/workspace/raw/bts/t100/period=2021/data.parquet"
+    }
 
 
 def test_collect_brings_db1b_camelcase_ids_and_country_into_the_observed_frame(inputs):
@@ -241,9 +243,24 @@ def test_collect_brings_db1b_camelcase_ids_and_country_into_the_observed_frame(i
     assert set(dfw["input_country_code"]) == {"UNITED STATES"}
     assert observed["input_city_name"].isna().all()
     assert set(observed["source_file"]) == {
-        str(db1b / "2022Q1.parquet"),
-        str(db1b / "2022Q2.parquet"),
+        "/Volumes/workspace/raw/bts/db1b/period=2022Q1/data.parquet",
+        "/Volumes/workspace/raw/bts/db1b/period=2022Q2/data.parquet",
     }
+
+
+def test_collect_gives_identical_records_for_the_same_data_in_two_local_folders(tmp_path):
+    results = []
+    for parent in ("first", "second"):
+        folder = tmp_path / parent / "t100"
+        folder.parent.mkdir()
+        write_period(folder, "2021", T100_SCHEMA, [t100_row(DFW, LAX), t100_row(LAX, SJU)])
+        results.append(
+            collect_observed_airports([AirportSource("t100", folder, ("2021",))], chunksize=10)
+        )
+
+    (first, first_rows), (second, second_rows) = results
+    assert first_rows == second_rows
+    pd.testing.assert_frame_equal(first, second)
 
 
 def test_collect_treats_empty_strings_as_missing_and_keeps_rows_with_an_id(inputs):

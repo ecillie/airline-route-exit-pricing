@@ -26,13 +26,14 @@ class AirportDependencies:
 
 
 def run_airport_location_analysis(
-    options: AirportLocationOptions, dependencies: AirportDependencies
+    options: AirportLocationOptions, folder: Path, dependencies: AirportDependencies
 ) -> tuple[pd.DataFrame, int, int]:
-    sources = dependencies.discover(options.inputs)
+    """Read the fetched ``folder``, which holds the folders ``t100``, ``db1b`` and ``airports``."""
+    sources = dependencies.discover((folder / "t100", folder / "db1b"))
     period_count = sum(len(source.periods) for source in sources)
     dependencies.report_discovery(period_count)
     observed, rows_scanned = dependencies.collect(sources, chunksize=options.chunksize)
-    master = dependencies.load_master(options.master_folder)
-    retrieved_at = dependencies.retrieved_at(options.master_folder)
+    master = dependencies.load_master(folder / "airports")
+    retrieved_at = dependencies.retrieved_at(folder / "airports")
     airports = dependencies.build_dimension(observed, master, retrieved_at=retrieved_at)
     return airports, period_count, rows_scanned

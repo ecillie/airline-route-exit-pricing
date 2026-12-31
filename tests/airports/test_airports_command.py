@@ -1,11 +1,18 @@
 """``airline-research visualize --only airports``: its options, files and refusals."""
 
 import json
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 import requests
+from test_volume_storage import FakeFiles, Response
 
+from airline_research import storage
 from airline_research.cli import main
 from airline_research.ingestion.common.manifest import record_period
 from airline_research.util import paths
@@ -13,7 +20,9 @@ from airline_research.visualizations import airports as report
 from airline_research.visualizations.run_all import run_all
 
 AIRPORTS = ["visualize", "--only", "airports"]
-INGEST_COMMAND = "uv run airline-research ingest --only airports"
+T100_YEARS = tuple(str(year) for year in range(2021, 2026))
+DB1B_QUARTERS = tuple(f"{year}Q{quarter}" for year in T100_YEARS for quarter in range(1, 5))[:18]
+PERIODS = {"t100": T100_YEARS, "db1b": DB1B_QUARTERS, "airports": ("master",)}
 
 
 @pytest.fixture(autouse=True)
@@ -24,26 +33,88 @@ def no_network(monkeypatch):
     monkeypatch.setattr(requests.Session, "request", refuse)
 
 
-def record_master(folder):
-    staged = folder.parent / "staged.parquet"
-    staged.parent.mkdir(parents=True, exist_ok=True)
-    staged.write_bytes(b"the analysis is stubbed, so this is never read")
-    record_period(
-        folder, "master", staged, rows=1, url="synthetic", downloaded_at="2026-03-04T05:06:07+00:00"
-    )
+class AirportVolume(FakeFiles):
+    """An in-memory volume that records the data files downloaded from it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.data_downloads: list[str] = []
+
+    def download(self, file_path: str) -> Response:
+        if file_path.endswith("/data.parquet"):
+            self.data_downloads.append(file_path)
+        return super().download(file_path)
+
+
+def airport_volume(
+    tmp_path: Path,
+    tables: dict[str, pa.Table] | None = None,
+    *,
+    missing: tuple[str, str] | None = None,
+    downloaded_at: str = "2026-03-04T05:06:07+00:00",
+) -> AirportVolume:
+    """A volume with every period the report needs, except ``missing``.
+
+    Each period of a source holds that source's table from ``tables``, or a one-column stand-in.
+    """
+    files = AirportVolume()
+    for source, periods in PERIODS.items():
+        table = (tables or {}).get(source, pa.table({"stand_in": [source]}))
+        for period in periods:
+            if (source, period) == missing:
+                continue
+            staged = tmp_path / "staged.parquet"
+            pq.write_table(table, staged)
+            folder = tmp_path / "publisher" / source
+            record = record_period(
+                folder,
+                period,
+                staged,
+                rows=table.num_rows,
+                url="synthetic",
+                downloaded_at=downloaded_at,
+            )
+            storage.upload_data_file(
+                files, folder / record.file, record, paths.volume_dir(source, period)
+            )
+    files.data_downloads.clear()  # publishing reads each upload back
+    return files
+
+
+def use_volume(monkeypatch, files: FakeFiles) -> None:
+    client = SimpleNamespace(config=SimpleNamespace(profile=None), files=files)
+    monkeypatch.setattr("databricks.sdk.WorkspaceClient", lambda: client)
+
+
+@pytest.fixture
+def temporary_root(tmp_path, monkeypatch):
+    """Where the command's temporary folders are made, so that what it leaves can be seen."""
+    folder = tmp_path / "temporary"
+    folder.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(folder))
+    return folder
 
 
 @pytest.fixture
 def project_root(tmp_path, monkeypatch):
-    """A project, also the working directory, with a recorded master table."""
-    monkeypatch.setattr(paths, "default_project_root", lambda: tmp_path)
-    monkeypatch.chdir(tmp_path)
-    record_master(tmp_path / "data" / "raw" / "airports")
-    return tmp_path
+    """An empty project, also the working directory."""
+    root = tmp_path / "project"
+    root.mkdir()
+    monkeypatch.setattr(paths, "default_project_root", lambda: root)
+    monkeypatch.chdir(root)
+    return root
 
 
 @pytest.fixture
-def analyses(monkeypatch):
+def volume(tmp_path, monkeypatch, temporary_root):
+    """A complete volume that the command's Databricks client serves."""
+    files = airport_volume(tmp_path)
+    use_volume(monkeypatch, files)
+    return files
+
+
+@pytest.fixture
+def analyses(monkeypatch, volume):
     """Stand in for the analysis; holds the options of each run."""
     seen = []
     airports = pd.DataFrame(
@@ -54,7 +125,8 @@ def analyses(monkeypatch):
         }
     )
 
-    def analyse(options, dependencies):
+    def analyse(options, folder, dependencies):
+        assert sorted(path.name for path in folder.iterdir()) == ["airports", "db1b", "t100"]
         seen.append(options)
         return airports, 2, 7
 
@@ -72,7 +144,7 @@ def assert_reports(workbook, diagnostics_path):
     assert diagnostics["airport_rows"] == 2
 
 
-def test_no_options_reads_the_raw_folders_from_any_working_directory(
+def test_no_options_writes_under_outputs_from_any_working_directory(
     project_root, analyses, monkeypatch
 ):
     elsewhere = project_root / "elsewhere"
@@ -82,9 +154,6 @@ def test_no_options_reads_the_raw_folders_from_any_working_directory(
     main(AIRPORTS)
 
     (options,) = analyses
-    raw = paths.raw_dir()
-    assert options.inputs == (raw / "t100", raw / "db1b")
-    assert options.master_folder == raw / "airports"
     assert options.chunksize == 250_000
     assert options.strict is False
     assert_reports(
@@ -94,18 +163,12 @@ def test_no_options_reads_the_raw_folders_from_any_working_directory(
 
 
 def test_every_option_is_honored(project_root, analyses):
-    master = project_root / "elsewhere" / "airports"
-    record_master(master)
     workbook = project_root / "a" / "locations.xlsx"
     diagnostics_path = project_root / "b" / "diagnostics.json"
 
     main(
         [
             *AIRPORTS,
-            "--input",
-            "x/t100",
-            "--master-folder",
-            str(master),
             "--output",
             str(workbook),
             "--diagnostics",
@@ -116,28 +179,52 @@ def test_every_option_is_honored(project_root, analyses):
     )
 
     (options,) = analyses
-    assert [str(folder) for folder in options.inputs] == ["x/t100"]
-    assert options.master_folder == master
     assert options.chunksize == 5
     assert_reports(workbook, diagnostics_path)
     assert not (project_root / "outputs").exists()
 
 
-@pytest.mark.parametrize("state", ["never downloaded", "file deleted"])
-def test_a_missing_master_table_names_the_ingest_command(project_root, analyses, state):
-    folder = project_root / "data" / "raw" / "airports"
-    if state == "never downloaded":
-        folder = project_root / "empty"
-    else:
-        (folder / "master.parquet").unlink()
+@pytest.mark.parametrize(
+    "missing",
+    [("airports", "master"), ("t100", "2021"), ("db1b", "2025Q2")],
+    ids=["no master table", "no T-100 year", "no DB1B quarter"],
+)
+def test_an_incomplete_volume_stops_before_any_download(
+    project_root, tmp_path, monkeypatch, temporary_root, missing
+):
+    files = airport_volume(tmp_path, missing=missing)
+    use_volume(monkeypatch, files)
+    source, period = missing
 
     with pytest.raises(SystemExit) as stopped:
-        main([*AIRPORTS, "--master-folder", str(folder)])
+        main(AIRPORTS)
 
-    assert INGEST_COMMAND in stopped.value.code
-    assert "\n" not in stopped.value.code
-    assert analyses == []
+    assert f"lacks {source} periods {period}" in stopped.value.code
+    assert f"uv run airline-research ingest --only {source}" in stopped.value.code
+    assert files.data_downloads == []
+    assert list(temporary_root.iterdir()) == []
     assert not (project_root / "outputs").exists()
+
+
+@pytest.mark.parametrize("option", ["--input", "--master-folder"])
+def test_the_folder_options_are_refused(project_root, analyses, volume, capsys, option):
+    with pytest.raises(SystemExit) as stopped:
+        main([*AIRPORTS, option, "x"])
+
+    assert stopped.value.code == 2
+    assert f"unrecognized arguments: {option}" in capsys.readouterr().err
+    assert volume.data_downloads == []
+    assert not (project_root / "outputs").exists()
+
+
+def test_the_help_lists_no_folder_option(capsys):
+    with pytest.raises(SystemExit):
+        main([*AIRPORTS, "--help"])
+
+    help_text = capsys.readouterr().out
+    assert "--chunksize" in help_text
+    assert "--input" not in help_text
+    assert "--master-folder" not in help_text
 
 
 def test_strict_fails_after_writing_the_files(project_root, analyses):
@@ -151,19 +238,19 @@ def test_strict_fails_after_writing_the_files(project_root, analyses):
     )
 
 
-def test_a_chunk_size_below_one_is_refused(project_root, analyses):
+def test_a_chunk_size_below_one_is_refused(project_root, analyses, volume):
     with pytest.raises(SystemExit) as stopped:
         main([*AIRPORTS, "--chunksize", "0"])
 
     assert "--chunksize must be positive" in stopped.value.code
     assert analyses == []
+    assert volume.data_downloads == []
+    assert not (project_root / "outputs").exists()
 
 
 @pytest.mark.parametrize(
     "option",
     [
-        ["--input", "x/t100"],
-        ["--master-folder", "x"],
         ["--output", "x.xlsx"],
         ["--diagnostics", "x.json"],
         ["--chunksize", "5"],

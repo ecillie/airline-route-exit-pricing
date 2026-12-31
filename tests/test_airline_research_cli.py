@@ -2,8 +2,10 @@ import importlib
 import re
 import sys
 from collections.abc import Iterator
+from contextlib import nullcontext
 from pathlib import Path
 from textwrap import dedent
+from types import SimpleNamespace
 
 import pytest
 
@@ -207,12 +209,33 @@ def test_help_lists_the_selected_topic_options(
     assert "--controls" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("stage", ["clean", "all"])
+def test_local_only_help_covers_every_raw_source(
+    stage: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main([stage, "--help"])
+
+    assert exit_info.value.code == 0
+    # argparse wraps the help to the terminal width.
+    help_text = " ".join(capsys.readouterr().out.split())
+    expected = "read every raw source from the raw-data folder, without the Databricks volume"
+    assert expected in help_text
+
+
 def fail(*args: object, **kwargs: object) -> None:
     raise ValueError("table is\nmissing")
 
 
 @pytest.fixture
-def failing_clean_topic(monkeypatch: pytest.MonkeyPatch) -> None:
+def no_volume(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stand in for the raw sources, so that ``clean`` does not connect to Databricks."""
+    sources = SimpleNamespace(topic=lambda name: nullcontext(Path(name)))
+    monkeypatch.setattr(cleaning, "open_raw_sources", lambda topics: nullcontext(sources))
+
+
+@pytest.fixture
+def failing_clean_topic(no_volume: None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(cleaning._TOPICS, "ulcc", fail)
 
 
@@ -228,6 +251,7 @@ def test_failing_topic_exits_with_one_line() -> None:
     assert exit_info.value.__suppress_context__
 
 
+@pytest.mark.usefixtures("no_volume")
 @pytest.mark.parametrize(
     ("stage", "table", "topic"),
     [

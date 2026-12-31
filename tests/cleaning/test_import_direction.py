@@ -73,7 +73,7 @@ def test_layer_does_not_import_the_packages_built_on_it(layer, least_sources):
     ],
 )
 def test_forbidden_import_is_found(statement):
-    assert forbidden_imports(statement, "airline_research.cleaning.flights")
+    assert forbidden_imports(statement, "airline_research.cleaning.thesis_construction")
 
 
 @pytest.mark.parametrize(
@@ -86,7 +86,7 @@ def test_forbidden_import_is_found(statement):
     ],
 )
 def test_allowed_import_passes(statement):
-    assert forbidden_imports(statement, "airline_research.cleaning.flights") == []
+    assert forbidden_imports(statement, "airline_research.cleaning.thesis_construction") == []
 
 
 @pytest.mark.parametrize(

@@ -3,6 +3,7 @@
 import zipfile
 from functools import partial
 from pathlib import Path
+from typing import NoReturn
 
 import requests
 
@@ -26,6 +27,17 @@ INPUTS = {
 }
 # Network and bad-response errors, which another attempt may get past.
 RETRYABLE = (requests.RequestException, RuntimeError, zipfile.BadZipFile)
+
+
+def raise_input_failures(failures: dict[str, Exception]) -> NoReturn:
+    """Raise one error that names each failed input of ``failures``.
+
+    It is a ``RuntimeError`` when another attempt may help, otherwise a ``ValueError``.
+    """
+    causes = "; ".join(f"{name} ({type(e).__name__}: {e})" for name, e in failures.items())
+    retry = any(isinstance(error, RETRYABLE) for error in failures.values())
+    error_type = RuntimeError if retry else ValueError
+    raise error_type(causes) from ExceptionGroup("input failures", list(failures.values()))
 
 
 def download_thesis_construction(
@@ -57,8 +69,5 @@ def download_thesis_construction(
         else:
             fetched.extend(f"{name}/{period}" for period in periods)
     if failures:
-        causes = "; ".join(f"{name} ({type(e).__name__}: {e})" for name, e in failures.items())
-        retry = any(isinstance(error, RETRYABLE) for error in failures.values())
-        error_type = RuntimeError if retry else ValueError
-        raise error_type(causes) from ExceptionGroup("input failures", list(failures.values()))
+        raise_input_failures(failures)
     return fetched

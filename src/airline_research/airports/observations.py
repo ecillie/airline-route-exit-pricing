@@ -4,13 +4,13 @@ import logging
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
 
 import pandas as pd
 
-from ..ingestion.common.manifest import read_manifest
 from ..ingestion.db1b.reader import read_db1b
 from ..ingestion.t100.reader import read_t100
+from ..storage import DATA_NAME
+from ..util.paths import volume_dir
 from .source_service import AirportSource
 
 T100_COLUMNS = (
@@ -114,7 +114,7 @@ def _year_series(frame: pd.DataFrame) -> pd.Series:
 
 
 def _endpoint_records(
-    frame: pd.DataFrame, label: str, path: Path, spec: EndpointFields
+    frame: pd.DataFrame, label: str, source_file: str, spec: EndpointFields
 ) -> pd.DataFrame:
     code_column = _first_column(frame, spec.code)
     id_column = _first_column(frame, spec.airport_id)
@@ -142,7 +142,7 @@ def _endpoint_records(
     if endpoint.empty:
         return endpoint
     endpoint["source_dataset"] = label
-    endpoint["source_file"] = str(path)
+    endpoint["source_file"] = source_file
     identity = [
         "input_airport_code",
         "input_airport_id",
@@ -167,14 +167,14 @@ def _observed_period_pieces(
     source: AirportSource, period: str, chunksize: int
 ) -> tuple[list[pd.DataFrame], int]:
     read, columns = SOURCE_READERS[source.label]
-    path = source.folder / read_manifest(source.folder)[period].file
+    source_file = f"{volume_dir(source.label, period)}/{DATA_NAME}"
     raw = read(source.folder, [period], columns)
     raw.columns = [normalize_column_name(column) for column in raw.columns]
     pieces = []
     for start in range(0, len(raw), chunksize):
         frame = raw.iloc[start : start + chunksize]
         for spec in ENDPOINTS:
-            endpoint = _endpoint_records(frame, source.label, path, spec)
+            endpoint = _endpoint_records(frame, source.label, source_file, spec)
             if not endpoint.empty:
                 pieces.append(endpoint)
     return pieces, len(raw)

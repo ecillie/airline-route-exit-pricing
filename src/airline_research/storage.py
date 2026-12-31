@@ -14,7 +14,7 @@ import tempfile
 from collections.abc import Iterable
 from dataclasses import asdict, replace
 from pathlib import Path
-from typing import BinaryIO, Protocol
+from typing import BinaryIO, Protocol, Self
 
 from databricks.sdk.errors import NotFound
 from databricks.sdk.service.files import DirectoryEntry
@@ -45,6 +45,31 @@ class Files(Protocol):
 
 class ChecksumError(ValueError):
     """A data file's SHA-256 differs from the one in its record."""
+
+
+class VolumeAccessError(RuntimeError):
+    """The Databricks volume could not be read."""
+
+    @classmethod
+    def from_error(
+        cls,
+        error: Exception,
+        *,
+        profile: str | None,
+        not_done: str,
+        stay_local: str | None = None,
+    ) -> Self:
+        """The error for a read that failed with ``error``, with how to log in to ``profile``.
+
+        ``not_done`` says what the failure prevented, and ``stay_local`` how to do without the
+        volume, when there is a way.
+        """
+        login = "databricks auth login" + (f" --profile {profile}" if profile else "")
+        local = f"; {stay_local}" if stay_local else ""
+        return cls(
+            f"Cannot read {VOLUME_ROOT}, so {not_done}. If the login has expired, run `{login}`"
+            f"{local}. Databricks said: {error}"
+        )
 
 
 def _open_remote(files: Files, path: str) -> BinaryIO:

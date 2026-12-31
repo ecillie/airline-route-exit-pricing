@@ -119,7 +119,7 @@ def _add_local_only(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--local-only",
         action="store_true",
-        help="read On-Time from the raw-data folder, without the Databricks volume",
+        help="read every raw source from the raw-data folder, without the Databricks volume",
     )
 
 
