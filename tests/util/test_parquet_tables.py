@@ -81,6 +81,25 @@ def test_read_table_keeps_the_shape_of_the_frame(tmp_path, frame):
     assert_same(read_table("ulcc", "markets", base_dir=tmp_path), frame)
 
 
+@pytest.mark.parametrize("ordered", [False, True])
+@pytest.mark.parametrize("rows", [0, 2])
+def test_category_column_without_values_stays_a_category(tmp_path, rows, ordered):
+    empty = pd.CategoricalDtype(pd.Index([], dtype=object), ordered=ordered)
+    frame = pd.DataFrame(
+        {
+            "flights": range(rows),
+            "region": pd.Series([None] * rows, dtype=empty),
+            "city": pd.Series([NA] * rows, dtype=object),
+        }
+    )
+
+    write_table(frame, "flights", "route_quarters", base_dir=tmp_path)
+
+    actual = read_table("flights", "route_quarters", base_dir=tmp_path)
+    assert actual["region"].dtype == empty
+    assert_same(actual, frame)
+
+
 def test_object_column_types_stay_readable_without_read_table(tmp_path):
     path = write_table(prep_table(), "flights", "route_quarters", base_dir=tmp_path)
 

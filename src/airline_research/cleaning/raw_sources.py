@@ -38,13 +38,26 @@ TOPIC_SOURCES: dict[str, tuple[str, ...]] = {
 # The month On-Time must reach: one that ends earlier is a backfill that has not finished.
 REQUIRED_THROUGH = "2025-12"
 
-_DEFAULT_RANGES: dict[str, tuple[Kind, tuple[str, str]]] = {
-    "t100": ("year", T100_RANGE),
-    "db1b": ("quarter", DB1B_RANGE),
-    "p12": ("year", P12_RANGE),
-    "p6": ("year", P6_RANGE),
-    "p10": ("year", P10_RANGE),
-    "b43": ("year", B43_RANGE),
+# Whether each source that is published by period comes by month, quarter or year.
+PERIOD_KINDS: dict[str, Kind] = {
+    "on_time": "month",
+    "t100": "year",
+    "t100_mark": "year",
+    "db1b": "quarter",
+    "p12": "year",
+    "p6": "year",
+    "p10": "year",
+    "b43": "year",
+}
+
+# The first and the last period that ingest publishes by default.
+_DEFAULT_RANGES: dict[str, tuple[str, str]] = {
+    "t100": T100_RANGE,
+    "db1b": DB1B_RANGE,
+    "p12": P12_RANGE,
+    "p6": P6_RANGE,
+    "p10": P10_RANGE,
+    "b43": B43_RANGE,
 }
 
 
@@ -62,12 +75,8 @@ def _required(source: str, published: list[str]) -> list[str]:
         return [CBD_PERIOD]
     if source == "airports":
         return [AIRPORTS_PERIOD]
-    kind, (start, end) = (
-        ("month", (FIRST_MONTH, REQUIRED_THROUGH))
-        if source == "on_time"
-        else _DEFAULT_RANGES[source]
-    )
-    return expand(kind, start, max([end, *published]))
+    start, end = (FIRST_MONTH, REQUIRED_THROUGH) if source == "on_time" else _DEFAULT_RANGES[source]
+    return expand(PERIOD_KINDS[source], start, max([end, *published]))
 
 
 def _publish_advice(source: str, missing: list[str]) -> str:
@@ -81,11 +90,11 @@ def _publish_advice(source: str, missing: list[str]) -> str:
     command = f"uv run airline-research ingest --only {source}"
     years = stop = ""
     if source in _DEFAULT_RANGES:
-        kind, (_, end) = _DEFAULT_RANGES[source]
+        _, end = _DEFAULT_RANGES[source]
         if missing[-1] > end:
             first_year, last_year = missing[0][:4], missing[-1][:4]
             years = f" --start-year {first_year} --end-year {last_year}"
-            if kind == "quarter":
+            if PERIOD_KINDS[source] == "quarter":
                 stop = (
                     ". The run stops at the first quarter BTS lacks; "
                     "the quarters before it are published"

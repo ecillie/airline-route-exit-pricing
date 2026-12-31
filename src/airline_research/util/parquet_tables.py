@@ -87,11 +87,25 @@ def _to_arrow(frame: pd.DataFrame) -> pa.Table:
         name = str(frame.columns[position])
         array, missing_by_column[name] = _encode_object_column(name, frame.iloc[:, position])
         result = result.set_column(position, name, array)
+    result = _type_empty_categories_as_text(result)
     metadata = {
         **(result.schema.metadata or {}),
         _OBJECT_COLUMNS_KEY: json.dumps(missing_by_column).encode(),
     }
     return result.replace_schema_metadata(metadata)
+
+
+def _type_empty_categories_as_text(table: pa.Table) -> pa.Table:
+    """Give each category column without categories the string type a text category has.
+
+    Arrow finds no value to take a type from and picks the null type, which Parquet cannot
+    read back as a category.
+    """
+    for position, field in enumerate(table.schema):
+        if pa.types.is_dictionary(field.type) and pa.types.is_null(field.type.value_type):
+            text = pa.dictionary(field.type.index_type, pa.string(), field.type.ordered)
+            table = table.set_column(position, field.name, table.column(position).cast(text))
+    return table
 
 
 def _encode_object_column(name: str, column: pd.Series) -> tuple[pa.Array, str]:

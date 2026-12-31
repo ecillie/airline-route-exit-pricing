@@ -38,8 +38,10 @@ class Pipeline:
 @pytest.fixture
 def pipeline(monkeypatch: pytest.MonkeyPatch) -> Pipeline:
     pipeline = Pipeline()
-    # No topic modules, so each stage goes to its stubbed run_all.
-    monkeypatch.setattr(cli, "_find_module", lambda name: None)
+    # Only the module of ``clean`` is found, because it handles --local-only. Every stage still
+    # ends in its stubbed run_all.
+    find = cli._find_module
+    monkeypatch.setattr(cli, "_find_module", lambda name: find(name) if name == "clean" else None)
     for stage, module in {**STAGES, "ingest": ingestion}.items():
         monkeypatch.setattr(
             module,
