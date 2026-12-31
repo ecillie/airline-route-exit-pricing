@@ -47,6 +47,11 @@ class _HashingSession(requests.Session):
         return response
 
 
+def source_url(as_of: str = DEFAULT_AS_OF) -> str:
+    """The address recorded for GDP as published on ``as_of``."""
+    return series_url(SERIES_ID, as_of)
+
+
 def download_gdp(
     folder: Path | None = None,
     *,
@@ -59,7 +64,7 @@ def download_gdp(
     another date replaces the recorded one only once the new response has passed its checks.
     """
     target = folder if folder is not None else raw_dir() / "gdp"
-    url = series_url(SERIES_ID, as_of)
+    url = source_url(as_of)
     if not missing_periods(target, [PERIOD]) and read_manifest(target)[PERIOD].url == url:
         return []
 
