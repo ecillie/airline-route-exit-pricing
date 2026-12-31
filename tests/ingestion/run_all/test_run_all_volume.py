@@ -162,20 +162,81 @@ def test_gdp_published_for_another_as_of_date_is_replaced(tmp_path):
     assert files_under(tmp_path) == []
 
 
-def test_a_thesis_run_publishes_and_restores_its_inputs(tmp_path):
+def run_thesis(folder, files, session):
+    return run_all("thesis_construction", raw_folder=folder, session=session, volume=files)
+
+
+def thesis_periods(inputs=INPUTS):
+    """The periods of ``inputs`` as a thesis run returns them."""
+    return sorted(f"{name}/{period}" for name, periods in inputs.items() for period in periods)
+
+
+def test_a_thesis_run_publishes_only_the_periods_the_volume_lacks(tmp_path):
     files = FakeFiles()
-    run_all("thesis_construction", raw_folder=tmp_path, session=FakeSession(), volume=files)
-
-    for name, periods in INPUTS.items():
-        assert set(periods) <= set(storage.published_periods(files, name))
-    assert storage.published_periods(files, "thesis_construction") == []
-
-    shutil.rmtree(tmp_path)
+    run_all("t100_mark", raw_folder=tmp_path, session=FakeSession(), end_year=2021, volume=files)
     session = FakeSession()
-    fetched = run_all("thesis_construction", raw_folder=tmp_path, session=session, volume=files)
+
+    fetched = run_thesis(tmp_path, files, session)
+
+    lacking = INPUTS | {"t100_mark": ["2022", "2023"]}
+    assert fetched == {"thesis_construction": thesis_periods(lacking)}
+    for name, periods in INPUTS.items():
+        assert storage.published_periods(files, name) == periods
+    assert session.ran.count("t100_mark") == 2
+    assert storage.published_periods(files, "thesis_construction") == []
+    assert files_under(tmp_path) == []
+
+
+def test_a_thesis_run_with_every_input_published_contacts_no_source(tmp_path, caplog):
+    files = FakeFiles()
+    # Every period of each source, so the volume holds more than the thesis needs.
+    for name in INPUTS:
+        run_all(name, raw_folder=tmp_path, session=FakeSession(), volume=files)
+    session = FakeSession()
+    caplog.clear()
+    caplog.set_level("INFO")
+
+    fetched = run_thesis(tmp_path, files, session)
 
     assert fetched == {"thesis_construction": []}
     assert session.ran == []
+    assert files_under(tmp_path) == []
+    needed = len(thesis_periods())
+    counts = [(r.downloaded, r.reused) for r in caplog.records if hasattr(r, "downloaded")]
+    assert counts == [(0, needed)]
+
+
+def test_a_failed_thesis_input_is_named_and_the_others_are_published(tmp_path):
+    files = FakeFiles()
+    session = FakeSession({"db1b": [ValueError("unexpected columns")]})
+
+    with pytest.raises(IngestError, match=r"db1b \(ValueError: unexpected columns\)"):
+        run_thesis(tmp_path, files, session)
+
+    assert storage.published_periods(files, "db1b") == []
+    for name in ["t100_mark", "gdp", "jet_fuel"]:
+        assert storage.published_periods(files, name) == INPUTS[name]
+    assert files_under(tmp_path) == []
+
+
+def test_a_thesis_retry_requests_no_finished_period_again(tmp_path):
+    files = FakeFiles()
+    session = FakeSession({"t100_mark": [None, requests.ConnectionError("reset")]})
+
+    fetched = run_thesis(tmp_path, files, session)
+
+    assert fetched == {"thesis_construction": thesis_periods()}
+    # One request for each year, and one more for the year that failed.
+    assert session.ran.count("t100_mark") == len(INPUTS["t100_mark"]) + 1
+
+
+def test_a_thesis_input_that_keeps_failing_gets_three_attempts(tmp_path):
+    session = FakeSession({"t100_mark": [requests.ConnectionError("reset")] * 9})
+
+    with pytest.raises(IngestError, match=r"t100_mark \(ConnectionError: reset\)"):
+        run_thesis(tmp_path, FakeFiles(), session)
+
+    assert session.ran.count("t100_mark") == 3
 
 
 def test_a_volume_error_fails_only_its_source(tmp_path):

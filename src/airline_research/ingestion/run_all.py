@@ -30,7 +30,6 @@ from . import (
 )
 from .airports.download import PERIOD as AIRPORTS_PERIOD
 from .b43.download import DEFAULT_RANGE as B43_RANGE
-from .common import volume_sync
 from .common.manifest import read_manifest
 from .common.periods import Kind, resolve
 from .common.volume_sync import publish_period
@@ -44,7 +43,7 @@ from .p10.download import DEFAULT_RANGE as P10_RANGE
 from .p12.download import DEFAULT_RANGE as P12_RANGE
 from .t100.download import DEFAULT_RANGE as T100_RANGE
 from .t100_mark.download import DEFAULT_RANGE as T100_MARK_RANGE
-from .thesis_construction.download import INPUTS, RETRYABLE
+from .thesis_construction.download import INPUTS, RETRYABLE, raise_input_failures
 
 logger = logging.getLogger(__name__)
 
@@ -359,27 +358,38 @@ def _publish_source(
     return sorted(uploaded)
 
 
-def _volume_sources(name: str) -> list[str]:
-    """The source folders that running ``name`` syncs with the volume."""
-    return list(INPUTS) if name == RUNNER else [name]
+def _publish_thesis(volume: storage.Files, *, session: requests.Session | None) -> list[str]:
+    """Publish the thesis periods of every input that the volume lacks.
 
-
-def _sync_source(
-    name: str,
-    ingest: Callable[..., list[str]],
-    root: Path,
-    *,
-    session: requests.Session | None,
-    volume: storage.Files,
-) -> list[str]:
-    """Run one source between restoring its folders from the volume and publishing them."""
-    sources = _volume_sources(name)
-    for source in sources:
-        volume_sync.restore(volume, source, root / source)
-    fetched = _ingest_source(name, ingest, root / name, session=session)
-    for source in sources:
-        volume_sync.publish(volume, source, root / source)
-    return fetched
+    Each input has the usual retries, and one that fails does not stop the others. Returns the
+    periods uploaded as ``source/period``.
+    """
+    fetched: list[str] = []
+    reused = 0
+    failures: dict[str, Exception] = {}
+    for name, periods in INPUTS.items():
+        uploaded: list[str] = []
+        publish = partial(
+            _publish_periods,
+            volume,
+            name,
+            uploaded,
+            wanted=periods,
+            session=session,
+            force=False,
+        )
+        try:
+            _with_retries(publish)
+        except Exception as exc:
+            failures[name] = exc
+        else:
+            # Not what _publish_periods returns, which counts periods the thesis does not need.
+            reused += len(periods) - len(uploaded)
+            fetched.extend(f"{name}/{period}" for period in uploaded)
+    if failures:
+        raise_input_failures(failures)
+    _log_counts(len(fetched), reused)
+    return sorted(fetched)
 
 
 def run_all(
@@ -394,8 +404,9 @@ def run_all(
 ) -> dict[str, list[str]]:
     """Ingest ``source``, or every source when it is None; return the periods fetched by source.
 
-    ``thesis_construction`` runs only when named: it writes to the folders of its inputs and
-    returns its periods as ``source/period``. It does not take ``force``.
+    ``thesis_construction`` runs only when named: it covers the periods the thesis needs from its
+    inputs and returns them as ``source/period``. It does not take ``force``. Without a volume it
+    writes to the folders of its inputs.
 
     Every other source writes to ``raw_folder / name``. The custom source reads its CSV from its own
     folder; without a volume it reconverts it on every run, and without the CSV it keeps the
@@ -405,7 +416,7 @@ def run_all(
     at the source's default. They raise ``ValueError`` for a source without periods. ``force``
     downloads again what is already on disk.
 
-    With ``volume``, every source but ``thesis_construction`` keeps nothing it downloads or
+    With ``volume``, every source keeps nothing it downloads or
     converts under ``raw_folder`` and ignores such files already there: each period the volume
     lacks is downloaded into a temporary folder, uploaded and deleted before the next one starts.
     With ``force`` published periods are downloaded again and replaced, and one whose download
@@ -416,8 +427,9 @@ def run_all(
     volume lacks it or has other data; ``force`` changes nothing here. The CSV is left as it is
     and is not uploaded. Without the CSV the volume copy is kept.
 
-    ``thesis_construction`` first restores the periods of its inputs that are published in the
-    volume and missing on disk, then publishes those the volume lacks.
+    With ``volume``, ``thesis_construction`` publishes each input the same way, limited to the
+    periods the thesis needs. An input that fails does not stop the others, and the error names
+    each failed input.
 
     A network or bad-response error is tried ``ATTEMPTS`` times. A source that fails does not
     stop the later ones; ``IngestError`` is raised once all have run.
@@ -437,7 +449,14 @@ def run_all(
     for name in names:
         with log_context(service="ingestion", service_type=name):
             try:
-                if volume is not None and name != RUNNER:
+                if volume is None:
+                    ingest = _downloader(
+                        name, start_year=start_year, end_year=end_year, force=force
+                    )
+                    fetched[name] = _ingest_source(name, ingest, root / name, session=session)
+                elif name == RUNNER:
+                    fetched[name] = _publish_thesis(volume, session=session)
+                else:
                     fetched[name] = _publish_source(
                         volume,
                         name,
@@ -447,12 +466,6 @@ def run_all(
                         session=session,
                         force=force,
                     )
-                    continue
-                ingest = _downloader(name, start_year=start_year, end_year=end_year, force=force)
-                if volume is None:
-                    fetched[name] = _ingest_source(name, ingest, root / name, session=session)
-                else:
-                    fetched[name] = _sync_source(name, ingest, root, session=session, volume=volume)
             except Exception as exc:
                 # Debug, because the raised IngestError already shows the failure.
                 logger.debug("failed: %s", _describe(exc), exc_info=True)
