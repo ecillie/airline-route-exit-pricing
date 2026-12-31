@@ -1,4 +1,5 @@
 import hashlib
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -222,3 +223,49 @@ def test_on_time_months_move_through_their_year_and_month_folders(tmp_path: Path
 
     assert f"{on_time_volume_dir('2024-08')}/data.parquet" in files.stored
     assert read_manifest(second) == read_manifest(first)
+
+
+@pytest.mark.parametrize(
+    ("source", "period", "volume_folder"),
+    [
+        ("gdp", "2024", volume_dir("gdp", "2024")),
+        ("on_time", "2024-08", on_time_volume_dir("2024-08")),
+    ],
+)
+def test_one_period_is_published_from_a_folder_that_is_then_removed(
+    tmp_path: Path, monkeypatch, source: str, period: str, volume_folder: str
+) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    files = FakeFiles()
+    used: list[Path] = []
+
+    def download(folder: Path) -> None:
+        used.append(folder)
+        add_local(folder, period, b"data")
+
+    volume_sync.publish_period(files, source, period, download)
+
+    assert storage.read_record(files, volume_folder).period == period
+    assert files.stored[f"{volume_folder}/data.parquet"] == b"data"
+    assert not used[0].exists()
+
+
+@pytest.mark.parametrize("failing_step", ["download", "upload"])
+def test_the_folder_is_removed_when_a_step_fails(
+    tmp_path: Path, monkeypatch, failing_step: str
+) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    files = FakeFiles(damaged=(f"{volume_dir('gdp', '2024')}/data.parquet",))
+    used: list[Path] = []
+
+    def download(folder: Path) -> None:
+        used.append(folder)
+        add_local(folder, "2024", b"data")
+        if failing_step == "download":
+            raise ConnectionError("dropped")
+
+    expected = ConnectionError if failing_step == "download" else storage.ChecksumError
+    with pytest.raises(expected):
+        volume_sync.publish_period(files, "gdp", "2024", download)
+
+    assert not used[0].exists()
