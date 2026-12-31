@@ -19,11 +19,11 @@ logger = logging.getLogger(__name__)
 
 
 class SaveError(RuntimeError):
-    """Some periods of a source were not saved, or the source lacks some.
+    """Some periods of a source were not saved, or the source lacks some or all of them.
 
     ``failures`` holds the error of each period that failed, ``missing`` the periods between the
     first and the last published one that are not published, and ``saved`` the periods that this
-    save wrote all the same.
+    save wrote all the same. All three are empty when no raw file of the source is published.
     """
 
     def __init__(
@@ -33,11 +33,18 @@ class SaveError(RuntimeError):
         failures: dict[str, Exception],
         missing: list[str],
         saved: list[str],
+        unpublished: bool = False,
     ) -> None:
         problems = [f"{period} failed: {error}" for period, error in failures.items()]
         if missing:
             problems.append(f"missing from the raw volume: {', '.join(missing)}")
-        super().__init__(f"Saving {source} was incomplete; {'; '.join(problems)}")
+        if unpublished:
+            message = (
+                f"Nothing of {source} was saved; no raw file of it is published in the raw volume"
+            )
+        else:
+            message = f"Saving {source} was incomplete; {'; '.join(problems)}"
+        super().__init__(message)
         self.failures = failures
         self.missing = missing
         self.saved = saved
@@ -58,17 +65,18 @@ def save_source(
 
     Raises:
         VolumeAccessError: The raw volume cannot be read; nothing was saved.
-        SaveError: A period failed or was asked for but is not published, or the source lacks a
-            period between its first and last. Every other period was saved or skipped.
+        SaveError: No raw file of the source is published, and nothing was saved. Or a period
+            failed or was asked for but is not published, or the source lacks a period between its
+            first and last; every other period was saved or skipped.
     """
     if source not in SOURCES:
         raise ValueError(f"Unknown source: {source!r}")
     files, listed = _list_published([source], files, stay_local=None)
     published = listed[source]
-    missing = []
-    if published:
-        every = expand(PERIOD_KINDS[source], published[0], published[-1])
-        missing = sorted(set(every) - set(published))
+    if not published:
+        raise SaveError(source, failures={}, missing=[], saved=[], unpublished=True)
+    every = expand(PERIOD_KINDS[source], published[0], published[-1])
+    missing = sorted(set(every) - set(published))
     saved_before = set() if force else set(table_storage.saved_periods(files, source))
 
     saved: list[str] = []

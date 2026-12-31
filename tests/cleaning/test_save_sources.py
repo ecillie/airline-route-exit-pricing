@@ -217,6 +217,23 @@ def test_an_unreadable_volume_is_one_error_for_the_whole_save() -> None:
         save_source("t100", files=UnlistableFiles(PermissionDenied("denied")))
 
 
+@pytest.mark.parametrize("periods", [None, ["2020"]], ids=["every period", "a named period"])
+def test_a_source_with_no_raw_file_is_an_error(tmp_path: Path, periods: list[str] | None) -> None:
+    files = FakeFiles()
+    publish(files, tmp_path, "2020", source="t100_mark")
+    before = dict(files.stored)
+
+    with pytest.raises(SaveError) as caught:
+        save_source("t100", periods=periods, files=files)
+
+    assert "t100" in str(caught.value)
+    assert "no raw file of it is published in the raw volume" in str(caught.value)
+    assert caught.value.failures == {}
+    assert caught.value.missing == []
+    assert caught.value.saved == []
+    assert files.stored == before
+
+
 def test_an_unknown_source_is_refused() -> None:
     with pytest.raises(ValueError, match="Unknown source"):
-        save_source("gdp", files=FakeFiles())
+        save_source("weather_balloons", files=FakeFiles())
