@@ -115,6 +115,7 @@ Add `--help` to any `uv run airline-research` stage for its options.
 | ULCC follow-up comparison | [Follow-up](docs/ulcc-followup.md) |
 | ULCC checks on the thesis | [Thesis checks](docs/ulcc-thesis-checks.md) |
 | Rerunning the ULCC designs | [Reproduction](docs/ulcc-reproduction.md) |
+| Where cleaned tables and datasets are saved | [Saved tables](docs/saved-tables.md) |
 
 ## Repository map
 
