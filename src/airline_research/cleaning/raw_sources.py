@@ -75,21 +75,22 @@ def _publish_advice(source: str, missing: list[str]) -> str:
 
     Without years, ingest stops at the end of the source's default range. On-Time has no such
     end: its range runs to the newest month BTS has published. With years, ingest asks for every
-    quarter of them, also those BTS has not published yet, and a run that fails publishes nothing.
+    quarter of them, also those BTS has not published yet: a run stops at the first of those, and
+    the quarters before it are published.
     """
     command = f"uv run airline-research ingest --only {source}"
-    years = after_failure = ""
+    years = stop = ""
     if source in _DEFAULT_RANGES:
         kind, (_, end) = _DEFAULT_RANGES[source]
         if missing[-1] > end:
             first_year, last_year = missing[0][:4], missing[-1][:4]
             years = f" --start-year {first_year} --end-year {last_year}"
             if kind == "quarter":
-                after_failure = (
-                    f". That fails if BTS lacks a quarter of {last_year}; "
-                    f"`{command}` then publishes the quarters it saved"
+                stop = (
+                    ". The run stops at the first quarter BTS lacks; "
+                    "the quarters before it are published"
                 )
-    return f"run `{command}{years}` to publish them{after_failure}"
+    return f"run `{command}{years}` to publish them{stop}"
 
 
 def periods_to_fetch(topic: str, source: str, published: list[str]) -> list[str]:
