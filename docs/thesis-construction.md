@@ -37,7 +37,7 @@ Each step reads what the earlier ones wrote. Plain `ingest`, `clean`, `model`,
 
 | Step | Writes |
 | --- | --- |
-| 1 | `data/raw/db1b/` (2021Q4 to 2023Q4), `data/raw/t100_mark/` (2021 to 2023), `data/raw/gdp/` and `data/raw/jet_fuel/` |
+| 1 | `db1b` (2021Q4 to 2023Q4), `t100_mark` (2021 to 2023), `gdp` and `jet_fuel`, saved in the Databricks volume; with `--local-only`, in those folders under `data/raw/` |
 | 2 | `data/cleaned/thesis_construction/`: `route_carrier_quarters` and `passengers_by_quarter` |
 | 3 | `data/models/thesis_construction/`: `model_columns` and `summary_statistics`; LaTeX in `outputs/thesis_construction/` |
 | 4 | `data/models/thesis_construction/`: `event_study` and `model_columns_without_2022q4`; LaTeX in `outputs/thesis_construction/` |
@@ -51,7 +51,7 @@ it reads them from `data/raw/` instead.
 
 - The downloads come from BTS and the St. Louis Fed, so they need a network.
   DB1B files are large.
-- Periods already on disk are skipped. A failed input is named in the error;
+- Periods already saved are skipped. A failed input is named in the error;
   run the command again to fetch what is missing. See
   [ingestion](../src/airline_research/ingestion/README.md#thesis-inputs).
 - If BTS refuses the T-100 Market download, keep the error message. Do not put
