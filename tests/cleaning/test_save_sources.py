@@ -2,6 +2,7 @@ import hashlib
 import tempfile
 from pathlib import Path
 
+import pandas as pd
 import pyarrow as pa
 import pytest
 from databricks.sdk.errors import PermissionDenied
@@ -10,7 +11,7 @@ from test_volume_storage import FakeFiles, Response, UnlistableFiles
 
 from airline_research import storage, table_storage
 from airline_research.cleaning.save_sources import SaveError, save_source
-from airline_research.cleaning.source_tables import FaultyPeriodError
+from airline_research.cleaning.source_tables import FaultyPeriodError, clean_period
 from airline_research.ingestion.common.manifest import PeriodRecord
 from airline_research.storage import VolumeAccessError
 from airline_research.util.paths import (
@@ -22,7 +23,7 @@ from airline_research.util.paths import (
 
 
 def full_row(source: str, **changes: object) -> dict:
-    """A clean row with every text column filled, as a column without values cannot be saved."""
+    """A clean row with every text column filled."""
     text = {field.name: "x" for field in SCHEMAS[source] if field.type == pa.string()}
     return {**text, **ROWS[source], **changes}
 
@@ -82,6 +83,20 @@ def test_each_published_period_is_saved_with_the_raw_data_it_was_built_from(
         assert table_storage.read_table_record(files, folder).inputs == (
             table_storage.TableInput(folder=raw_folder(source, period), sha256=sha256),
         )
+
+
+def test_a_period_with_empty_text_columns_is_saved(tmp_path: Path) -> None:
+    files = FakeFiles()
+    row = ROWS["t100"]
+    publish(files, tmp_path, "2020", row=row)
+
+    assert save_source("t100", files=files) == ["2020"]
+
+    saved = table_storage.read_table(files, cleaned_table_dir("t100", "2020"))
+    assert saved["region"].dtype == "category"
+    assert saved["region"].isna().all()
+    cleaned = clean_period("t100", "2020", write(tmp_path, "t100", [row]))
+    pd.testing.assert_frame_equal(saved, cleaned)
 
 
 def test_a_second_save_writes_only_new_and_changed_periods(tmp_path: Path) -> None:
