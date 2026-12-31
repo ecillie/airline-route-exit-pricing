@@ -12,6 +12,7 @@ from types import ModuleType
 from typing import Any, NoReturn
 
 from ..cleaning import run_all as cleaning
+from ..cleaning.source_tables import SOURCES
 from ..ingestion import run_all as ingestion
 from ..models import run_all as models
 from ..robustness import run_all as robustness
@@ -41,7 +42,7 @@ _STAGES = {
     "clean": _Stage(
         "clean the raw data into each topic's tables",
         "cleaning",
-        tuple(cleaning._TOPICS),
+        (*cleaning._TOPICS, *SOURCES),
         lambda only: cleaning.run_all(only),
     ),
     "model": _Stage(
@@ -154,6 +155,8 @@ def _build_parser(
         stage_parser.add_argument("--only", choices=stage.topics, help="run only this topic")
         if name == "clean":
             _add_local_only(stage_parser)
+            # Read by topics/clean.py for --local-only.
+            stage_parser.set_defaults(raw_folder=raw_dir())
         _add_stage_debug(stage_parser)
         stage_parsers[name] = stage_parser
     summary = f"run {', '.join(_ALL_STAGES)} in order, stopping at the first failure"
@@ -224,6 +227,7 @@ def _run_stage(args: argparse.Namespace, module: ModuleType | None) -> None:
         try:
             if module is not None:
                 module.run(args)
+            # For a ``clean`` without its topic module; topics/clean.py normally handles it.
             elif args.stage == "clean" and args.local_only:
                 cleaning.run_all(args.only, raw_folder=raw_dir())
             else:
