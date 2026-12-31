@@ -39,9 +39,14 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Download again what is already on disk.",
+        help="Download again what is already saved, in the volume or, with --local-only, on disk.",
     )
-    parser.add_argument("--root", type=Path, help="Raw-data folder (default: data/raw).")
+    parser.add_argument(
+        "--root",
+        type=Path,
+        help="Raw-data folder (default: data/raw). With the volume, only the airport distances "
+        "CSV is read from it.",
+    )
     parser.add_argument(
         "--local-only",
         action="store_true",

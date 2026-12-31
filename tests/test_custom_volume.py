@@ -1,8 +1,8 @@
 import pytest
 from test_volume_storage import FakeFiles
 
+from airline_research import storage
 from airline_research.ingestion import custom
-from airline_research.ingestion.common.manifest import read_manifest
 from airline_research.ingestion.run_all import IngestError, run_all
 from airline_research.util.paths import volume_dir
 
@@ -30,6 +30,10 @@ def write_csv(root, distance="21.3"):
     (folder / CSV_NAME).write_text(f"{header}\n{row}\n")
 
 
+def files_in(root):
+    return sorted(path.name for path in (root / "custom").glob("*"))
+
+
 def publish_then_empty(tmp_path):
     """A volume holding the CBD Parquet, and a raw folder with neither it nor its CSV."""
     files = CountingFiles()
@@ -43,18 +47,41 @@ def parquet_of(root):
     return (root / "custom" / f"{PERIOD}.parquet").read_bytes()
 
 
+def converted_without_a_volume(tmp_path, distance):
+    write_csv(tmp_path / "reference", distance=distance)
+    run_all("custom", raw_folder=tmp_path / "reference")
+    return parquet_of(tmp_path / "reference")
+
+
 def published_parquet(files):
     return files.stored[f"{volume_dir('custom', PERIOD)}/data.parquet"]
 
 
-def test_without_a_csv_the_parquet_is_restored_and_not_converted(tmp_path):
+def published_url(files):
+    return storage.read_record(files, volume_dir("custom", PERIOD)).url
+
+
+def test_a_first_run_leaves_only_the_unchanged_csv_and_records_its_name(tmp_path):
+    files = CountingFiles()
+    write_csv(tmp_path)
+    csv = tmp_path / "custom" / CSV_NAME
+    before = csv.read_bytes()
+
+    fetched = run_all("custom", raw_folder=tmp_path, volume=files)
+
+    assert fetched == {"custom": [PERIOD]}
+    assert files_in(tmp_path) == [CSV_NAME]
+    assert csv.read_bytes() == before
+    assert published_url(files) == CSV_NAME
+
+
+def test_without_a_csv_the_volume_copy_is_reused_and_nothing_is_written(tmp_path):
     files, root = publish_then_empty(tmp_path)
 
     for _ in range(2):
         assert run_all("custom", raw_folder=root, volume=files) == {"custom": []}
 
-    assert parquet_of(root) == published_parquet(files)
-    assert PERIOD in read_manifest(root / "custom")
+    assert files_in(root) == []
     assert files.uploaded == []
 
 
@@ -68,15 +95,14 @@ def test_without_a_csv_a_local_parquet_is_kept_when_there_is_no_volume(tmp_path)
     assert parquet_of(tmp_path) == before
 
 
-def test_without_a_csv_a_local_parquet_that_differs_is_a_mismatch(tmp_path):
+def test_without_a_csv_a_local_parquet_that_differs_is_ignored(tmp_path):
     files, root = publish_then_empty(tmp_path)
     write_csv(root, distance="30.0")
     run_all("custom", raw_folder=root)
     (root / "custom" / CSV_NAME).unlink()
     before = parquet_of(root)
 
-    with pytest.raises(IngestError, match="VolumeMismatchError"):
-        run_all("custom", raw_folder=root, volume=files)
+    assert run_all("custom", raw_folder=root, volume=files) == {"custom": []}
 
     assert parquet_of(root) == before
     assert files.uploaded == []
@@ -95,33 +121,38 @@ def test_without_a_csv_or_parquet_the_missing_csv_is_reported(tmp_path, with_vol
 
 def test_an_edited_csv_replaces_the_volume_copy_without_force(tmp_path):
     files, root = publish_then_empty(tmp_path)
-    old = published_parquet(files)
     write_csv(root, distance="30.0")
 
-    run_all("custom", raw_folder=root, volume=files)
+    fetched = run_all("custom", raw_folder=root, volume=files)
 
-    assert published_parquet(files) != old
-    assert published_parquet(files) == parquet_of(root)
+    assert fetched == {"custom": [PERIOD]}
+    assert published_parquet(files) == converted_without_a_volume(tmp_path, "30.0")
+    assert published_url(files) == CSV_NAME
+    assert files_in(root) == [CSV_NAME]
 
 
 @pytest.mark.parametrize("force", [False, True])
-def test_an_unchanged_csv_overwrites_nothing(tmp_path, force):
+def test_an_unchanged_csv_uploads_nothing_and_is_reused(tmp_path, force):
     files, root = publish_then_empty(tmp_path)
     write_csv(root)
 
-    run_all("custom", raw_folder=root, volume=files, force=force)
+    fetched = run_all("custom", raw_folder=root, volume=files, force=force)
 
+    assert fetched == {"custom": []}
     assert files.uploaded == []
+    assert files_in(root) == [CSV_NAME]
 
 
-def test_a_rejected_csv_leaves_the_volume_copy(tmp_path):
+def test_a_rejected_csv_is_named_and_leaves_the_volume_copy(tmp_path):
     files, root = publish_then_empty(tmp_path)
     write_csv(root, distance="far")
 
-    with pytest.raises(IngestError, match="distance_to_cbd_miles"):
+    with pytest.raises(IngestError, match="distance_to_cbd_miles") as raised:
         run_all("custom", raw_folder=root, volume=files)
 
+    assert str(root / "custom" / CSV_NAME) in str(raised.value)
     assert files.uploaded == []
+    assert files_in(root) == [CSV_NAME]
 
 
 def test_the_csv_is_never_uploaded(tmp_path):

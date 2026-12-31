@@ -48,10 +48,10 @@ give](src/airline_research/cleaning/README.md#raw-data).
 - The thesis rebuild runs, downloads included, with
   `uv run airline-research thesis`. See [the run guide](docs/thesis-construction.md).
 - `ingest` and `thesis` check the login before any download.
-- Without the CSV, `ingest` keeps the distances already saved, on disk or in the
-  volume. With none, it reports a failure for `custom` and exits with an error.
-  The other sources still download. `business_model` cleaning from the volume
-  then fails until the
+- Without the CSV, `ingest` needs the distances already in the volume. A Parquet
+  file on disk counts only with `--local-only`. With no saved distances, it
+  reports a failure for `custom` and exits with an error. The other sources still
+  download. `business_model` cleaning from the volume then fails until the
   [distances](src/airline_research/cleaning/README.md#cbd-distances) are
   published.
 - The `ulcc_thesis_adaptation` model stops unless its inputs hold 87 exits and

@@ -39,6 +39,10 @@ COMPLETE = {
     "b43": YEARS,
     "custom": ["airport_cbd_distances"],
 }
+# What the error for DB1B adds when its command asks for quarters past the default range.
+UNPUBLISHED_QUARTERS = (
+    ". The run stops at the first quarter BTS lacks; the quarters before it are published"
+)
 
 
 def error_for(topic: str, source: str, published: list[str]) -> str:
@@ -52,14 +56,6 @@ def missing_error(source: str, missing: str, years: str = "") -> str:
     return (
         f"The volume lacks {source} periods {missing}; "
         f"run `uv run airline-research ingest --only {source}{years}` to publish them"
-    )
-
-
-def unpublished_quarters(year: str) -> str:
-    """What the error for DB1B adds when its command asks for the quarters of ``year``."""
-    return (
-        f". That fails if BTS lacks a quarter of {year}; "
-        "`uv run airline-research ingest --only db1b` then publishes the quarters it saved"
     )
 
 
@@ -99,7 +95,7 @@ def test_every_missing_period_is_named_with_the_source_and_the_ingest_command(so
             "2025Q4",
             "2025Q3",
             " --start-year 2025 --end-year 2025",
-            unpublished_quarters("2025"),
+            UNPUBLISHED_QUARTERS,
         ),
         ("on_time", "2026-02", "2026-01", "", ""),  # ingest already runs to the newest month
     ],
@@ -118,7 +114,7 @@ def test_a_gap_before_the_newest_published_period_is_missing(source, later, gap,
             "db1b",
             [q for q in DB1B_QUARTERS if q != "2022Q4"] + ["2027Q2"],
             "2022Q4, 2025Q3, 2025Q4, 2026Q1, 2026Q2, 2026Q3, 2026Q4, 2027Q1",
-            unpublished_quarters("2027"),
+            UNPUBLISHED_QUARTERS,
         ),
     ],
 )

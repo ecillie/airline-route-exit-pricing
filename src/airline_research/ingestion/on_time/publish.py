@@ -1,13 +1,11 @@
 """Publish On-Time months to the shared volume one at a time, keeping none on disk."""
 
-import tempfile
-from pathlib import Path
+from functools import partial
 
 import requests
 
 from ... import storage
-from ...util.paths import on_time_volume_dir
-from ..common.manifest import read_manifest
+from ..common.volume_sync import publish_period
 from .download import download_months, published_months, wanted_months
 
 
@@ -31,16 +29,7 @@ def publish_on_time(
     missing = [period for period in wanted_months(start, end) if period not in skip]
     http = session or requests.Session()
     for period in published_months(http, missing, max(published, default="")):
-        with tempfile.TemporaryDirectory() as temporary:
-            folder = Path(temporary)
-            download_months(folder, [period], http)
-            record = read_manifest(folder)[period]
-            storage.upload_data_file(
-                volume,
-                folder / record.file,
-                record,
-                on_time_volume_dir(period),
-                overwrite=force,
-            )
+        download = partial(download_months, months=[period], http=http)
+        publish_period(volume, "on_time", period, download, overwrite=force)
         uploaded.append(period)
     return sorted(set(published) - set(uploaded))
