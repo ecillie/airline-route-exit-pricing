@@ -5,6 +5,9 @@ from pathlib import Path
 
 # The Databricks volume shared with flight-delay-prediction; see docs/shared-raw-data.md.
 VOLUME_ROOT = "/Volumes/workspace/raw/bts"
+# This project's own volumes, for the tables it derives from the raw data.
+CLEANED_ROOT = "/Volumes/workspace/airline_route_exit/cleaned"
+DATASETS_ROOT = "/Volumes/workspace/airline_route_exit/datasets"
 
 
 def checkout_project_root(package_root: Path) -> Path | None:
@@ -64,3 +67,24 @@ def on_time_volume_dir(period: str) -> str:
         raise ValueError(f"Not a YYYY-MM period: {period!r}")
     year, month = match.groups()
     return f"{VOLUME_ROOT}/on_time/year={year}/month={month}"
+
+
+def cleaned_table_dir(source: str, period: str | None = None) -> str:
+    """The volume folder of a cleaned table of ``source``, or of one of its periods."""
+    if period is None:
+        _check_names(source)
+        return f"{CLEANED_ROOT}/{source}"
+    _check_names(source, period)
+    return f"{CLEANED_ROOT}/{source}/period={period}"
+
+
+def dataset_table_dir(dataset: str, table: str) -> str:
+    """The volume folder of one table of ``dataset``."""
+    _check_names(dataset, table)
+    return f"{DATASETS_ROOT}/{dataset}/{table}"
+
+
+def _check_names(*names: str) -> None:
+    for name in names:
+        if re.fullmatch(r"[A-Za-z0-9_-]+", name) is None:
+            raise ValueError(f"Not a folder name of letters, digits, _ or -: {name!r}")
