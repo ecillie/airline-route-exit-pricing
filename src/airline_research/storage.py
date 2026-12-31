@@ -14,7 +14,7 @@ import tempfile
 from collections.abc import Iterable
 from dataclasses import asdict, replace
 from pathlib import Path
-from typing import BinaryIO, Protocol, Self
+from typing import Any, BinaryIO, Protocol, Self
 
 from databricks.sdk.errors import NotFound
 from databricks.sdk.service.files import DirectoryEntry
@@ -88,9 +88,33 @@ def _copy_and_hash(source: BinaryIO, target: BinaryIO | None = None) -> str:
     return digest.hexdigest()
 
 
-def _check(actual: str, record: PeriodRecord, subject: str) -> None:
-    if actual != record.sha256:
-        raise ChecksumError(f"{subject} has SHA-256 {actual}, but its record has {record.sha256}")
+def _check(actual: str, expected: str, subject: str) -> None:
+    if actual != expected:
+        raise ChecksumError(f"{subject} has SHA-256 {actual}, but its record has {expected}")
+
+
+def _read_checked(files: Files, path: str, sha256: str, target: BinaryIO | None = None) -> None:
+    """Read ``path`` whole, into ``target`` if given; ``ChecksumError`` unless it has ``sha256``."""
+    with _open_remote(files, path) as stream:
+        _check(_copy_and_hash(stream, target), sha256, path)
+
+
+def _upload_with_record(
+    files: Files, data: Path, folder: str, fields: dict[str, Any], *, overwrite_record: bool
+) -> None:
+    """Replace the data in ``folder``, read it back, then write ``fields`` as its record.
+
+    Data read back with another SHA-256 than ``fields["sha256"]`` raises ``ChecksumError``, and
+    no record is written.
+    """
+    data_path = f"{folder}/{DATA_NAME}"
+    with data.open("rb") as handle:
+        files.upload(data_path, handle, overwrite=True)
+    _read_checked(files, data_path, fields["sha256"])
+    payload = json.dumps(fields, indent=2, sort_keys=True) + "\n"
+    files.upload(
+        f"{folder}/{RECORD_NAME}", io.BytesIO(payload.encode()), overwrite=overwrite_record
+    )
 
 
 def _is_published(files: Files, record_path: str) -> bool:
@@ -113,13 +137,11 @@ def _check_folder(folder: str, period: str) -> None:
     raise ValueError(f"{folder} is not a volume folder of period {period!r}")
 
 
-def _read_payload(files: Files, folder: str) -> bytes:
+def _read_payload(files: Files, folder: str) -> tuple[bytes, dict[str, Any]]:
+    """The bytes of the record in ``folder``, and the fields they hold."""
     with _open_remote(files, f"{folder}/{RECORD_NAME}") as stream:
-        return stream.read()
-
-
-def _parse_record(payload: bytes) -> PeriodRecord:
-    return PeriodRecord(**json.loads(payload))
+        payload = stream.read()
+    return payload, json.loads(payload)
 
 
 def read_record(files: Files, folder: str) -> PeriodRecord:
@@ -127,7 +149,8 @@ def read_record(files: Files, folder: str) -> PeriodRecord:
 
     An unpublished period raises ``NotFound``.
     """
-    return _parse_record(_read_payload(files, folder))
+    _, fields = _read_payload(files, folder)
+    return PeriodRecord(**fields)
 
 
 def _partitions(files: Files, folder: str, prefix: str) -> list[str]:
@@ -141,6 +164,15 @@ def _partitions(files: Files, folder: str, prefix: str) -> list[str]:
         for entry in entries
         if entry.is_directory and entry.name and entry.name.startswith(prefix)
     ]
+
+
+def _with_record(files: Files, folders: dict[str, str]) -> list[str]:
+    """The periods in ``folders``, a folder by period, whose folder has a record, sorted."""
+    return sorted(
+        period
+        for period, folder in folders.items()
+        if _is_published(files, f"{folder}/{RECORD_NAME}")
+    )
 
 
 def _on_time_folders(files: Files) -> dict[str, str]:
@@ -165,11 +197,7 @@ def published_periods(files: Files, source: str) -> list[str]:
     else:
         periods = _partitions(files, f"{VOLUME_ROOT}/{source}", "period=")
         folders = {period: volume_dir(source, period) for period in periods}
-    return sorted(
-        period
-        for period, folder in folders.items()
-        if _is_published(files, f"{folder}/{RECORD_NAME}")
-    )
+    return _with_record(files, folders)
 
 
 def upload_data_file(
@@ -191,18 +219,12 @@ def upload_data_file(
     an ``overwrite``, the earlier record then no longer matches the data and downloads refuse it.
     """
     _check_folder(folder, record.period)
-    data_path = f"{folder}/{DATA_NAME}"
     record_path = f"{folder}/{RECORD_NAME}"
     published = replace(record, file=DATA_NAME)
-    _check(_sha256(data), published, str(data))
+    _check(_sha256(data), published.sha256, str(data))
     if not overwrite and _is_published(files, record_path):
         raise FileExistsError(f"{record_path} already exists; pass overwrite=True to replace it")
-    with data.open("rb") as handle:
-        files.upload(data_path, handle, overwrite=True)
-    with _open_remote(files, data_path) as stream:
-        _check(_copy_and_hash(stream), published, data_path)
-    payload = json.dumps(asdict(published), indent=2, sort_keys=True) + "\n"
-    files.upload(record_path, io.BytesIO(payload.encode()), overwrite=overwrite)
+    _upload_with_record(files, data, folder, asdict(published), overwrite_record=overwrite)
     logger.info("Uploaded %s to %s", published.period, folder)
     return published
 
@@ -213,13 +235,13 @@ def download_data_file(files: Files, folder: str, destination: Path) -> PeriodRe
     Local files are put in place only when the data matches the record's checksum; otherwise
     ``ChecksumError`` is raised. A period without a record raises ``NotFound``.
     """
-    payload = _read_payload(files, folder)
-    record = _parse_record(payload)
+    payload, fields = _read_payload(files, folder)
+    record = PeriodRecord(**fields)
     destination.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination) as temporary:
         data = Path(temporary) / DATA_NAME
-        with _open_remote(files, f"{folder}/{DATA_NAME}") as stream, data.open("wb") as target:
-            _check(_copy_and_hash(stream, target), record, f"{folder}/{DATA_NAME}")
+        with data.open("wb") as target:
+            _read_checked(files, f"{folder}/{DATA_NAME}", record.sha256, target)
         record_file = Path(temporary) / RECORD_NAME
         record_file.write_bytes(payload)
         os.replace(data, destination / DATA_NAME)

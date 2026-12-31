@@ -5,8 +5,6 @@ to, so a table is read only when its file matches. Local files live only in a te
 Databricks errors pass through unchanged.
 """
 
-import io
-import json
 import logging
 import tempfile
 from collections.abc import Sequence
@@ -20,14 +18,12 @@ from databricks.sdk.errors import NotFound
 from airline_research.ingestion.common.manifest import _sha256
 from airline_research.storage import (
     DATA_NAME,
-    RECORD_NAME,
-    ChecksumError,
     Files,
-    _copy_and_hash,
-    _is_published,
-    _open_remote,
     _partitions,
+    _read_checked,
     _read_payload,
+    _upload_with_record,
+    _with_record,
 )
 from airline_research.util import parquet_tables
 from airline_research.util.paths import (
@@ -75,7 +71,6 @@ def save_table(
     data, so reads raise ``ChecksumError`` until the table is saved again.
     """
     topic = _topic(folder)
-    data_path = f"{folder}/{DATA_NAME}"
     with tempfile.TemporaryDirectory() as temporary:
         data = parquet_tables.write_table(frame, topic, _TABLE, base_dir=Path(temporary))
         record = TableRecord(
@@ -85,12 +80,7 @@ def save_table(
             inputs=tuple(inputs),
             saved_at=datetime.now(UTC).isoformat(timespec="seconds"),
         )
-        with data.open("rb") as handle:
-            files.upload(data_path, handle, overwrite=True)
-    with _open_remote(files, data_path) as stream:
-        _check(_copy_and_hash(stream), record, data_path)
-    payload = json.dumps(asdict(record), indent=2, sort_keys=True) + "\n"
-    files.upload(f"{folder}/{RECORD_NAME}", io.BytesIO(payload.encode()), overwrite=True)
+        _upload_with_record(files, data, folder, asdict(record), overwrite_record=True)
     logger.info("Saved %d rows to %s", record.rows, folder)
     return record
 
@@ -103,12 +93,11 @@ def read_table(files: Files, folder: str) -> pd.DataFrame:
     """
     topic = _topic(folder)
     record = read_table_record(files, folder)
-    data_path = f"{folder}/{DATA_NAME}"
     with tempfile.TemporaryDirectory() as temporary:
         data = Path(temporary) / topic / DATA_NAME
         data.parent.mkdir(parents=True)
-        with _open_remote(files, data_path) as stream, data.open("wb") as target:
-            _check(_copy_and_hash(stream, target), record, data_path)
+        with data.open("wb") as target:
+            _read_checked(files, f"{folder}/{DATA_NAME}", record.sha256, target)
         return parquet_tables.read_table(topic, _TABLE, base_dir=Path(temporary))
 
 
@@ -117,7 +106,7 @@ def read_table_record(files: Files, folder: str) -> TableRecord:
 
     A table never saved raises ``NotFound``.
     """
-    fields = json.loads(_read_payload(files, folder))
+    _, fields = _read_payload(files, folder)
     inputs = tuple(TableInput(**item) for item in fields.pop("inputs"))
     return TableRecord(**fields, inputs=inputs)
 
@@ -132,11 +121,11 @@ def changed_inputs(files: Files, record: TableRecord) -> list[TableInput]:
     changed = []
     for item in record.inputs:
         try:
-            payload = _read_payload(files, item.folder)
+            _, fields = _read_payload(files, item.folder)
         except NotFound:
             changed.append(item)
             continue
-        if json.loads(payload)["sha256"] != item.sha256:
+        if fields["sha256"] != item.sha256:
             changed.append(item)
     return changed
 
@@ -147,16 +136,7 @@ def saved_periods(files: Files, source: str) -> list[str]:
     A table with no saved period has none.
     """
     periods = _partitions(files, cleaned_table_dir(source), "period=")
-    return sorted(
-        period
-        for period in periods
-        if _is_published(files, f"{cleaned_table_dir(source, period)}/{RECORD_NAME}")
-    )
-
-
-def _check(actual: str, record: TableRecord, subject: str) -> None:
-    if actual != record.sha256:
-        raise ChecksumError(f"{subject} has SHA-256 {actual}, but its record has {record.sha256}")
+    return _with_record(files, {period: cleaned_table_dir(source, period) for period in periods})
 
 
 def _topic(folder: str) -> str:

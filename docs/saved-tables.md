@@ -69,12 +69,14 @@ A save is refused, and nothing is uploaded, when:
 - Parquet cannot hold the table unchanged.
 
 Saving a table again replaces it in place; no earlier version is kept. The data
-is uploaded first, read back and checked, and `record.json` is written last.
+is uploaded first, read back and checked, and `record.json` is written last. If
+the data read back does not match what was uploaded, the save fails and writes no
+record. The table then cannot be read until it is saved again.
 
 A read is refused when the folder has no record, or when the SHA-256 of the data
-differs from the `sha256` in the record. So a save that stops after replacing
-the data but before writing the new record can leave a table that cannot be read
-until it is saved again.
+differs from the `sha256` in the record. So a save that stops for any other
+reason after replacing the data but before writing the new record can also leave
+a table that cannot be read until it is saved again.
 
 ## Changed inputs
 
