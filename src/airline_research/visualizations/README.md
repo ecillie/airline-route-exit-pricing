@@ -1,7 +1,8 @@
 # Reports
 
-`visualize` redraws reports from files already on disk. It runs no model and
-downloads nothing.
+`visualize` redraws reports without running a model. Every report except
+[`airports`](#airport-locations) reads files already on disk and downloads
+nothing.
 
 ```bash
 uv run airline-research visualize
@@ -19,17 +20,26 @@ saved [robustness check](../robustness/README.md) tables, and `scoring` and
 | `route_exits` | Saved exit events and their run settings in `data/models/route_exits/` | `airline_route_exits.txt` and `route_exit_summary_tables.xlsx`; operator-level names end in `_operating` |
 | `scoring` | Carrier-year measures in `data/cleaned/business_model/`; score tables and run settings in `data/models/business_model/` | `business_model_spectrum/business_model_spectrum.xlsx` and `diagnostics.json` |
 | `robustness_figures` | Event study, spillover and specification stability tables in `data/models/ulcc/robustness_checks/` | PNG files in `ulcc/robustness_checks/` |
-| `airports` | `data/raw/t100/`, `data/raw/db1b/` and the BTS master table in `data/raw/airports/` | `airport_locations.xlsx` and `airport_locations_diagnostics.json` |
+| `airports` | T-100, DB1B and the airport master table from [Databricks](#airport-locations) | `airport_locations.xlsx` and `airport_locations_diagnostics.json` |
 | `thesis_construction` | `route_carrier_quarters` and `passengers_by_quarter` in `data/cleaned/thesis_construction/`; `event_study` in `data/models/thesis_construction/` | `parallel_trends.png`, `passengers_by_quarter.png` and `event_study.png` in `thesis_construction/` |
 
 ## Airport locations
 
 The `airports` report runs only when asked for by name; a plain `visualize`
-leaves it out. It reads raw data, so fetch that first with `ingest`.
+leaves it out. Log in to Databricks first with `databricks auth login`, and run
+it again if the login has expired.
 
 ```bash
 uv run airline-research visualize --only airports
 ```
+
+It copies every published T-100 year and DB1B quarter, and the airport master
+table, from `/Volumes/workspace/raw/bts` into a temporary folder that is removed
+afterwards. That is about 2 GB.
+
+A missing period stops the report, which then names the `ingest` command to run.
+It needs the same periods [`clean` requires](../cleaning/README.md#raw-data).
+The workbook and diagnostics name the files' location in Databricks.
 
 ## Thesis figures
 

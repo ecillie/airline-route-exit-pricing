@@ -1,4 +1,4 @@
-"""Which sources each cleaning topic needs, when one is complete, and fetching them."""
+"""The sources of each cleaning topic and the airport report: completeness and fetching."""
 
 from collections import Counter
 from collections.abc import Iterator
@@ -69,6 +69,7 @@ def test_each_topic_needs_the_sources_of_the_readme_table():
         "ulcc": {"t100", "db1b"},
         "business_model": {"t100", "db1b", "on_time", "p12", "p6", "p10", "b43", "custom"},
         "thesis_construction": {"db1b", "t100_mark", "gdp", "jet_fuel"},
+        "airports": {"t100", "db1b", "airports"},
     }
 
 
@@ -482,3 +483,64 @@ def test_months_after_2025_12_are_fetched_too(tmp_path: Path) -> None:
     with open_raw_sources(["route_exits"], files=files) as sources:
         with sources.topic("route_exits") as root:
             assert sorted(read_manifest(root / "on_time")) == months
+
+
+def airport_volume(tmp_path: Path, **others: list[str]) -> CountingFiles:
+    sources = {"t100": YEARS, "db1b": DB1B_QUARTERS, "airports": ["master"]}
+    return volume(tmp_path, **{**sources, **others})
+
+
+def test_the_airport_report_gets_its_three_sources_in_a_temporary_folder(tmp_path: Path) -> None:
+    years, quarters = ["2019", *YEARS], [*DB1B_QUARTERS, "2025Q3"]
+    files = airport_volume(tmp_path, t100=years, db1b=quarters)
+
+    with open_raw_sources(["airports"], files=files) as sources:
+        with sources.topic("airports") as root:
+            assert fetched(root) == {"t100", "db1b", "airports"}
+            assert sorted(read_manifest(root / "t100")) == years
+            assert sorted(read_manifest(root / "db1b")) == quarters
+            assert sorted(read_manifest(root / "airports")) == ["master"]
+
+    assert not root.exists()
+
+
+@pytest.mark.parametrize(
+    ("source", "published", "message"),
+    [
+        ("airports", [], missing_error("airports", "master")),
+        ("t100", YEARS[1:], missing_error("t100", "2021")),
+        ("db1b", DB1B_QUARTERS[:-1], missing_error("db1b", "2025Q2")),
+    ],
+    ids=["no master table", "no T-100 year", "no DB1B quarter"],
+)
+def test_an_incomplete_volume_fails_the_airport_report_before_it_fetches(
+    tmp_path: Path, source: str, published: list[str], message: str
+) -> None:
+    files = airport_volume(tmp_path, **{source: published})
+
+    with open_raw_sources(["airports"], files=files) as sources:
+        with pytest.raises(IncompleteSourceError) as raised:
+            with sources.topic("airports"):
+                pytest.fail("the block must not run")
+
+    assert str(raised.value) == message
+    assert files.data_downloads() == {}
+
+
+def test_a_login_failure_of_the_airport_report_offers_no_local_files(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = MagicMock()
+    client.config.profile = "work"
+    client.files.list_directory_contents.side_effect = PermissionError("token expired")
+    monkeypatch.setattr("databricks.sdk.WorkspaceClient", lambda: client)
+
+    with pytest.raises(VolumeAccessError) as raised:
+        with open_raw_sources(["airports"]):
+            pytest.fail("the block must not run")
+
+    assert str(raised.value) == (
+        f"Cannot read {VOLUME_ROOT}, so no raw data was fetched. "
+        "If the login has expired, run `databricks auth login --profile work`. "
+        "Databricks said: token expired"
+    )
