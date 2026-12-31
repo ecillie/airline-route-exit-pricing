@@ -3,8 +3,9 @@
 This is where this repository saves the cleaned tables and datasets it derives
 from the [shared raw data](shared-raw-data.md), and what it records about each.
 
-Only this repository writes and reads these volumes. Nothing saves tables here
-yet: the cleaning steps D6 (#75) and D7 (#76) will.
+Only this repository writes and reads these volumes. It can save the
+[cleaned flight and fare tables](#cleaned-flight-and-fare-tables) here. The
+tables of the cleaning step D7 (#76) are not saved: nothing saves them yet.
 
 ## Location and layout
 
@@ -39,6 +40,50 @@ datasets/
 
 The names `<source>`, `<p>`, `<dataset>` and `<table>` use only letters, digits,
 `_` and `-`. No record covers all the periods of a table together.
+
+## Cleaned flight and fare tables
+
+The `clean --only` command with a source name saves these four large tables in
+`cleaned/`, with one cleaned table for each raw period. The
+[cleaning README](../src/airline_research/cleaning/README.md#saving-flight-and-fare-tables)
+gives the commands and says when a period is skipped or refused.
+
+| Table | One period is | Published raw periods on 2026-12-31 | Columns |
+| --- | --- | --- | --- |
+| `on_time` | a month | 70 months, 2021-01 to 2026-10 | 12, listed below |
+| `t100` | a year | 5 years, 2021 to 2025 | Every raw column, under the names in the [T-100 cleaner](../src/airline_research/cleaning/t100/cleaner.py) |
+| `t100_mark` | a year | 3 years, 2021 to 2023 | Every raw column, under the names in the [T-100 cleaner](../src/airline_research/cleaning/t100/cleaner.py) |
+| `db1b` | a quarter | 18 quarters, 2021Q1 to 2025Q2 | Every raw column, under the names in the [DB1B cleaner](../src/airline_research/cleaning/db1b/cleaner.py) |
+
+A published raw period is not necessarily saved here yet.
+
+The columns of `on_time` are `year`, `month`, `marketing_carrier`,
+`operating_carrier`, `origin`, `dest`, `dep_delay_new`, `dep_del15`,
+`arr_delay_new`, `arr_del15`, `cancelled` and `diverted`.
+
+### Text columns are categories
+
+Every text column is stored as a pandas category. Watch for two traps:
+
+| Trap | Remedy |
+| --- | --- |
+| Grouping by a category can add rows for codes that are absent from the data | Pass `observed=True` to `groupby` |
+| `pd.concat` of periods with different categories gives plain text | Convert the column back with `astype("category")`, or use `pandas.api.types.union_categoricals` |
+
+### Trial save
+
+One period of each source was saved on 2026-12-31 from a 16 GB Mac. Each time
+covers downloading, cleaning, uploading and checking the period. All four read
+back with the row count of the raw file.
+
+| Table | Period | Rows | Columns | Size | Time |
+| --- | --- | --- | --- | --- | --- |
+| `db1b` | 2025Q2 | 8,450,420 | 41 | 114.7 MB | 78 s |
+| `on_time` | 2026-10 | 686,950 | 12 | 1.8 MB | 11 s |
+| `t100` | 2022 | 408,432 | 45 | 12.7 MB | 7 s |
+| `t100_mark` | 2022 | 249,808 | 36 | 7.0 MB | 5 s |
+
+The DB1B quarter used 2.9 GB of memory at its peak.
 
 ## record.json
 

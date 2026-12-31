@@ -57,6 +57,44 @@ one folder per source.
 
 A plain `clean` leaves out `thesis_construction`; it runs only when named.
 
+## Saving flight and fare tables
+
+These commands save the cleaned table of each published raw period in
+Databricks. They need the same [login](#raw-data) and do not work with
+`--local-only`.
+
+```bash
+uv run airline-research clean --only on_time
+uv run airline-research clean --only t100
+uv run airline-research clean --only t100_mark
+uv run airline-research clean --only db1b
+```
+
+[Saved tables](../../../docs/saved-tables.md#cleaned-flight-and-fare-tables)
+describes where they go and what they hold.
+
+A saved period is skipped while its raw data has not changed. A change to the
+cleaning code does not count, so use `--force` after one to save the periods
+again:
+
+```bash
+uv run airline-research clean --only db1b --force
+```
+
+A period is refused, and not saved, when:
+
+- an origin, destination or carrier code is blank or missing,
+- a raw row of `on_time`, `t100` or `t100_mark` is an exact duplicate, or
+- a `db1b` market ID repeats.
+
+The other periods are still saved. The command then fails and names the refused
+periods. It also fails and names any gap: a period missing between the first and
+the last published one.
+
+One fault of the raw data is corrected first, so it is not refused. In each 2022
+file of `t100` and `t100_mark`, 24 rows of Air Choice One (`3E`), July to
+December, have no carrier details. They get those of its January to June rows.
+
 ## Defaults
 
 | Topic | Default |
