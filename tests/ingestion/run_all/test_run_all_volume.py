@@ -39,7 +39,7 @@ def files_under(folder):
     return sorted(str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file())
 
 
-def test_every_source_is_published_and_only_the_custom_one_stays_on_disk(tmp_path):
+def test_every_source_is_published_and_only_the_custom_csv_stays_on_disk(tmp_path):
     files = FakeFiles()
     write_cbd_csv(tmp_path)
 
@@ -48,7 +48,7 @@ def test_every_source_is_published_and_only_the_custom_one_stays_on_disk(tmp_pat
     assert fetched == PERIODS
     for name in ORDER:
         assert storage.published_periods(files, name) == PERIODS[name]
-    assert {path.split("/")[0] for path in files_under(tmp_path)} == {"custom"}
+    assert files_under(tmp_path) == ["custom/airport_cbd_distances.csv"]
 
 
 def test_a_second_run_requests_nothing_the_volume_has(tmp_path):
@@ -62,8 +62,8 @@ def test_a_second_run_requests_nothing_the_volume_has(tmp_path):
     fetched = run_all(raw_folder=tmp_path, session=session, volume=files)
 
     assert session.ran == []
-    assert fetched == {**{name: [] for name in ORDER}, "custom": PERIODS["custom"]}
-    assert {path.split("/")[0] for path in files_under(tmp_path)} == {"custom"}
+    assert fetched == {name: [] for name in ORDER}
+    assert files_under(tmp_path) == ["custom/airport_cbd_distances.csv"]
 
 
 def test_the_years_given_limit_what_is_published(tmp_path):

@@ -1,9 +1,10 @@
 """Run every ingestion source in order, or one named source."""
 
 import logging
+import tempfile
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 
@@ -289,9 +290,38 @@ def _publish_periods(
     return sorted(published - set(uploaded))
 
 
+def _publish_custom(volume: storage.Files, folder: Path, uploaded: list[str]) -> list[str]:
+    """Publish the CBD CSV in ``folder``, converted in a temporary folder; return what was reused.
+
+    The volume copy is replaced when its data differs from the conversion. Without the CSV, a
+    published period is reused and an unpublished one raises ``FileNotFoundError``.
+    """
+    csv_path = folder / CBD_CSV_NAME
+    published = CBD_PERIOD in storage.published_periods(volume, "custom")
+    target = volume_dir("custom", CBD_PERIOD)
+    if not csv_path.is_file():
+        if not published:
+            raise FileNotFoundError(f"No CBD distances CSV; expected it at {csv_path}")
+        logger.info("No CBD distances CSV; keeping the volume copy")
+        return [CBD_PERIOD]
+    with tempfile.TemporaryDirectory() as temporary:
+        converted = Path(temporary)
+        custom.ingest_custom(csv_path, converted)
+        # The recorded url is relative to the temporary folder, so give the plain name.
+        record = replace(read_manifest(converted)[CBD_PERIOD], url=CBD_CSV_NAME)
+        if published and storage.read_record(volume, target).sha256 == record.sha256:
+            return [CBD_PERIOD]
+        storage.upload_data_file(
+            volume, converted / record.file, record, target, overwrite=published
+        )
+    uploaded.append(CBD_PERIOD)
+    return []
+
+
 def _publish_source(
     volume: storage.Files,
     name: str,
+    folder: Path,
     *,
     start_year: int | None,
     end_year: int | None,
@@ -311,6 +341,8 @@ def _publish_source(
             session=session,
             force=force,
         )
+    elif name == "custom":
+        publish = partial(_publish_custom, volume, folder, uploaded)
     else:
         wanted = _wanted_periods(name, start_year=start_year, end_year=end_year)
         publish = partial(
@@ -332,14 +364,6 @@ def _volume_sources(name: str) -> list[str]:
     return list(INPUTS) if name == RUNNER else [name]
 
 
-def _differing_from_volume(volume: storage.Files, folder: Path) -> list[str]:
-    """The CBD period, if it is published with data other than what ``folder`` records."""
-    if CBD_PERIOD not in storage.published_periods(volume, "custom"):
-        return []
-    published = storage.read_record(volume, volume_dir("custom", CBD_PERIOD))
-    return [] if read_manifest(folder)[CBD_PERIOD].sha256 == published.sha256 else [CBD_PERIOD]
-
-
 def _sync_source(
     name: str,
     ingest: Callable[..., list[str]],
@@ -350,15 +374,11 @@ def _sync_source(
 ) -> list[str]:
     """Run one source between restoring its folders from the volume and publishing them."""
     sources = _volume_sources(name)
-    # A present CBD CSV decides the data, so the volume copy is neither restored nor compared.
-    from_csv = name == "custom" and (root / name / CBD_CSV_NAME).is_file()
-    skip = [CBD_PERIOD] if from_csv else []
     for source in sources:
-        volume_sync.restore(volume, source, root / source, skip=skip)
+        volume_sync.restore(volume, source, root / source)
     fetched = _ingest_source(name, ingest, root / name, session=session)
-    forced = _differing_from_volume(volume, root / name) if from_csv else []
     for source in sources:
-        volume_sync.publish(volume, source, root / source, forced=forced)
+        volume_sync.publish(volume, source, root / source)
     return fetched
 
 
@@ -378,24 +398,26 @@ def run_all(
     returns its periods as ``source/period``. It does not take ``force``.
 
     Every other source writes to ``raw_folder / name``. The custom source reads its CSV from its own
-    folder and reconverts it on every run; without the CSV it keeps the Parquet already there.
-    An unknown ``source`` raises ``ValueError``.
+    folder; without a volume it reconverts it on every run, and without the CSV it keeps the
+    Parquet already there. An unknown ``source`` raises ``ValueError``.
 
     ``start_year`` and ``end_year`` limit the periods of a named source; the one not given stays
     at the source's default. They raise ``ValueError`` for a source without periods. ``force``
     downloads again what is already on disk.
 
-    With ``volume``, every source but ``custom`` and ``thesis_construction`` keeps nothing under
-    ``raw_folder`` and ignores the files already there: each period the volume lacks is
-    downloaded into a temporary folder, uploaded and deleted before the next one starts. With
-    ``force`` published periods are downloaded again and replaced, and one whose download fails
-    keeps its volume copy. ``gdp`` is also replaced when its published file is for another as-of
-    date. The periods returned are those uploaded.
+    With ``volume``, every source but ``thesis_construction`` keeps nothing it downloads or
+    converts under ``raw_folder`` and ignores such files already there: each period the volume
+    lacks is downloaded into a temporary folder, uploaded and deleted before the next one starts.
+    With ``force`` published periods are downloaded again and replaced, and one whose download
+    fails keeps its volume copy. ``gdp`` is also replaced when its published file is for another
+    as-of date. The periods returned are those uploaded.
 
-    ``custom`` and ``thesis_construction`` first restore the periods published in the volume that
-    are missing on disk, then publish those the volume lacks; ``thesis_construction`` does this
-    for the folders of its inputs. With the CBD CSV present, its conversion replaces a differing
-    volume copy without ``force``; the CSV itself is not uploaded.
+    With ``volume``, ``custom`` converts its CSV in a temporary folder and uploads it when the
+    volume lacks it or has other data; ``force`` changes nothing here. The CSV is left as it is
+    and is not uploaded. Without the CSV the volume copy is kept.
+
+    ``thesis_construction`` first restores the periods of its inputs that are published in the
+    volume and missing on disk, then publishes those the volume lacks.
 
     A network or bad-response error is tried ``ATTEMPTS`` times. A source that fails does not
     stop the later ones; ``IngestError`` is raised once all have run.
@@ -415,10 +437,11 @@ def run_all(
     for name in names:
         with log_context(service="ingestion", service_type=name):
             try:
-                if volume is not None and name not in ("custom", RUNNER):
+                if volume is not None and name != RUNNER:
                     fetched[name] = _publish_source(
                         volume,
                         name,
+                        root / name,
                         start_year=start_year,
                         end_year=end_year,
                         session=session,
