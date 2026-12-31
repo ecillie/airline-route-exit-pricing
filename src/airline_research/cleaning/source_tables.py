@@ -7,6 +7,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
+from .carrier_corrections import correct_carriers
 from .db1b.cleaner import _CLEANED as _DB1B_NAMES
 from .on_time.cleaner import _CLEANED as _ON_TIME_NAMES
 from .t100.cleaner import _CLEANED as _T100_NAMES
@@ -38,7 +39,7 @@ def clean_period(source: str, period: str, data: Path) -> pd.DataFrame:
     """Return the cleaned table of one period, read from its raw Parquet file ``data``.
 
     Every raw row is kept. Text columns are categories. On-Time keeps the columns in use; the
-    other sources keep every column.
+    other sources keep every column. Known carrier faults of the raw data are corrected first.
 
     Raises:
         FaultyPeriodError: A code is blank or missing, or a row is repeated.
@@ -46,7 +47,7 @@ def clean_period(source: str, period: str, data: Path) -> pd.DataFrame:
     if source not in SOURCES:
         raise ValueError(f"Unknown source: {source!r}")
     # ParquetFile, so that no folder name is taken for a partition.
-    table = pq.ParquetFile(data).read()
+    table = correct_carriers(source, period, pq.ParquetFile(data).read())
     _check_codes(source, period, table)
     _check_repeats(source, period, table)
     return _convert(source, table)
