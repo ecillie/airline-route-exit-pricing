@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
+from databricks.sdk.errors import NotFound
 
 from airline_research.ingestion.common.manifest import _sha256
 from airline_research.storage import (
@@ -23,7 +24,9 @@ from airline_research.storage import (
     ChecksumError,
     Files,
     _copy_and_hash,
+    _is_published,
     _open_remote,
+    _partitions,
     _read_payload,
 )
 from airline_research.util import parquet_tables
@@ -117,6 +120,38 @@ def read_table_record(files: Files, folder: str) -> TableRecord:
     fields = json.loads(_read_payload(files, folder))
     inputs = tuple(TableInput(**item) for item in fields.pop("inputs"))
     return TableRecord(**fields, inputs=inputs)
+
+
+def changed_inputs(files: Files, record: TableRecord) -> list[TableInput]:
+    """The inputs of ``record``, in recorded order, that differ from what they were when saved.
+
+    An input has changed when its folder has no ``record.json`` or one with another SHA-256.
+    Only records are downloaded. A raw period published since the save is not reported,
+    because it is not among the recorded inputs.
+    """
+    changed = []
+    for item in record.inputs:
+        try:
+            payload = _read_payload(files, item.folder)
+        except NotFound:
+            changed.append(item)
+            continue
+        if json.loads(payload)["sha256"] != item.sha256:
+            changed.append(item)
+    return changed
+
+
+def saved_periods(files: Files, source: str) -> list[str]:
+    """The periods of the cleaned table of ``source`` that have a record, sorted.
+
+    A table with no saved period has none.
+    """
+    periods = _partitions(files, cleaned_table_dir(source), "period=")
+    return sorted(
+        period
+        for period in periods
+        if _is_published(files, f"{cleaned_table_dir(source, period)}/{RECORD_NAME}")
+    )
 
 
 def _check(actual: str, record: TableRecord, subject: str) -> None:
