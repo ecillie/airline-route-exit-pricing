@@ -29,6 +29,25 @@ def full_row(source: str, **changes: object) -> dict:
 
 
 FAULTY = full_row("t100", ORIGIN=" ")
+SINGLE_FILE_SOURCES = [
+    ("airports", "master"),
+    ("gdp", "gdp"),
+    ("jet_fuel", "jet_fuel"),
+    ("custom", "airport_cbd_distances"),
+]
+# A new value for each single-file source, and a key each of them refuses.
+CHANGES = {
+    "airports": {"AIRPORT": "LAX"},
+    "gdp": {"gdp": 23000.5},
+    "jet_fuel": {"jet_fuel_price": 2.5},
+    "custom": {"airport": "LAX"},
+}
+BLANK_KEYS = {
+    "airports": {"AIRPORT_SEQ_ID": None},
+    "gdp": {"observation_date": None},
+    "jet_fuel": {"observation_date": None},
+    "custom": {"carrier": " "},
+}
 
 
 def raw_folder(source: str, period: str) -> str:
@@ -83,6 +102,90 @@ def test_each_published_period_is_saved_with_the_raw_data_it_was_built_from(
         assert table_storage.read_table_record(files, folder).inputs == (
             table_storage.TableInput(folder=raw_folder(source, period), sha256=sha256),
         )
+
+
+@pytest.mark.parametrize(("source", "period"), SINGLE_FILE_SOURCES)
+def test_a_single_file_source_is_saved_as_one_table_in_its_folder(
+    tmp_path: Path, source: str, period: str
+) -> None:
+    files = FakeFiles()
+    sha256 = publish(files, tmp_path, period, source=source)
+    before = set(files.stored)
+
+    assert save_source(source, files=files) == [period]
+
+    folder = cleaned_table_dir(source)
+    assert set(files.stored) - before == {f"{folder}/data.parquet", f"{folder}/record.json"}
+    assert len(table_storage.read_table(files, folder)) == 1
+    assert table_storage.read_table_record(files, folder).inputs == (
+        table_storage.TableInput(folder=raw_folder(source, period), sha256=sha256),
+    )
+
+
+@pytest.mark.parametrize(("source", "period"), SINGLE_FILE_SOURCES)
+def test_a_single_table_is_written_again_only_when_changed_or_forced(
+    tmp_path: Path, source: str, period: str
+) -> None:
+    files = FakeFiles()
+    publish(files, tmp_path, period, source=source)
+    save_source(source, files=files)
+
+    assert save_source(source, files=files) == []
+    assert save_source(source, force=True, files=files) == [period]
+
+    changed = full_row(source, **CHANGES[source])
+    sha256 = publish(files, tmp_path, period, source=source, row=changed)
+
+    assert save_source(source, files=files) == [period]
+    record = table_storage.read_table_record(files, cleaned_table_dir(source))
+    assert [item.sha256 for item in record.inputs] == [sha256]
+
+
+@pytest.mark.parametrize(("source", "period"), SINGLE_FILE_SOURCES)
+def test_a_refused_single_file_is_an_error_and_leaves_no_table(
+    tmp_path: Path, source: str, period: str
+) -> None:
+    files = FakeFiles()
+    publish(files, tmp_path, period, source=source, row=full_row(source, **BLANK_KEYS[source]))
+    before = dict(files.stored)
+
+    with pytest.raises(SaveError) as caught:
+        save_source(source, files=files)
+
+    assert list(caught.value.failures) == [period]
+    assert isinstance(caught.value.failures[period], FaultyPeriodError)
+    assert caught.value.missing == []
+    assert caught.value.saved == []
+    assert files.stored == before
+
+
+@pytest.mark.parametrize("source", ["p12", "p6", "p10", "b43"])
+def test_a_yearly_source_is_saved_per_year_and_a_missing_year_is_named(
+    tmp_path: Path, source: str
+) -> None:
+    files = FakeFiles()
+    years = ["2020", "2022"]
+    for year in years:
+        publish(files, tmp_path, year, source=source, row=full_row(source, YEAR=int(year)))
+
+    with pytest.raises(SaveError) as caught:
+        save_source(source, files=files)
+
+    assert caught.value.missing == ["2021"]
+    assert "2021" in str(caught.value)
+    assert caught.value.failures == {}
+    assert caught.value.saved == years
+    assert table_storage.saved_periods(files, source) == years
+    for year in years:
+        folder = cleaned_table_dir(source, year)
+        assert len(table_storage.read_table(files, folder)) == 1
+        record = table_storage.read_table_record(files, folder)
+        assert [item.folder for item in record.inputs] == [raw_folder(source, year)]
+
+    for force, written in ((False, []), (True, years)):
+        with pytest.raises(SaveError) as again:
+            save_source(source, force=force, files=files)
+        assert again.value.saved == written
 
 
 def test_a_period_with_empty_text_columns_is_saved(tmp_path: Path) -> None:

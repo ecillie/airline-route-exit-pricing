@@ -1,4 +1,4 @@
-"""``clean`` saves a flight or fare source only when ``--only`` names it."""
+"""``clean`` saves a source's tables only when ``--only`` names it."""
 
 from pathlib import Path
 from unittest.mock import MagicMock
