@@ -7,14 +7,13 @@ import pytest
 
 from airline_research.cleaning import run_all as cleaning
 from airline_research.cleaning import save_sources
+from airline_research.cleaning.source_tables import SOURCES
 from airline_research.cli import main
 from airline_research.ingestion import run_all as ingestion
 from airline_research.models import run_all as models
 from airline_research.robustness import run_all as robustness
 from airline_research.util.paths import raw_dir
 from airline_research.visualizations import run_all as visualizations
-
-SOURCES = ["on_time", "t100", "t100_mark", "db1b"]
 
 
 @pytest.fixture
@@ -71,6 +70,27 @@ def test_without_a_named_source_only_topics_are_cleaned(
 
     assert cleaned == [run]
     assert saves == []
+
+
+@pytest.mark.parametrize(
+    ("stage", "expected"),
+    [
+        ("ingest", "run only this topic --"),
+        ("clean", "run only this topic or source --"),
+        ("model", "run only this topic --"),
+        ("robustness", "run only this topic --"),
+        ("visualize", "run only this topic --"),
+    ],
+)
+def test_only_the_help_of_clean_offers_a_source(
+    stage: str, expected: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main([stage, "--help"])
+
+    assert exit_info.value.code == 0
+    # argparse wraps the help to the terminal width. The dashes start the next option.
+    assert expected in " ".join(capsys.readouterr().out.split())
 
 
 @pytest.mark.parametrize(

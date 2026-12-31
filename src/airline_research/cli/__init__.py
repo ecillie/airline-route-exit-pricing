@@ -152,7 +152,8 @@ def _build_parser(
             argv=argv,
             service=stage.service,
         )
-        stage_parser.add_argument("--only", choices=stage.topics, help="run only this topic")
+        only_help = "run only this topic or source" if name == "clean" else "run only this topic"
+        stage_parser.add_argument("--only", choices=stage.topics, help=only_help)
         if name == "clean":
             _add_local_only(stage_parser)
             # Read by topics/clean.py for --local-only.
@@ -227,9 +228,6 @@ def _run_stage(args: argparse.Namespace, module: ModuleType | None) -> None:
         try:
             if module is not None:
                 module.run(args)
-            # For a ``clean`` without its topic module; topics/clean.py normally handles it.
-            elif args.stage == "clean" and args.local_only:
-                cleaning.run_all(args.only, raw_folder=raw_dir())
             else:
                 stage.run_all(args.only)
         # A topic's parser.error and an interrupt end the command too.
