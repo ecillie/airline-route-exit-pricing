@@ -110,9 +110,9 @@ center.
 | `jet_fuel` | `observation_date`, `jet_fuel_price` |
 | `custom` | `carrier`, `carrier_name`, `year`, `airport`, `airport_rank`, `departures`, `distance_to_cbd_miles`, `notes`, `cbd_name`, `distance_method`, `source_url` |
 
-Blank text is missing in these eight tables. A blank or missing value in a key
-column, in `airport` of `airports`, in `gdp` of `gdp` or in `jet_fuel_price` of
-`jet_fuel` refuses the file instead.
+Blank text is saved as missing in these eight tables. A blank or missing value
+in a key column, in `airport` of `airports`, in `gdp` of `gdp` or in
+`jet_fuel_price` of `jet_fuel` refuses the file instead.
 
 ### First save
 

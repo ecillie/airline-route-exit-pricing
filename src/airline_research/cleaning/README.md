@@ -80,7 +80,7 @@ uv run airline-research clean --only custom
 `airports`, `gdp`, `jet_fuel` and `custom` have one raw file each and save one
 table. The other sources save one table for each published raw period.
 
-Saved tables describes where the
+The page on saved tables describes where the
 [flight and fare tables](../../../docs/saved-tables.md#cleaned-flight-and-fare-tables)
 and the
 [other tables](../../../docs/saved-tables.md#cleaned-tables-of-the-other-sources)
@@ -115,7 +115,8 @@ Any other blank text in these eight is saved as missing.
 The command then fails and names what it refused. The other periods of the
 source are still saved. It also fails and names any gap: a period missing between
 the first and the last published one. A source with no raw file in the raw volume
-is an error, and nothing of it is saved.
+is an error, and nothing of it is saved. The same holds for `airports`, `gdp`,
+`jet_fuel` or `custom` when a second raw file of it is published.
 
 One fault of the raw data is corrected first, so it is not refused. In each 2022
 file of `t100` and `t100_mark`, 24 rows of Air Choice One (`3E`), July to
