@@ -57,39 +57,65 @@ one folder per source.
 
 A plain `clean` leaves out `thesis_construction`; it runs only when named.
 
-## Saving flight and fare tables
+## Saving tables
 
-These commands save the cleaned table of each published raw period in
-Databricks. They need the same [login](#raw-data) and do not work with
-`--local-only`.
+These commands save the cleaned tables of one source in Databricks. They need
+the same [login](#raw-data) and do not work with `--local-only`.
 
 ```bash
 uv run airline-research clean --only on_time
 uv run airline-research clean --only t100
 uv run airline-research clean --only t100_mark
 uv run airline-research clean --only db1b
+uv run airline-research clean --only p12
+uv run airline-research clean --only p6
+uv run airline-research clean --only p10
+uv run airline-research clean --only b43
+uv run airline-research clean --only airports
+uv run airline-research clean --only gdp
+uv run airline-research clean --only jet_fuel
+uv run airline-research clean --only custom
 ```
 
-[Saved tables](../../../docs/saved-tables.md#cleaned-flight-and-fare-tables)
-describes where they go and what they hold.
+`airports`, `gdp`, `jet_fuel` and `custom` have one raw file each and save one
+table. The other sources save one table for each published raw period.
 
-A saved period is skipped while its raw data has not changed. A change to the
-cleaning code does not count, so use `--force` after one to save the periods
+Saved tables describes where the
+[flight and fare tables](../../../docs/saved-tables.md#cleaned-flight-and-fare-tables)
+and the
+[other tables](../../../docs/saved-tables.md#cleaned-tables-of-the-other-sources)
+go and what they hold.
+
+A saved table is skipped while its raw data has not changed. A change to the
+cleaning code does not count, so use `--force` after one to save the tables
 again:
 
 ```bash
 uv run airline-research clean --only db1b --force
 ```
 
-A period is refused, and not saved, when:
+A period of `on_time`, `t100`, `t100_mark` or `db1b` is refused, and not saved,
+when:
 
 - an origin, destination or carrier code is blank or missing,
 - a raw row of `on_time`, `t100` or `t100_mark` is an exact duplicate, or
 - a `db1b` market ID repeats.
 
-The other periods are still saved. The command then fails and names the refused
-periods. It also fails and names any gap: a period missing between the first and
-the last published one.
+A file of the other eight sources is refused, and not saved, when:
+
+- a value of its
+  [key](../../../docs/saved-tables.md#cleaned-tables-of-the-other-sources) is
+  blank or missing,
+- an airport code of `airports`, or a value of `gdp` or `jet_fuel`, is blank or
+  missing, or
+- a key repeats.
+
+Any other blank text in these eight is saved as missing.
+
+The command then fails and names what it refused. The other periods of the
+source are still saved. It also fails and names any gap: a period missing between
+the first and the last published one. A source with no raw file in the raw volume
+is an error, and nothing of it is saved.
 
 One fault of the raw data is corrected first, so it is not refused. In each 2022
 file of `t100` and `t100_mark`, 24 rows of Air Choice One (`3E`), July to
