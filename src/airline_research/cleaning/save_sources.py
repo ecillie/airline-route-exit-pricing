@@ -24,35 +24,30 @@ logger = logging.getLogger(__name__)
 
 
 class SaveError(RuntimeError):
-    """Some raw periods of a source were not saved, or the source lacks some or all of them.
+    """A source was not saved, or only in part.
 
     ``failures`` holds the error of each raw period that failed, ``missing`` the periods between
     the first and the last published one that are not published, and ``saved`` the periods that
-    this save wrote all the same. All three are empty when no raw file of the source is published.
+    this save wrote all the same. All three are empty when the source was refused as a whole.
+    The message is ``summary`` followed by each failed period and the missing ones.
     """
 
     def __init__(
         self,
-        source: str,
+        summary: str,
         *,
-        failures: dict[str, Exception],
-        missing: list[str],
-        saved: list[str],
-        unpublished: bool = False,
+        failures: dict[str, Exception] | None = None,
+        missing: Sequence[str] = (),
+        saved: Sequence[str] = (),
     ) -> None:
-        problems = [f"{period} failed: {error}" for period, error in failures.items()]
-        if missing:
-            problems.append(f"missing from the raw volume: {', '.join(missing)}")
-        if unpublished:
-            message = (
-                f"Nothing of {source} was saved; no raw file of it is published in the raw volume"
-            )
-        else:
-            message = f"Saving {source} was incomplete; {'; '.join(problems)}"
-        super().__init__(message)
-        self.failures = failures
-        self.missing = missing
-        self.saved = saved
+        self.failures = failures or {}
+        self.missing = list(missing)
+        self.saved = list(saved)
+        parts = [summary]
+        parts += [f"{period} failed: {error}" for period, error in self.failures.items()]
+        if self.missing:
+            parts.append(f"missing from the raw volume: {', '.join(self.missing)}")
+        super().__init__("; ".join(parts))
 
 
 def save_source(
@@ -71,16 +66,26 @@ def save_source(
 
     Raises:
         VolumeAccessError: The raw volume cannot be read; nothing was saved.
-        SaveError: No raw file of the source is published, and nothing was saved. Or a period
-            failed or was asked for but is not published, or a source with a period kind lacks a
-            period between its first and last; every other period was saved or skipped.
+        SaveError: No raw file of the source is published, or more than one of a source without
+            a period kind, and nothing was saved. Or a period failed or was asked for but is not
+            published, or a source with a period kind lacks a period between its first and last;
+            every other period was saved or skipped.
     """
     if source not in SOURCES:
         raise ValueError(f"Unknown source: {source!r}")
     files, listed = _list_published([source], files, stay_local=None)
     published = listed[source]
     if not published:
-        raise SaveError(source, failures={}, missing=[], saved=[], unpublished=True)
+        raise SaveError(
+            f"Nothing of {source} was saved; no raw file of it is published in the raw volume"
+        )
+    if source not in PERIOD_KINDS and len(published) > 1:
+        # All of them would go to the same table, each replacing the one before.
+        raise SaveError(
+            f"Nothing of {source} was saved; it has a single cleaned table, but "
+            f"{len(published)} raw files of it are published in the raw volume: "
+            f"{', '.join(published)}"
+        )
     missing: list[str] = []
     if source in PERIOD_KINDS:
         every = expand(PERIOD_KINDS[source], published[0], published[-1])
@@ -117,7 +122,9 @@ def save_source(
             logger.info("%s %s %s in %.1f s", outcome, source, period, time.monotonic() - started)
 
     if failures or missing:
-        raise SaveError(source, failures=failures, missing=missing, saved=saved)
+        raise SaveError(
+            f"Saving {source} was incomplete", failures=failures, missing=missing, saved=saved
+        )
     return saved
 
 

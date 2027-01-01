@@ -159,6 +159,32 @@ def test_a_refused_single_file_is_an_error_and_leaves_no_table(
     assert files.stored == before
 
 
+@pytest.mark.parametrize("named", [False, True], ids=["every period", "a named period"])
+@pytest.mark.parametrize("force", [False, True], ids=["unforced", "forced"])
+@pytest.mark.parametrize(("source", "period"), SINGLE_FILE_SOURCES)
+def test_a_second_raw_file_of_a_single_file_source_is_an_error(
+    tmp_path: Path, source: str, period: str, force: bool, named: bool
+) -> None:
+    files = FakeFiles()
+    publish(files, tmp_path, period, source=source)
+    save_source(source, files=files)
+    second = f"{period}_2"
+    publish(files, tmp_path, second, source=source, row=full_row(source, **CHANGES[source]))
+    before = dict(files.stored)
+
+    with pytest.raises(SaveError) as caught:
+        save_source(source, periods=[period] if named else None, force=force, files=files)
+
+    assert str(caught.value) == (
+        f"Nothing of {source} was saved; it has a single cleaned table, "
+        f"but 2 raw files of it are published in the raw volume: {period}, {second}"
+    )
+    assert caught.value.failures == {}
+    assert caught.value.missing == []
+    assert caught.value.saved == []
+    assert files.stored == before
+
+
 @pytest.mark.parametrize("source", ["p12", "p6", "p10", "b43"])
 def test_a_yearly_source_is_saved_per_year_and_a_missing_year_is_named(
     tmp_path: Path, source: str
@@ -270,11 +296,16 @@ def test_a_gap_alone_is_an_error(tmp_path: Path) -> None:
 
 def test_a_named_period_that_is_not_published_is_an_error(tmp_path: Path) -> None:
     files = FakeFiles()
-    publish(files, tmp_path, "2020")
+    for period in ("2020", "2022"):
+        publish(files, tmp_path, period)
 
     with pytest.raises(SaveError) as caught:
         save_source("t100", periods=["2020", "2024"], files=files)
 
+    assert str(caught.value) == (
+        "Saving t100 was incomplete; 2024 failed: 2024 is not published in the raw volume; "
+        "missing from the raw volume: 2021"
+    )
     assert list(caught.value.failures) == ["2024"]
     assert caught.value.saved == ["2020"]
 
@@ -329,8 +360,9 @@ def test_a_source_with_no_raw_file_is_an_error(tmp_path: Path, periods: list[str
     with pytest.raises(SaveError) as caught:
         save_source("t100", periods=periods, files=files)
 
-    assert "t100" in str(caught.value)
-    assert "no raw file of it is published in the raw volume" in str(caught.value)
+    assert str(caught.value) == (
+        "Nothing of t100 was saved; no raw file of it is published in the raw volume"
+    )
     assert caught.value.failures == {}
     assert caught.value.missing == []
     assert caught.value.saved == []
