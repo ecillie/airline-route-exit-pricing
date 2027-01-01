@@ -58,7 +58,8 @@ _CODES = {
     "t100_mark": _T100_CODES,
     "db1b": ("Origin", "Dest", "TkCarrier", "OpCarrier", "RPCarrier"),
 }
-# The columns that name one row, for the sources whose blank text also becomes missing.
+# The key columns, which together name one row. A blank key is refused; only other blank text of
+# these sources becomes missing.
 _FORM41_KEY = ("UNIQUE_CARRIER", "UNIQUE_CARRIER_ENTITY", "REGION", "YEAR", "QUARTER")
 _KEYS = {
     "p12": _FORM41_KEY,
