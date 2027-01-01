@@ -1,4 +1,7 @@
-"""Save the cleaned periods of one flight or fare source in the cleaned volume."""
+"""Save the cleaned tables of one source in the cleaned volume.
+
+A source with a period kind has one table per raw period; any other source has a single table.
+"""
 
 import logging
 import tempfile
@@ -6,6 +9,8 @@ import time
 import traceback
 from collections.abc import Sequence
 from pathlib import Path
+
+from databricks.sdk.errors import NotFound
 
 from .. import storage, table_storage
 from ..ingestion.common import volume_sync
@@ -19,28 +24,30 @@ logger = logging.getLogger(__name__)
 
 
 class SaveError(RuntimeError):
-    """Some periods of a source were not saved, or the source lacks some.
+    """A source was not saved, or only in part.
 
-    ``failures`` holds the error of each period that failed, ``missing`` the periods between the
-    first and the last published one that are not published, and ``saved`` the periods that this
-    save wrote all the same.
+    ``failures`` holds the error of each raw period that failed, ``missing`` the periods between
+    the first and the last published one that are not published, and ``saved`` the periods that
+    this save wrote all the same. All three are empty when the source was refused as a whole.
+    The message is ``summary`` followed by each failed period and the missing ones.
     """
 
     def __init__(
         self,
-        source: str,
+        summary: str,
         *,
-        failures: dict[str, Exception],
-        missing: list[str],
-        saved: list[str],
+        failures: dict[str, Exception] | None = None,
+        missing: Sequence[str] = (),
+        saved: Sequence[str] = (),
     ) -> None:
-        problems = [f"{period} failed: {error}" for period, error in failures.items()]
-        if missing:
-            problems.append(f"missing from the raw volume: {', '.join(missing)}")
-        super().__init__(f"Saving {source} was incomplete; {'; '.join(problems)}")
-        self.failures = failures
-        self.missing = missing
-        self.saved = saved
+        self.failures = failures or {}
+        self.missing = list(missing)
+        self.saved = list(saved)
+        parts = [summary]
+        parts += [f"{period} failed: {error}" for period, error in self.failures.items()]
+        if self.missing:
+            parts.append(f"missing from the raw volume: {', '.join(self.missing)}")
+        super().__init__("; ".join(parts))
 
 
 def save_source(
@@ -52,24 +59,44 @@ def save_source(
 ) -> list[str]:
     """Save the cleaned table of each published raw period of ``source``; return those saved.
 
-    A period already saved is skipped while its raw data is unchanged, unless ``force``.
+    A source without a period kind has one raw file and saves it as the source's single table.
+    A table already saved is skipped while its raw data is unchanged, unless ``force``.
     ``periods`` names the periods to save, by default every published one. ``files`` is the
     volume's files API, by default that of a new ``WorkspaceClient``.
 
     Raises:
         VolumeAccessError: The raw volume cannot be read; nothing was saved.
-        SaveError: A period failed or was asked for but is not published, or the source lacks a
-            period between its first and last. Every other period was saved or skipped.
+        SaveError: No raw file of the source is published, or more than one of a source without
+            a period kind, and nothing was saved. Or a period failed or was asked for but is not
+            published, or a source with a period kind lacks a period between its first and last;
+            every other period was saved or skipped.
     """
     if source not in SOURCES:
         raise ValueError(f"Unknown source: {source!r}")
     files, listed = _list_published([source], files, stay_local=None)
     published = listed[source]
-    missing = []
-    if published:
+    if not published:
+        raise SaveError(
+            f"Nothing of {source} was saved; no raw file of it is published in the raw volume"
+        )
+    if source not in PERIOD_KINDS and len(published) > 1:
+        # All of them would go to the same table, each replacing the one before.
+        raise SaveError(
+            f"Nothing of {source} was saved; it has a single cleaned table, but "
+            f"{len(published)} raw files of it are published in the raw volume: "
+            f"{', '.join(published)}"
+        )
+    missing: list[str] = []
+    if source in PERIOD_KINDS:
         every = expand(PERIOD_KINDS[source], published[0], published[-1])
         missing = sorted(set(every) - set(published))
-    saved_before = set() if force else set(table_storage.saved_periods(files, source))
+    if force:
+        saved_before = set()
+    elif source in PERIOD_KINDS:
+        saved_before = set(table_storage.saved_periods(files, source))
+    else:
+        # A single table is not listed among the periods; _is_current finds out if it exists.
+        saved_before = set(published)
 
     saved: list[str] = []
     failures: dict[str, Exception] = {}
@@ -95,13 +122,22 @@ def save_source(
             logger.info("%s %s %s in %.1f s", outcome, source, period, time.monotonic() - started)
 
     if failures or missing:
-        raise SaveError(source, failures=failures, missing=missing, saved=saved)
+        raise SaveError(
+            f"Saving {source} was incomplete", failures=failures, missing=missing, saved=saved
+        )
     return saved
 
 
 def _is_current(files: storage.Files, source: str, period: str) -> bool:
-    record = table_storage.read_table_record(files, cleaned_table_dir(source, period))
+    try:
+        record = table_storage.read_table_record(files, _table_dir(source, period))
+    except NotFound:
+        return False
     return not table_storage.changed_inputs(files, record)
+
+
+def _table_dir(source: str, period: str) -> str:
+    return cleaned_table_dir(source, period if source in PERIOD_KINDS else None)
 
 
 def _save_period(files: storage.Files, source: str, period: str) -> None:
@@ -115,7 +151,7 @@ def _save_period(files: storage.Files, source: str, period: str) -> None:
         table_storage.save_table(
             files,
             frame,
-            cleaned_table_dir(source, period),
+            _table_dir(source, period),
             inputs=[
                 table_storage.TableInput(
                     folder=volume_sync._volume_folder(source, period), sha256=raw.sha256

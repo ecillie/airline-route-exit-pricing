@@ -4,8 +4,8 @@ This is where this repository saves the cleaned tables and datasets it derives
 from the [shared raw data](shared-raw-data.md), and what it records about each.
 
 Only this repository writes and reads these volumes. It can save the
-[cleaned flight and fare tables](#cleaned-flight-and-fare-tables) here. The
-tables of the cleaning step D7 (#76) are not saved: nothing saves them yet.
+[cleaned flight and fare tables](#cleaned-flight-and-fare-tables) and the
+[cleaned tables of the other sources](#cleaned-tables-of-the-other-sources) here.
 
 ## Location and layout
 
@@ -14,16 +14,16 @@ Cleaned tables go in the Databricks volume
 `workspace.airline_route_exit.datasets`. Each table file is Parquet, compressed
 with zstd, with its record beside it.
 
-A large cleaned table has one file and one record for each period. A small one
-is a single file with a single record:
+A cleaned table of a source with periods has one file and one record for each
+period. One of a source without periods is a single file with a single record:
 
 ```text
 cleaned/
-  <source>/              a large table
+  <source>/              a source with periods
     period=<p>/
       data.parquet
       record.json
-  <source>/              a small table
+  <source>/              a source without periods
     data.parquet
     record.json
 ```
@@ -45,7 +45,7 @@ The names `<source>`, `<p>`, `<dataset>` and `<table>` use only letters, digits,
 
 The `clean --only` command with a source name saves these four large tables in
 `cleaned/`, with one cleaned table for each raw period. The
-[cleaning README](../src/airline_research/cleaning/README.md#saving-flight-and-fare-tables)
+[cleaning README](../src/airline_research/cleaning/README.md#saving-tables)
 gives the commands and says when a period is skipped or refused.
 
 | Table | One period is | Published raw periods on 2026-12-31 | Columns |
@@ -61,14 +61,7 @@ The columns of `on_time` are `year`, `month`, `marketing_carrier`,
 `operating_carrier`, `origin`, `dest`, `dep_delay_new`, `dep_del15`,
 `arr_delay_new`, `arr_del15`, `cancelled` and `diverted`.
 
-### Text columns are categories
-
-Every text column is stored as a pandas category. Watch for two traps:
-
-| Trap | Remedy |
-| --- | --- |
-| Grouping by a category can add rows for codes that are absent from the data | Pass `observed=True` to `groupby` |
-| `pd.concat` of periods with different categories gives plain text | Convert the column back with `astype("category")`, or use `pandas.api.types.union_categoricals` |
+Blank text in these four tables is kept as it is.
 
 ### Trial save
 
@@ -84,6 +77,71 @@ back with the row count of the raw file.
 | `t100_mark` | 2022 | 249,808 | 36 | 7.0 MB | 5 s |
 
 The DB1B quarter used 2.9 GB of memory at its peak.
+
+## Cleaned tables of the other sources
+
+The `clean --only` command with a source name also saves these eight tables in
+`cleaned/`. The
+[cleaning README](../src/airline_research/cleaning/README.md#saving-tables)
+gives the commands and says when a file is refused.
+
+| Table | Layout on 2026-12-31 | Key |
+| --- | --- | --- |
+| `p12` | One file per year, 2021 to 2025 | `carrier`, `unique_carrier_entity`, `region`, `year`, `quarter` |
+| `p6` | One file per year, 2021 to 2025 | `carrier`, `unique_carrier_entity`, `region`, `year`, `quarter` |
+| `p10` | One file per year, 2021 to 2025 | `year`, `carrier`, `entity` |
+| `b43` | One file per year, 2021 to 2025 | `year`, `carrier`, `tail_number` |
+| `airports` | One file | `airport_seq_id` |
+| `gdp` | One file | `observation_date` |
+| `jet_fuel` | One file | `observation_date` |
+| `custom` | One file | `carrier`, `year`, `airport` |
+
+The `custom` table holds the hand-made distances from airports to the city
+center.
+
+| Table | Columns |
+| --- | --- |
+| `p12` | `trans_rev_pax`, `prop_bag`, `res_cancel_fees`, `op_revenues`, `op_expenses`, `carrier`, `carrier_name`, `unique_carrier_entity`, `region`, `year`, `quarter` |
+| `p6` | `salaries_benefits`, `carrier`, `carrier_name`, `unique_carrier_entity`, `region`, `year`, `quarter` |
+| `p10` | `year`, `carrier`, `carrier_name`, `entity`, `pilots_copilots`, `other_flt_pers`, `total` |
+| `b43` | `year`, `carrier_name`, `tail_number`, `aircraft_status`, `operating_status`, `manufacturer`, `aircraft_type`, `model`, `carrier` |
+| `airports` | `airport_seq_id`, `airport_id`, `airport`, `display_airport_name`, `display_airport_city_name_full`, `airport_wac`, `airport_country_name`, `airport_country_code_iso`, `airport_state_name`, `airport_state_code`, `airport_state_fips`, `city_market_id`, `display_city_market_name_full`, `latitude`, `longitude`, `utc_local_time_variation`, `airport_start_date`, `airport_thru_date`, `airport_is_closed`, `airport_is_latest` |
+| `gdp` | `observation_date`, `gdp` |
+| `jet_fuel` | `observation_date`, `jet_fuel_price` |
+| `custom` | `carrier`, `carrier_name`, `year`, `airport`, `airport_rank`, `departures`, `distance_to_cbd_miles`, `notes`, `cbd_name`, `distance_method`, `source_url` |
+
+Blank text is saved as missing in these eight tables. A blank or missing value
+in a key column, in `airport` of `airports`, in `gdp` of `gdp` or in
+`jet_fuel_price` of `jet_fuel` refuses the file instead.
+
+### First save
+
+Each source was saved on 2026-12-31 from the same 16 GB Mac. Rows, size and time
+are summed over the files of a source. Each time covers downloading, cleaning,
+uploading and checking, but not starting the command. `p12` and `gdp` ran side by
+side, and then the other six. All 24 files read back equal to the raw data, apart
+from blank text. A second run skipped all of them.
+
+| Table | Files | Rows | Columns | Size | Time |
+| --- | --- | --- | --- | --- | --- |
+| `p12` | 5 | 2,025 | 11 | 93 KB | 10.2 s |
+| `p6` | 5 | 1,961 | 7 | 52 KB | 8.1 s |
+| `p10` | 5 | 482 | 7 | 37 KB | 8.2 s |
+| `b43` | 5 | 40,856 | 9 | 248 KB | 10.2 s |
+| `airports` | 1 | 20,303 | 20 | 799 KB | 4.6 s |
+| `gdp` | 1 | 10 | 2 | 2.6 KB | 3.4 s |
+| `jet_fuel` | 1 | 27 | 2 | 2.9 KB | 3.1 s |
+| `custom` | 1 | 110 | 11 | 12 KB | 3.0 s |
+
+## Text columns are categories
+
+In all twelve cleaned tables, every text column is stored as a pandas category.
+Watch for two traps:
+
+| Trap | Remedy |
+| --- | --- |
+| Grouping by a category can add rows for codes that are absent from the data | Pass `observed=True` to `groupby` |
+| `pd.concat` of tables or periods with different categories gives plain text | Convert the column back with `astype("category")`, or use `pandas.api.types.union_categoricals` |
 
 ## record.json
 

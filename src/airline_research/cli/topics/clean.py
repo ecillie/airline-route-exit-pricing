@@ -1,6 +1,6 @@
-"""Options of ``clean``: the cleaning topics, and saving a flight or fare source's tables.
+"""Options of ``clean``: the cleaning topics, and saving a source's tables.
 
-``--only`` with a source name saves that source's cleaned periods in Databricks, and ``--force``
+``--only`` with a source name saves that source's cleaned tables in Databricks, and ``--force``
 is accepted only then. Without a source name the topics are cleaned.
 """
 
@@ -15,7 +15,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Save again the periods of a source whose raw data is unchanged.",
+        help="Save a source's tables again even where their raw data is unchanged.",
     )
     parser.set_defaults(clean_parser=parser)
 
